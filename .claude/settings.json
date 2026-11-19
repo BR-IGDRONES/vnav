@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(sudo apt upgrade:*)",
+      "Bash(sudo apt full-upgrade:*)",
+      "Bash(sudo apt dist-upgrade:*)",
+      "Bash(sudo apt-get upgrade:*)",
+      "Bash(sudo apt-get dist-upgrade:*)",
+      "Bash(apt upgrade:*)",
+      "Bash(apt-get upgrade:*)",
+      "Bash(sudo apt-mark unhold:*)",
+      "Bash(apt-mark unhold:*)",
+      "Bash(sudo do-release-upgrade:*)",
+      "Bash(sudo /opt/nvidia/jetson-io/jetson-io.py:*)",
+      "Bash(sudo ./flash.sh:*)",
+      "Bash(sudo rm -rf:*)",
+      "Edit(/boot/**)"
+    ]
+  }
+}

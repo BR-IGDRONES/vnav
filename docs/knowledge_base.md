@@ -269,6 +269,5 @@ sudo systemctl restart nvargus-daemon
 
 | Path | Contents |
 |---|---|
-| `~/vnav/logs/` | Environment report, V4L2 controls, timestamp log, extended-run and thermal logs |
-| `~/vnav/stills/` | Reference images, modes 0/1/2 |
-| `~/vnav/stills/take2/` | Reference images with exposure/gain readout |
+| `~/vnav/logs/` | Run logs (one folder per run). Phase 1 raw logs not retained; results in §6 remain verified |
+| `~/vnav/stills/` | Reference and check images. Phase 1 stills not retained; recreate as needed |

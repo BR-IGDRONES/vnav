@@ -164,6 +164,9 @@ Moved to later phases:
 
 ## 9. Next actions
 
+Latest check (19 Nov 2026): camera detected at boot (`imx477 10-001a`, `/dev/video0`); mode 2 capture completes cleanly, but frames are uniformly dark (purple noise) — no light reaching the sensor (lens cap, covered lens, or aperture closed).
+
+0. Remove the lens cap / open the aperture, point at a lit scene, and re-capture a check frame.
 1. Read the lens markings, take a side photo of the camera, and note the CSI connector label.
 2. Run the lens footprint check; if it fails, select a wider lens before going further.
 3. Clean the lens and set the aperture.

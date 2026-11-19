@@ -3,6 +3,7 @@
 **Date:** 19 November 2026
 **Current phase:** Phase 2 – Camera Calibration (entry tasks)
 **Completed:** Phase 1 – Jetson and Camera Bring-up
+**Plan:** 13-phase plan from the Master Guide (Section 8)
 
 ---
 
@@ -12,12 +13,21 @@
 |---|---|---|
 | 1 | Jetson and Camera Bring-up | ✅ Complete |
 | 2 | Camera Calibration | ▶️ **Current**, entry tasks in progress |
-| 3 | Computer Vision | Not started |
-| 4 | Visual Odometry | Not started |
+| 3 | Computer Vision Pipeline | Not started |
+| 4 | Visual Odometry (short: pipeline proof, tracking, record/replay, drift baseline) | Not started |
 | 5 | Visual-Inertial Odometry | Not started |
-| 6 | Flight Controller Integration | Not started |
-| 7 | Navigation Validation | Not started |
-| 8 | Controlled UAV Testing | Not started |
+| 6 | Flight Controller Link and Data Rig | Not started |
+| 7 | Recording Flights (logging only) | Not started |
+| 8 | Map Package and Offline VPS | Not started |
+| 9 | Particle Filter Fusion (offline replay) | Not started |
+| 10 | Real-time Onboard Integration | Not started |
+| 11 | Flight Controller Output (simulation, then bench) | Not started |
+| 12 | Navigation Validation (shadow flights) | Not started |
+| 13 | Controlled UAV Testing | Not started |
+
+**Phase 4 scope:** short. Prove the camera pipeline, tracking, record/replay and a drift baseline. No custom VO; OpenVINS comes in Phase 5.
+
+**Track B (optional, parallel):** offline VPS and particle-filter prototyping on the UAV-VisLoc dataset, on the laptop only. It never changes the phase order or gates any phase. Its results are prototypes and don't count as Phase 8/9 verification.
 
 ---
 
@@ -35,6 +45,22 @@
 | Bench flight controllers | Zerodrag Strix H7, DakeFPV H743 | Available for early MAVLink link tests |
 | IMU for VIO | Dedicated IMU or flight-controller IMU via MAVLink | Decision in Phase 5 |
 
+### 2.1 Hardware still required
+
+| Item | Why it's needed | Needed by |
+|---|---|---|
+| Wide-angle lens (only if current lens fails the footprint check) | Footprint ≥ 200 m wide at cruise height for VPS matching | Phase 2 (before calibrating) |
+| Calibration target (checkerboard or ChArUco, rigid and flat) | Intrinsic calibration | Phase 2 |
+| NVMe SSD | Logging (raw mode 2 ≈ 249 MB/s) | Phase 3 |
+| Dedicated IMU (only if chosen over FC IMU) | Well-timed IMU data for VIO | Phase 5 |
+| Cube Orange+ carrier board (if not on hand) | Cube Orange+ cannot be used without one | Phase 6 |
+| GPS module for the FC | Ground truth during development; backup source | Phase 6 |
+| Downward rangefinder (lidar type) | Height above ground → image scale for VPS and VIO | Phase 6 |
+| Flight-grade Jetson power supply | Never power the Jetson from an unsuitable FC BEC | Phase 6 |
+| Vibration-isolated camera mount | Motion blur and rolling-shutter wobble are top failure causes | Phase 7 |
+
+Data still required: licensed satellite imagery and DEM for the operating area (Phase 8).
+
 ---
 
 ## 3. Software and configuration
@@ -46,7 +72,7 @@
 | Camera driver | `arducam-nvidia-l4t-kernel` 6.8.12-tegra-39.2.1 (matches kernel) | ✅ Verified |
 | Boot configuration | `DEFAULT JetsonIO`, Arducam IMX477 Dual overlay | ✅ Verified |
 | Configuration lock | All `nvidia-l4t-*` and Arducam packages on hold | ✅ Applied |
-| CUDA / TensorRT / cuDNN | Not installed (base system only) | Install when a later phase requires it |
+| CUDA / TensorRT / cuDNN | Not installed (base system only) | Controlled install in Phase 10, after compatibility check |
 
 ---
 
@@ -68,7 +94,7 @@
 
 Moved to later phases:
 - Capture-to-processing latency → Phase 3.
-- Full-length (≥ 30 min) soak under VO load → Phase 7.
+- Full-length (≥ 30 min) soak under full load → Phase 10.
 
 ---
 
@@ -77,19 +103,20 @@ Moved to later phases:
 | # | Task | Status |
 |---|---|---|
 | 2.1 | Identify the lens: focal length, aperture, mount, focus and aperture rings | ⏳ Next |
-| 2.2 | Record the CSI connector label | ⏳ Next |
-| 2.3 | Clean the lens, set the aperture, arrange good, even lighting | ⏳ |
-| 2.4 | Verify exposure and gain in mode 2 (gain well below maximum) | ⏳ |
-| 2.5 | Set focus for operational distance; lock focus and aperture | ⏳ |
-| 2.6 | Prepare calibration target (checkerboard or ChArUco, rigid and flat, scale verified) | ⏳ |
-| 2.7 | Capture calibration images in mode 2, covering the full image area | ⏳ |
-| 2.8 | Compute focal length, principal point, distortion; report reprojection error | ⏳ |
-| 2.9 | Validate on images not used for calibration | ⏳ |
-| 2.10 | Dark-frame check for hot pixels | ⏳ |
-| 2.11 | Determine camera mounting position and orientation | ⏳ |
-| 2.12 | Save versioned calibration file (mode, resolution, lens, focus, aperture) | ⏳ |
+| 2.2 | Lens footprint check: footprint width = AGL × 5.95 mm / focal length (mm). Pass = ≥ 200 m at 100–120 m AGL (needs f ≤ 2.98 mm at 100 m, f ≤ 3.57 mm at 120 m). If it fails, choose a wider lens **before** calibrating | ⏳ |
+| 2.3 | Record the CSI connector label | ⏳ |
+| 2.4 | Clean the lens, set the aperture, arrange good, even lighting | ⏳ |
+| 2.5 | Verify exposure and gain in mode 2 (gain well below maximum) | ⏳ |
+| 2.6 | Set focus for operational distance (infinity for flight); lock focus and aperture | ⏳ |
+| 2.7 | Prepare calibration target (checkerboard or ChArUco, rigid and flat, scale verified) | ⏳ |
+| 2.8 | Capture calibration images in mode 2, covering the full image area | ⏳ |
+| 2.9 | Compute focal length, principal point, distortion; report reprojection error | ⏳ |
+| 2.10 | Validate on images not used for calibration | ⏳ |
+| 2.11 | Dark-frame check for hot pixels | ⏳ |
+| 2.12 | Determine camera mounting position and orientation | ⏳ |
+| 2.13 | Save versioned calibration file (mode, resolution, lens, focus, aperture) | ⏳ |
 
-**Phase 2 exit criteria:** calibration computed in mode 2 with locked focus and aperture, acceptable reprojection error, validated on independent images, and saved with full settings recorded.
+**Phase 2 exit criteria:** lens meets the footprint requirement; calibration computed in mode 2 with locked focus and aperture; reprojection error low and consistent on held-out images; undistorted straight lines are straight; file saved with full metadata.
 
 ---
 
@@ -111,10 +138,15 @@ Moved to later phases:
 
 | Risk | Mitigation |
 |---|---|
-| Rolling shutter under motion and vibration | Short exposure, vibration isolation, Phase 7 testing |
+| Rolling shutter under motion and vibration | Short exposure, vibration isolation; measure in Phase 7 recording flights |
+| Rolling shutter error too large for VIO/VPS | **Decision point in Phase 7:** if significant, move to a global-shutter camera and repeat all calibration |
+| Lens footprint too narrow for VPS matching | Footprint check before calibrating (task 2.2); fit a wider lens if < 200 m at legal cruise height |
+| Satellite imagery / DEM licence | Imagery must be recent and licensed for offline onboard use; source and licence decided in Phase 8 |
+| UAV-VisLoc dataset licence (Track B) | Non-commercial terms: use for laptop prototyping only, never in a delivered map package; confirm terms before use |
+| Orin Nano 8 GB shared memory budget | VIO on CPU, matcher on GPU; modest keypoint counts; explicit memory budget measured in Phase 10 |
 | Low light indoors | Lens and aperture check, good bench lighting |
 | Driver tied to exact L4T release | Package holds; planned upgrades only |
-| Thermal load not yet tested with processing | Full soak under VO load in Phase 7 |
+| Thermal load not yet tested with processing | ≥ 30 min soak under full load in Phase 10 |
 | Cube Orange+ needs a carrier board | Confirm carrier board and ports in Phase 6 |
 
 ---
@@ -123,16 +155,18 @@ Moved to later phases:
 
 | Document | Purpose |
 |---|---|
-| System Prompt v3 | Guidance and rules for continuing the project with the assistant |
-| Visual Nav Knowledge Base | Verified hardware, configuration, capabilities and measured performance |
-| Project Status Summary | This document: where the project stands and what comes next |
+| `docs/master_guide.md` | Final design (Modules A–G), latency budget, failure handling, 13-phase plan and pass criteria |
+| `docs/knowledge_base.md` | Verified hardware, configuration, capabilities and measured performance |
+| `docs/status.md` | This document: where the project stands and what comes next |
+| `docs/system_prompt_v4.md` | Guidance and rules for continuing the project with the assistant |
 
 ---
 
 ## 9. Next actions
 
 1. Read the lens markings, take a side photo of the camera, and note the CSI connector label.
-2. Clean the lens and set the aperture.
-3. Under good lighting, capture a mode 2 frame and check exposure and gain.
-4. Set and lock focus for the operational distance.
-5. Prepare the calibration target.
+2. Run the lens footprint check; if it fails, select a wider lens before going further.
+3. Clean the lens and set the aperture.
+4. Under good lighting, capture a mode 2 frame and check exposure and gain.
+5. Set and lock focus for the operational distance.
+6. Prepare the calibration target.

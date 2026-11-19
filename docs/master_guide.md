@@ -436,9 +436,10 @@ Verified: platform, software, driver, modes, frame rate, drops, timestamps, FOV 
 **Tasks:** read mode 2 frames into the application (verify OpenCV's GStreamer support first); grayscale conversion; feature detection, tracking and matching; outlier rejection; live visualisation; **measure capture-to-processing latency** from frame timestamps; set up NVMe storage and logging (encoded or reduced grayscale); record power supply details.
 **Pass:** stable tracking on recorded and live scenes; latency measured and recorded; logging runs without frame drops.
 
-### Phase 4 — Visual odometry
-**Tasks:** relative motion (rotation and translation); demonstrate scale ambiguity; measure drift; detect tracking failure; record-and-replay datasets.
-**Pass:** repeatable drift numbers on known paths; tracking failures always flagged.
+### Phase 4 — Visual odometry (short phase)
+**Scope:** prove the camera pipeline end to end. No custom VO is developed; OpenVINS comes in Phase 5.
+**Tasks:** record-and-replay datasets; feature tracking on live and replayed data; simple relative motion (rotation and translation) to show scale ambiguity; detect tracking failure; measure a drift baseline on known paths.
+**Pass:** record/replay works and gives identical results on the same data; drift baseline recorded on known paths; tracking failures always flagged.
 
 ### Phase 5 — Visual-inertial odometry
 **Tasks:** choose the IMU source (dedicated IMU rigidly mounted with the camera, or FC IMU via MAVLink) by measured rate, latency and timestamp quality; camera–IMU time sync (correct end-of-frame stamps for exposure and readout); IMU noise calibration; camera–IMU extrinsics + time offset; evaluate VIO frameworks (OpenVINS first) for Ubuntu 24.04 compatibility and Orin Nano load; output metric pose, velocity, covariance and health; pose history buffer.
@@ -475,6 +476,9 @@ Verified: platform, software, driver, modes, frame rate, drops, timestamps, FOV 
 ### Phase 13 — Controlled UAV testing
 **Tasks:** simulation first; then short-range flights in an appropriate area with an independent safety pilot: switch to pipeline output via RC switch with GPS as backup, then back; then GPS-off missions of increasing distance. Autonomous GPS-denied flight only after the full navigation and recovery system has been independently validated.
 **Pass:** smooth switching with no jumps; target reached within the accuracy goal; failsafes proven in the air.
+
+### Track B — Offline VPS / filter prototyping (optional, parallel)
+Offline VPS and particle-filter prototyping on the **UAV-VisLoc** dataset, on the laptop only (not the Jetson). It never changes the phase order and never counts as a phase pass: Phases 8 and 9 are still verified on our own recorded flights. UAV-VisLoc has non-commercial terms, so it is used for prototyping only and never in a delivered map package.
 
 ### Later stages
 - **Stage 2 — Thermal (night):** cross-modal matching with preprocessing (e.g. band-pass/edge representations) and possibly fine-tuning; strict verification; per-frame then sequential validation. Treat as research until measured.

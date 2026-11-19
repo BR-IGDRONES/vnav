@@ -177,8 +177,10 @@ Recalibrate after any change to mode, lens, focus or aperture.
 Phase 3: Computer Vision Pipeline
 Read mode 2 frames (verify OpenCV GStreamer support first), grayscale, preprocessing, feature detection/tracking/matching, outlier rejection, live visualisation; measure capture-to-processing latency from frame timestamps; NVMe storage and logging design (raw mode 2 ≈ 249 MB/s, so use encoded or reduced grayscale); record storage device and power supply.
 
-Phase 4: Visual Odometry
-Relative motion; scale ambiguity; drift measurement; tracking-failure detection; record and replay datasets.
+Phase 4: Visual Odometry (short)
+Prove the camera pipeline: record and replay datasets; feature tracking; simple relative motion to show scale ambiguity; tracking-failure detection; drift baseline on known paths. No custom VO; OpenVINS comes in Phase 5.
+
+Track B (optional, parallel, laptop only): offline VPS and particle-filter prototyping on the UAV-VisLoc dataset (non-commercial terms). Never changes the phase order or counts as a phase pass.
 
 Phase 5: Visual-Inertial Odometry
 Choose the IMU source by measured rate, latency and timestamp quality; camera–IMU time sync (correct end-of-frame timestamps for exposure and rolling-shutter readout); IMU noise calibration; camera–IMU extrinsics and time offset; evaluate VIO frameworks (OpenVINS first); metric pose, velocity, covariance, health; pose history buffer.

@@ -110,9 +110,9 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 | 2.3 | Record the CSI connector label | ✅ **CAM0** (printed label, 20 Nov 2026). Matches software evidence: live camera on I²C mux channel 0 (DT node `rbpcv3_imx477_a`); channel 1 empty |
 | 2.11 | Dark-frame check, lens capped, mode 2: hot and stuck pixels | ✅ **Done** (20 Nov 2026): 0 hot, 0 cold, 0 stuck above threshold at 5 settings. See §5C |
 | 2.1a | Remaining lens details (mount, image format, rings, lock screws, spacer ring) | Not recorded. Not needed for the development camera; verified from images in Step 4 instead |
-| 2.4 | Clean the lens; set the aperture to F4 | ✅ Done 20 Nov 2026 (rings taped at the end of Step 4) |
+| 2.4 | Clean the lens; set the aperture to F4 | ✅ Done 20 Nov 2026 |
 | 2.5 | Verify exposure and gain in mode 2 (gain well below maximum) | ⏳ Step 4 |
-| 2.6 | Focus at 3.00 m bench distance (approved); lock by tape | ✅ Set to 3 m mark, taped (tape step pending confirmation) |
+| 2.6 | Focus at 3.00 m bench distance (approved); rings taped (no lock screws) | ✅ Set to 3 m mark; focus and aperture rings taped (confirmed 20 Nov 2026) |
 | 2.7 | Calibration target sized for ~10° FOV (board, square size, dictionary, working distance) | ⏳ Step 5 |
 | 2.T | Tooling: capture script, ChArUco calibration (standard + rational), validation, straight-line check, corner map, YAML output, envelope script | ⏳ Step 6 |
 | 2.8 | Capture calibration images, mode 2, covering the full image | ⏳ Step 7 |
@@ -149,22 +149,34 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 
 ## 5E. Phase 3 progress (20 Nov 2026, nominal profile, uncalibrated)
 
-| Step | Result | Status |
+| Item | Result | Status |
 |---|---|---|
 | Argus grayscale read into OpenCV (mode 2) | 300 frames, 60.4 fps, 0 read failures | ✅ |
-| Feature detection and tracking, live view | Shi-Tomasi + pyramidal LK; ~259 tracked per frame on printed text; annotated stills saved | ✅ (pipeline test) |
-| Processing time per frame | median 13.1 ms, p99 16.8 ms (budget 16.7 ms at 60 fps) | ⚠️ little margin |
-| Loop rate with tracking | 51.2 fps measured (15 s run). Gaps > 25 ms: 6 of 777 frames; worst 709 ms (probably the still-saving step) | ⚠️ needs fixing |
-| Capture-to-processing latency | Delivery jitter relative to the earliest frame: median 1.55 ms, p99 2.33 ms, max 3.45 ms (600 frames). **Absolute latency NOT measured**: Argus PTS are relative to pipeline start (base_time 0), offset unknown | ❌ open |
-| Frame interval (Argus, 600 frames) | mean 16.66 ms, sd 1.15 ms | noted; the KB V4L2 figure is 16.666 ms with sd below 0.001 ms |
+| Tracking, processing fix (every 2nd frame, half-res 960×540, stills on background thread) | Loop 58.0 fps; tracking 29.0 Hz; 0 frame gaps > 50 ms (max 25 ms); 0 loop gaps > 50 ms (max 44–49 ms over two 30 s runs); processing median 10 ms, p99 32 ms; ~150–160 tracks per frame; 0 stills dropped | ✅ meets gap target. ⚠️ p99 processing ~32 ms, close to 33 ms budget |
+| Tracking at full resolution (for comparison) | Loop gaps > 50 ms: 8–24 per 30 s; processing p99 45–49 ms | ❌ rejected |
+| Single-thread OpenCV | Worse (median 26 ms). Default 6 threads kept | ❌ rejected |
+| Record and replay (5 s clip, 300 frames, 622 MB) | Replay run twice: identical SHA-256 over 150 tracked frames | ✅ deterministic. Live-vs-replay equality not yet tested (live run does not store track positions) |
+| Capture-to-push latency (Argus, start of frame to push, 600 frames) | median 31.95 ms, sd 0.75 ms, p99 34.3 ms, max 35.3 ms. Measured by the element (`show-latency`, `GST_DEBUG=nvarguscamerasrc:5`) | ✅ measured, not yet verified against a physical event; start-of-frame, not end-of-frame |
+| Argus buffer PTS | Interval sd 1.15–2.0 ms (not the V4L2 figure). PTS are relative to pipeline start | ⚠️ not used for timing |
+| Delivery jitter (Python side) | 1.55 ms median, 2.33 ms p99 relative to the earliest frame (600 frames) | ✅ |
+| Logging guard | `src/vnav_logging.py`: refuses writes if free space would drop below 8 GB or own logs + stills exceed 4 GB | ✅ temporary until NVMe |
 
-**Open items for Phase 3:**
-1. Absolute capture latency: needs a physical reference event (e.g. a light change at a known time) to see when the frame records it. Requires a decision and possibly hardware.
-2. Processing budget: move still-saving off the main loop, downscale for tracking or run tracking every second frame (Master Guide allows 30 Hz VO), then re-measure.
-3. Logging with the profile id: `src/vnav_profile.py` and `scripts/track_view.py` record the profile id and run id; NVMe logging is not set up (not yet installed or measured).
-4. Live on-screen view: run `scripts/track_view.py --show` from the Jetson desktop session (no display in the agent shell).
+**Absolute latency: open, needed before Phase 5** (not blocking Phase 3 work). Options for VIO timing (Phase 5):
+1. **Argus start-of-frame timestamp (current element measurement):** about 32 ms ± 0.75 ms from start of frame to push. Pros: the image path we use. Cons: start of frame, not end of frame; the per-frame value isn't exposed to Python without parsing debug logs, and the libargus C++ API would be needed to read it directly.
+2. **V4L2 path (kernel timestamps, CLOCK_MONOTONIC, end of frame):** very low jitter (KB 5.5 gives 16.666 ms interval, min/max within 1 µs). Pros: the best timestamps for VIO. Cons: the ISP is not used on this path, and `bypass_mode=1` produced no frames, so the image may differ from the Argus output.
+3. **Fixed latency offset on Argus frames:** subtract the measured 32 ms and add the readout time. Simple, but the readout time has not been measured.
 
-**Tools (committed `bfbf172`):** `src/vnav_profile.py`, `src/vnav_capture.py`, `scripts/track_view.py`, `scripts/latency_probe.py`, `scripts/probe_argus_gray.py`.
+Recommendation: decide in Phase 5 between options 1 and 2 after measuring the readout time. Verify the 32 ms with a physical reference before relying on it.
+
+**Why the Argus spread is larger than V4L2's:** likely because Argus PTS are assigned in user space when the buffer is handed to GStreamer, so they include scheduling jitter. V4L2 stamps frames in the kernel at the hardware frame-done event. This is a likely explanation, not verified.
+
+**Open items:**
+1. Live view: run `scripts/track_view.py --seconds 60 --scale 0.5 --show` from the desktop session.
+2. Live-vs-replay equality: add a track-position hash to the live run and compare on a recorded clip.
+3. Processing p99 ~32 ms: find the cause before Phase 4.
+4. NVMe still required (not installed). Temporary logging on the SD card is limited by the guard.
+
+**Tools (committed):** `src/vnav_profile.py`, `src/vnav_capture.py`, `src/vnav_tracker.py`, `src/vnav_logging.py`, `scripts/track_view.py`, `scripts/record_clip.py`, `scripts/replay_clip.py`, `scripts/latency_probe.py`.
 
 ---
 

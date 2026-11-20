@@ -278,7 +278,7 @@ def run_pipeline(gray_images, image_size, out_dir, meta, holdout_every=3, min_co
     if len(views) < 10:
         report["error"] = "fewer than 10 usable views"
         with open(os.path.join(out_dir, "report.json"), "w") as fh:
-        json.dump(report, fh, indent=2)
+            json.dump(report, fh, indent=2)
         return report
     fit = [v for j, v in enumerate(views) if j % holdout_every != 0]
     hold = [v for j, v in enumerate(views) if j % holdout_every == 0]

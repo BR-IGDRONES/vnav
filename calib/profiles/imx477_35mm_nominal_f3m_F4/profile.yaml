@@ -1,0 +1,66 @@
+profile_id: imx477_35mm_nominal_f3m_F4
+version: 1
+approval_level: calculated, nominal, uncalibrated
+use: development only (Phase 3-4 pipeline work). Not for navigation, not for metric
+  accuracy claims
+created: '2026-11-20'
+camera:
+  model: Arducam IMX477 (Sony IMX477, rolling shutter)
+  device: /dev/video0
+  argus_sensor_id: 0
+  kernel_name: imx477 10-001a
+  csi_connector: CAM0
+lens:
+  model: Arducam 35 mm F1.6 (HD VIII)
+  focal_mm_nominal: 35.0
+  focus_m: 3.0
+  focus_ring: 3 m mark, to be taped
+  aperture_f: 4.0
+  aperture_ring: F4 index
+  lock: tape (no lock screws)
+config:
+  sensor_mode: 2
+  width: 1920
+  height: 1080
+  fps: 60
+  pixel_pitch_mm_effective: 0.0031
+  processing: grayscale for VO
+  timestamp_convention: end of frame, CLOCK_MONOTONIC (per Knowledge Base 5.5; to
+    verify on the Argus path in Phase 3)
+  exposure_cap_ms: 16
+  exposure_flight_target_ms: 2-4 (target, not yet set)
+  gain_policy: auto (AE) for live use; fixed 4x for focus and calibration work
+intrinsics:
+  model: pinhole, nominal
+  fx_px: 11290.32
+  fy_px: 11290.32
+  cx_px: 959.5
+  cy_px: 539.5
+  distortion:
+    model: none (nominal)
+    k1: 0.0
+    k2: 0.0
+    p1: 0.0
+    p2: 0.0
+    k3: 0.0
+  reprojection_error_px: null
+  validated: false
+calibration_status: 'NOT calibrated. Values are nominal: f from 35 mm / 0.0031 mm;
+  principal point at image centre; zero distortion. Any result using this profile
+  must be labelled ''uncalibrated''.'
+mounting:
+  status: not recorded (Phase 2 task 2.12)
+envelope:
+  status: calculated, nominal focal length
+  vps_lower_agl_m_200m_footprint: 1176
+  vps_upper_agl_m_0.5mpx: 5645
+  vps_upper_agl_m_1mpx: 11290
+  note: Not usable for navigation at practical altitudes. Recompute on calibrated
+    profile after Step 7.
+evidence:
+  dark_frame_summary: logs/darkframe_20261120/darkframe_summary.json
+  dark_frame_result: 0 hot, 0 cold, 0 stuck above threshold at 5 settings (status.md
+    5C)
+  focus_checks: logs/focus_checks.jsonl
+  gate_before_phase5: Full calibration of the camera actually used is required before
+    Phase 5 (VIO).

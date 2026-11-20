@@ -516,7 +516,13 @@ Reference result (GeoAnchor, real flights): on a 74 km flight, VO alone drifted 
 ### Phase 1 — Jetson and camera bring-up ✅ COMPLETE
 Verified: platform, software, driver, modes, frame rate, drops, timestamps, FOV geometry, extended run. Deferred: capture-to-processing latency (→ Phase 3), ≥ 30 min soak under load (→ Phase 10).
 
-### Phase 2 — Camera calibration ⏳ CURRENT
+### Phase 2 — Camera calibration ⏸ DEFERRED (20 Nov 2026)
+**Status:** deferred. Done: lens identified; CSI CAM0; dark-frame check; focus at 3 m and aperture F4 (taped). The 35 mm development lens will not be fully calibrated now, because the camera may be swapped.
+**Gate:** full calibration of the camera actually used (the flight camera) is **required before Phase 5 (VIO)**. Phases 3 and 4 may run on a nominal profile.
+**Nominal profile:** `calib/profiles/imx477_35mm_nominal_f3m_F4/`, approval "calculated, nominal, uncalibrated". Its intrinsics are from 35 mm / 0.0031 mm, principal point at image centre, zero distortion.
+**Rule while uncalibrated:** results using a nominal profile are labelled "uncalibrated". No metric accuracy claims from them.
+
+_Original Phase 2 task list follows (now required before Phase 5, for the flight camera):_
 **Meaning (updated 20 Nov 2026):** calibrate the **active camera in its development configuration** (IMX477 + Arducam 35 mm F1.6, mode 2). The pass criteria below apply to that configuration. The result is a **bench-verified** profile (Module H). It does not approve navigation use.
 **Footprint check (task 2.2):** recorded as *failed at 100–120 m AGL* (about 17–20 m footprint). Final suitability for navigation is decided by the operating envelope (Step 0) and the camera profile.
 **Entry tasks (in order):**
@@ -531,7 +537,7 @@ Verified: platform, software, driver, modes, frame rate, drops, timestamps, FOV 
 **Pass:** reprojection error low and consistent on held-out images; undistorted straight lines are straight; focal-length uncertainty stated; profile saved with full metadata.
 **Exit:** bench-verified profile for the development configuration. This does not unlock feature tracking or navigation use.
 
-### Phase 3 — Computer vision pipeline
+### Phase 3 — Computer vision pipeline ▶️ CURRENT (on nominal profile)
 **Tasks:** read mode 2 frames into the application (verify OpenCV's GStreamer support first); grayscale conversion; feature detection, tracking and matching; outlier rejection; live visualisation; **measure capture-to-processing latency** from frame timestamps; set up NVMe storage and logging (encoded or reduced grayscale); record power supply details.
 **Pass:** stable tracking on recorded and live scenes; latency measured and recorded; logging runs without frame drops.
 

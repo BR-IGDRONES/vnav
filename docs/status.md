@@ -1,7 +1,7 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
 **Date:** 20 November 2026
-**Current phase:** Phase 2 – Camera Calibration of the development configuration (IMX477 + 35 mm), entry tasks
+**Current phase:** Phase 3 – Computer Vision Pipeline (on the nominal, uncalibrated camera profile). Phase 2 deferred (see §5D)
 **Completed:** Phase 1 – Jetson and Camera Bring-up
 **Plan:** 13-phase plan from the Master Guide (Section 8)
 
@@ -12,8 +12,8 @@
 | Phase | Title | Status |
 |---|---|---|
 | 1 | Jetson and Camera Bring-up | ✅ Complete |
-| 2 | Camera Calibration | ▶️ **Current**, entry tasks in progress |
-| 3 | Computer Vision Pipeline | Not started |
+| 2 | Camera Calibration | ⏸ **Deferred.** Full calibration of the flight camera required before Phase 5 (gate in §5D) |
+| 3 | Computer Vision Pipeline | ▶️ **Current** (on nominal profile) |
 | 4 | Visual Odometry (short: pipeline proof, tracking, record/replay, drift baseline) | Not started |
 | 5 | Visual-Inertial Odometry | Not started |
 | 6 | Flight Controller Link and Data Rig | Not started |
@@ -110,9 +110,9 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 | 2.3 | Record the CSI connector label | ✅ **CAM0** (printed label, 20 Nov 2026). Matches software evidence: live camera on I²C mux channel 0 (DT node `rbpcv3_imx477_a`); channel 1 empty |
 | 2.11 | Dark-frame check, lens capped, mode 2: hot and stuck pixels | ✅ **Done** (20 Nov 2026): 0 hot, 0 cold, 0 stuck above threshold at 5 settings. See §5C |
 | 2.1a | Remaining lens details (mount, image format, rings, lock screws, spacer ring) | Not recorded. Not needed for the development camera; verified from images in Step 4 instead |
-| 2.4 | Clean the lens; set and lock the aperture; even lighting | ⏳ Step 4 |
+| 2.4 | Clean the lens; set the aperture to F4 | ✅ Done 20 Nov 2026 (rings taped at the end of Step 4) |
 | 2.5 | Verify exposure and gain in mode 2 (gain well below maximum) | ⏳ Step 4 |
-| 2.6 | Choose and lock bench focus distance (suited to 35 mm; explained before locking) | ⏳ Step 4 |
+| 2.6 | Focus at 3.00 m bench distance (approved); lock by tape | ✅ Set to 3 m mark, taped (tape step pending confirmation) |
 | 2.7 | Calibration target sized for ~10° FOV (board, square size, dictionary, working distance) | ⏳ Step 5 |
 | 2.T | Tooling: capture script, ChArUco calibration (standard + rational), validation, straight-line check, corner map, YAML output, envelope script | ⏳ Step 6 |
 | 2.8 | Capture calibration images, mode 2, covering the full image | ⏳ Step 7 |
@@ -121,7 +121,29 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 | 2.12 | Record mounting position and orientation | ⏳ Step 7 |
 | 2.13 | Save versioned camera profile (bench-verified, calculated envelope) | ⏳ Step 7 |
 
+**Phase 2 status:** deferred (see §5D). Remaining tasks: 2.7–2.10, 2.12, 2.13 for the flight camera, before Phase 5.
+
 **Phase 2 exit criteria:** bench-verified profile for the development configuration: reprojection error low and consistent on held-out images; undistorted straight lines are straight; focal-length uncertainty stated; profile saved with full metadata. Feature tracking, VO, VPS and FC work stay blocked until this passes.
+
+---
+
+## 5D. Phase 2 deferred and Phase 3 started (20 Nov 2026)
+
+**Decision:** full intrinsic calibration of the 35 mm development lens is skipped for now, because the camera may be swapped. Development moves forward on a **nominal** profile.
+
+**Done in Phase 2:**
+- Lens identified: Arducam 35 mm F1.6 (HD VIII). Focus scale 0.5, 0.8, 2, 3, ∞ m; aperture ring 1.6–16; no lock screws.
+- CSI connector recorded: **CAM0** (matches mux channel 0).
+- Dark-frame check: 0 hot, 0 cold, 0 stuck above threshold at five settings (§5C).
+- Focus set at the 3 m mark and aperture set to F4. Rings to be taped (no lock screws).
+- Nominal profile created: `calib/profiles/imx477_35mm_nominal_f3m_F4/profile.yaml`, approval "calculated, nominal, uncalibrated".
+
+**Gate before Phase 5 (VIO):** full calibration (Phase 2 tasks 2.7–2.10, 2.12, 2.13) of the camera actually flown, with its profile bench-verified and then envelope recomputed. Phases 3 and 4 may run on the nominal profile.
+
+**Rules while uncalibrated:**
+- Every result that uses the nominal profile is labelled "uncalibrated".
+- No metric accuracy claims (distances, speeds, positions, drift in metres) from uncalibrated results. Relative and qualitative results are fine.
+- Every run log records the profile id.
 
 ---
 

@@ -161,7 +161,7 @@ Verified and recorded in the Knowledge Base. Deferred: capture-to-processing lat
 Phase 2: Camera Calibration — CURRENT
 Entry tasks:
 1. Identify the lens (markings and a photo) and record the CSI connector label.
-2. Check the lens against the footprint requirement: GSD (m/px) = AGL / f_px; footprint width = 1920 × GSD; target ≥ 200 m at a legal cruise height. If it fails, choose a wider lens before calibrating.
+2. Check the lens against the footprint requirement: GSD (m/px) = AGL / f_px; footprint width = 1920 × GSD; target ≥ 200 m at the planned operating altitude (set per mission inside the approved envelope). If it fails, choose a wider lens before calibrating.
 3. Clean the lens, set the aperture, arrange good even lighting; check exposure and gain with v4l2-ctl -d /dev/video0 -C exposure,gain (gain well below maximum in mode 2).
 4. Set focus for the operational distance (infinity for flight); lock focus and aperture.
 Calibration:

@@ -115,7 +115,7 @@ Using the calibrated focal length in pixels (`f_px`, from Phase 2):
 - **Ground sampling distance:** `GSD (m/px) = AGL height (m) / f_px`
 - **Footprint width:** `1920 × GSD`, height `1080 × GSD`
 
-Satellite imagery is typically 0.3–1 m per pixel. If the drone image covers only ~100 m of ground, it shrinks to very few map pixels and matching fails. **Requirement (target):** the footprint at planned cruise height should be **≥ 200 m wide**. This usually means a **wide-angle lens** and cruise heights around 100–120 m where legally permitted.
+Satellite imagery is typically 0.3–1 m per pixel. If the drone image covers only ~100 m of ground, it shrinks to very few map pixels and matching fails. **Requirement (target):** the footprint at planned cruise height should be **≥ 200 m wide**. This usually means a **wide-angle lens**. Cruise altitude is set per mission inside the active camera profile's approved envelope (Module H).
 
 Lens rules:
 - Wide FOV, but avoid strong fisheye distortion.
@@ -126,7 +126,7 @@ Lens rules:
 
 ### 2.4 Development vs production camera
 
-- **Development configuration (current):** IMX477 with Arducam 35 mm F1.6, mode 2. It is the only camera in stock and is used through Phases 2–6 to build and test code, calibration tools and recording. Its footprint fails the VPS requirement at planned heights (about 17–20 m at 100–120 m AGL; about 1,180 m AGL would be needed for 200 m). Phase 5 VIO results with this lens are **code and pipeline tests only**.
+- **Development configuration (current):** IMX477 with Arducam 35 mm F1.6, mode 2. It is the only camera in stock and is used through Phases 2–6 to build and test code, calibration tools and recording. Its footprint fails the VPS requirement (about 17 m wide at 100 m AGL; a 200 m footprint needs about 1,176 m AGL). Phase 5 VIO results with this lens are **code and pipeline tests only**.
 - **Production configuration (not yet chosen):** a camera and lens chosen against the operating envelope (Module H) before Phase 7, with its own profile, full recalibration (intrinsics, camera–IMU, boresight) and envelope coverage of the mission.
 - Results from the development configuration do not transfer automatically to the production camera. Only one camera profile is active on the drone at a time.
 
@@ -387,21 +387,55 @@ All calibration results are versioned files recording mode, resolution, lens, fo
 - **bench-verified:** calibration passed the Phase 2 pass criteria on held-out images. Development use (bench, recording, offline replay).
 - **flight-verified:** measured VPS match rate and position error per altitude band, and measured blur limit, from recording flights. Navigation use allowed.
 
-The development profile (IMX477 + 35 mm) can reach **bench-verified** only. Its envelope does not cover the 100–120 m cruise band.
+The development profile (IMX477 + 35 mm) can reach **bench-verified** only. Its VPS band starts at about 1,176 m AGL, so it is not usable for navigation at practical altitudes.
 
 **Takeoff, landing and low altitude.** Below the VPS lower altitude, and during takeoff and landing, VPS is not used. Position comes from VIO + rangefinder, with the known start point (takeoff point) as the origin. The mission check must state this explicitly.
 
-**Operating envelope (to be filled after Step 0 answers):**
+**Operating envelope (answers recorded 20 Nov 2026):**
 
-| Item | Value | Source |
-|---|---|---|
-| Minimum / cruise / maximum navigation AGL | _pending_ | Operator (Step 0) |
-| Typical route length and speed | _pending_ | Operator |
-| Aircraft type | _pending_ | Operator |
-| Day only or also night | _pending_ | Operator |
-| Altitude permitted by DGCA approval | _pending_ | Operator (120 m = green-zone limit, above needs permission) |
-| VPS band per profile (h_min to h_max at 0.5 and 1.0 m/px) | _pending_ | Envelope script |
-| Blur-limited speed per altitude band | _pending_ | Envelope script |
+| Item | Answer |
+|---|---|
+| Navigation altitude | Not fixed. Set per mission by the operator inside the active camera profile's approved envelope. The lens/profile defines the capability; the mission planner and GCS use it |
+| Permissions | Company holds the required flight permissions. Altitude per mission is set by the operator within the company's approvals and the approved camera envelope. |
+| Aircraft type | Not fixed yet |
+| Speed | Not fixed yet. The envelope script reports max speed per altitude (blur limit), and the mission check uses it |
+| Day / night | Day only (daylight camera). Night is a later stage |
+| Route length | Not fixed. Long routes expected: route match-rate check and coasting limits apply as designed (Module A, Section 6.2) |
+
+**Calculated envelope, IMX477 mode 2 (calculated, nominal focal length).** Nominal `f_px = f_mm / 0.0031 mm`, from the 3.1 µm effective pixel in the Knowledge Base. The 35 mm row is replaced by calibrated values after Phase 2 Step 7.
+
+VPS band per lens (footprint ≥ 200 m at the lower limit; GSD ≤ map resolution at the upper limit):
+
+| Lens (nominal f) | f_px | VPS lower AGL (footprint ≥ 200 m) | VPS upper AGL, 0.5 m/px map | VPS upper AGL, 1 m/px map |
+|---|---|---|---|---|
+| 2.8 mm | 903 | 94 m | 452 m | 903 m |
+| 4 mm | 1,290 | 134 m | 645 m | 1,290 m |
+| 6 mm | 1,935 | 202 m | 968 m | 1,935 m |
+| 12 mm | 3,871 | 403 m | 1,935 m | 3,871 m |
+| 35 mm | 11,290 | 1,176 m | 5,645 m | 11,290 m |
+
+Max speed for motion blur ≤ 1 px, `v_max = GSD / t_exp = 0.0031 × h / (f × t_exp)`, at sample altitudes:
+
+| Lens (nominal f) | AGL | Max speed, 1 ms | Max speed, 2 ms | Max speed, 4 ms |
+|---|---|---|---|---|
+| 2.8 mm | 100 m | 110.7 m/s | 55.4 m/s | 27.7 m/s |
+| 2.8 mm | 200 m | 221.4 m/s | 110.7 m/s | 55.4 m/s |
+| 2.8 mm | 400 m | 442.9 m/s | 221.4 m/s | 110.7 m/s |
+| 4 mm | 100 m | 77.5 m/s | 38.8 m/s | 19.4 m/s |
+| 4 mm | 200 m | 155.0 m/s | 77.5 m/s | 38.8 m/s |
+| 4 mm | 400 m | 310.0 m/s | 155.0 m/s | 77.5 m/s |
+| 6 mm | 100 m | 51.7 m/s | 25.8 m/s | 12.9 m/s |
+| 6 mm | 200 m | 103.3 m/s | 51.7 m/s | 25.8 m/s |
+| 6 mm | 400 m | 206.7 m/s | 103.3 m/s | 51.7 m/s |
+| 12 mm | 100 m | 25.8 m/s | 12.9 m/s | 6.5 m/s |
+| 12 mm | 200 m | 51.7 m/s | 25.8 m/s | 12.9 m/s |
+| 12 mm | 400 m | 103.3 m/s | 51.7 m/s | 25.8 m/s |
+| 35 mm | 100 m | 8.9 m/s | 4.4 m/s | 2.2 m/s |
+| 35 mm | 200 m | 17.7 m/s | 8.9 m/s | 4.4 m/s |
+| 35 mm | 400 m | 35.4 m/s | 17.7 m/s | 8.9 m/s |
+
+
+Speeds for altitudes below a lens's VPS lower limit apply to VIO only, not VPS.
 
 ---
 
@@ -521,7 +555,7 @@ Phase 7 records real flights with the flight camera. It may not start until all 
 2. Full recalibration of the production camera: intrinsics, camera–IMU (Phase 5 method), mounting. Boresight is planned for Phase 8.
 3. The profile is **bench-verified**, with its evidence attached.
 4. Vibration-isolated mount installed and checked.
-5. DGCA permission checked for any altitude above 120 m AGL (green-zone limit about 400 ft). Digital Sky checked for the test site.
+5. Mission altitudes and speeds are checked against the approved envelope of the flight camera profile.
 6. Independent recovery and safety pilot arranged (Section 10).
 
 A failed item blocks Phase 7.
@@ -602,7 +636,8 @@ Rules: never fill the system disk; check free space before each run; record ever
 - The FC must never accept invalid or stale estimates as valid.
 
 **Legal (India)**
-- Follow current DGCA Drone Rules and check the Digital Sky airspace map before each flight; green zones are generally limited to 400 ft (≈ 120 m) above ground without further permission.
+- Altitude per mission is set by the operator within the company's approvals and the approved camera envelope.
+- Follow current DGCA Drone Rules and check the Digital Sky airspace map before each flight.
 - Register the drone and hold the required remote pilot certification.
 - BVLOS and long-range GPS-denied missions require specific permissions. Test within line of sight.
 - Confirm satellite imagery licences permit offline onboard use.
@@ -630,7 +665,7 @@ Rules: never fill the system disk; check free space before each run; record ever
 | 11 | Imagery and DEM source + licence | Phase 8 |
 | 12 | Matcher (SuperPoint+LightGlue vs LoFTR) | Phase 8 |
 | 13 | Final health thresholds | Phase 12 |
-| 14 | Operating envelope: AGL band, speed, day/night, DGCA altitude ceiling | Step 0 (Phase 2 entry) |
+| 14 | Aircraft type and max speed (envelope script output); production camera envelope | Aircraft: before Phase 7. Envelope: Phase 2 Step 7 and pre-Phase 7 gate |
 | 15 | Production camera and lens (datasheet-verified candidates) | Pre-Phase 7 gate |
 
 ---

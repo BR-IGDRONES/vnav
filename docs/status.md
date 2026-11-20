@@ -106,7 +106,7 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 |---|---|---|
 | 2.0 | Step 0: operating envelope answered; working altitude band for 2.8, 4, 6, 12 and 35 mm | ⏳ Next (questions asked 20 Nov) |
 | 2.1 | Identify the lens: focal length, aperture, mount, focus and aperture rings | ✅ Arducam 35 mm F1.6 (mount, image format, ring details: step 3) |
-| 2.2 | Footprint check: footprint width = AGL × 5.95 mm / focal length | ❌ **Failed at 100–120 m AGL** (35 mm: ~17–20 m; 200 m needs ~1,180 m AGL). Final suitability decided by the envelope and camera profile |
+| 2.2 | Footprint check: footprint width = AGL × 5.95 mm / focal length | ❌ **Failed at 100–120 m AGL** (35 mm: ~17–20 m; 200 m needs ~1,176 m AGL). Final suitability decided by the envelope and camera profile |
 | 2.3 | Record the CSI connector label | ⏳ Step 1 |
 | 2.11 | Dark-frame check, lens capped, mode 2: hot and stuck pixels | ⏳ Step 2 |
 | 2.1a | Remaining lens details: mount, image format, focus and aperture rings, lock screws, spacer ring | ⏳ Step 3 |
@@ -138,6 +138,7 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 | 7 | All code reads the active camera profile. No camera, lens, resolution or mode is hardcoded. Changing camera = new profile + recalibration. |
 | 8 | Takeoff, landing and low altitude use VIO + rangefinder + known start point, **not** VPS. |
 | 9 | Knowledge Base is not edited. Entries (lens, camera profile) are proposed after verification and written only after the user approves. |
+| 10 | Altitude per mission is set by the operator within the company's approvals and the approved camera envelope. Altitude legality is not re-assessed in this project. |
 
 ---
 
@@ -207,10 +208,9 @@ IMX477 re-check after the USB test: mode 2 capture succeeded (`stills/imx477_rec
 |---|---|
 | Rolling shutter under motion and vibration | Short exposure, vibration isolation; measure in Phase 7 recording flights |
 | Rolling shutter error too large for VIO/VPS | **Decision point in Phase 7:** if significant, move to a global-shutter camera and repeat all calibration |
-| Lens footprint too narrow for VPS matching | **Occurred** with the development lens (35 mm, about 17–20 m at 100–120 m AGL). Handled by the envelope and camera profile, and by choosing a production lens before Phase 7 |
+| Lens footprint too narrow for VPS matching | **Occurred** with the development lens (35 mm, about 17 m wide at 100 m AGL). Handled by the envelope and camera profile, and by choosing a production lens before Phase 7 |
 | Development results may not transfer to the production camera | Recalibrate and re-run envelope and tests on the production profile. Treat Phase 5 VIO results on the 35 mm lens as pipeline tests only |
 | One lens cannot cover every altitude | Envelope-based mission check; VPS disabled outside the band, filter coasts on VIO, health shows DEGRADED with reason |
-| Flight above 120 m AGL needs DGCA permission | Mission planning caps cruise at 120 m unless permission is held; check Digital Sky before each flight |
 | Satellite imagery / DEM licence | Imagery must be recent and licensed for offline onboard use; source and licence decided in Phase 8 |
 | UAV-VisLoc dataset licence (Track B) | Non-commercial terms: use for laptop prototyping only, never in a delivered map package; confirm terms before use |
 | Orin Nano 8 GB shared memory budget | VIO on CPU, matcher on GPU; modest keypoint counts; explicit memory budget measured in Phase 10 |
@@ -234,22 +234,22 @@ IMX477 re-check after the USB test: mode 2 capture succeeded (`stills/imx477_rec
 
 ## 9. Next actions
 
-**Step 0 (waiting on you):** answer the operating-envelope questions:
-1. Minimum, cruise and maximum navigation altitude AGL.
-2. Typical route length and speed.
-3. Aircraft type.
-4. Day only, or also night?
-5. Altitude permitted by our DGCA approval.
+**Step 0: answered (20 Nov 2026).** Recorded in the Master Guide, Module H, "Operating envelope". Summary: altitude set per mission inside the approved envelope; permissions held by the company; aircraft type and speed not fixed (envelope script reports max speed per altitude); day only; route length not fixed (long routes expected).
 
-Then I'll compute the working altitude band for the IMX477 in mode 2 with 2.8, 4, 6, 12 and 35 mm lenses, and show which single lens best covers the envelope.
+**Calculated envelope (IMX477, mode 2, nominal focal length)** is in the Master Guide, Module H. Key numbers:
+- 2.8 mm: VPS band about 94–452 m AGL (0.5 m/px) or 94–903 m (1 m/px).
+- 4 mm: about 134–645 m or 134–1,290 m.
+- 6 mm: about 202–968 m or 202–1,935 m.
+- 12 mm: about 403–1,935 m or 403–3,871 m.
+- 35 mm: about 1,176–5,645 m or 1,176–11,290 m. Not usable for navigation at practical altitudes.
 
 **Then, one step at a time:**
-- Step 1: task 2.3, CSI connector label.
-- Step 2: task 2.11, dark-frame check, lens capped (several exposure and gain settings).
-- Step 3: remaining lens details (mount, image format, rings, lock screws, spacer ring).
+- Step 1: task 2.3, CSI connector label (waiting).
+- Step 2: task 2.11, dark-frame check, lens capped.
+- Step 3: remaining lens details.
 - Step 4: clean, set and lock aperture; choose and lock bench focus.
 - Step 5: calibration target for ~10° FOV.
-- Step 6: tooling (camera-agnostic), checked against the installed OpenCV build.
-- Step 7: capture, calibrate, validate; generate the first camera profile (calculated + bench-verified); propose its Knowledge Base entry.
+- Step 6: tooling (camera-agnostic), including the envelope script.
+- Step 7: capture, calibrate, validate; first camera profile (bench-verified); propose its Knowledge Base entry.
 
-**Research (no purchase):** once the envelope is known, list 2–3 production lens/camera candidates with values verified on their datasheets.
+**Production lens:** open. Candidate research waits until after Phase 2.

@@ -439,6 +439,44 @@ Labels on every result: **uncalibrated, nominal profile, SYNTHETIC or STATIC (no
 
 ---
 
+## 5M. Decisions, procurement, printable board (20 Nov 2026)
+
+**Decisions (from the operator):**
+- **Consistency threshold 1.5 px kept.** RANSAC protects the motion estimate. The remaining gap (flags on occlusion contamination) is a **known limit**. Known airframe parts will use the static mask, and thresholds will be re-tuned on real flight data in Phase 7.
+- **Processing p99 ~31 ms accepted for this tool.** The Phase 3–4 Python tracker is a test and pipeline tool. In Phase 5, OpenVINS does its own tracking, so tracker speed will not gate Phase 5. Stop optimising it unless something breaks.
+
+**Printable ChArUco board (done):** `calib/board/charuco_7x5_50mm_A3.pdf` (A3 landscape, 420 × 297 mm), with a 100 mm check line, printing and mounting instructions (`calib/board/PRINTING.md`), and the generator `scripts/make_board_pdf.py`. Scale verified on the rendered PDF with Ghostscript at 300 dpi: 50 mm square measures 49.95 mm; check line measures 100.6 mm (0.6 mm longer, from the line's end caps). Still to do: print on A3 and check the scale with a ruler (operator).
+
+**Procurement list: `docs/procurement.md`.** Research only. Verified / partial / open labels on every value. Key findings:
+- **Every global-shutter Jetson driver found targets JetPack 6, not JetPack 7.2.1.** Driver proof for 7.2.1 is the long-lead risk for the production camera.
+- The Arducam xISP AR0234 works only on **CAM1** on Orin Nano. Our IMX477 is on CAM0 (verified label), so a port move would be needed.
+- No 6 mm **M12** lens was found. The 6 mm lenses found are CS-mount.
+- NVMe carrier slot: M.2 Key-M 2280, PCIe 3.0 x4 (verified, NVIDIA hardware spec page).
+- Rangefinder TF-Luna type number conflicts between ArduPilot's wiki and Benewake's guide. Check on the installed firmware.
+- No India availability or price confirmed for any item.
+
+**Phase 5 research note:** `docs/phase5_decision_note.md` (unchanged). Procurement adds the IMU candidates and the Cube Orange+ verification steps.
+
+**Operator checklist (one session, about 15 minutes). Items 1–9 and 11. Item 10 decided.**
+1. **Wall slow**: page removed from view, plain wall in view (check the preview first). `python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --label "wall slow"`. Move slowly.
+2. **Wall fast**: same setup. `--label "wall fast"`. Quick pan.
+3. **Polythene slow**: polythene in view, page out of view. `--label "poly slow"`.
+4. **Polythene fast**: same. `--label "poly fast"`. Quick pan.
+5. **Paper defocus**: white paper 2–5 cm in front of the lens. Don't touch the focus ring. `--label "paper defocus"`. Expect LOST almost always.
+6. **Page show fixed**: page in view. `python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --show --label "page show fixed"`. Expect about 29 Hz and 0–1 frames missing.
+7. **Live LOW bursts check**: after run 6, look at the stills of LOW_TEXTURE steps with many removed tracks. Tell me whether they look like real motion or noise.
+8. **Slide test (known path)**: tape 1.00 m on the floor, parallel to the page. `python3 -I scripts/record_clip.py --seconds 5`, sliding the camera exactly 1.00 m in about 4 s. Tell me the start time. Needs about 620 MB of our cap (I'll clear space first).
+9. **Power supply**: read the adapter label `OUTPUT … V … A` and send it as printed.
+10. ~~Consistency threshold decision~~: **decided, 1.5 px** (see above).
+11. **Calibration (later, with the printed board)**: print `calib/board/charuco_7x5_50mm_A3.pdf` at 100 %, check the 100 mm line and one 50 mm square with a ruler, mount on rigid flat backing. Then `scripts/calib_capture.py` (about 40 views, the board covering the frame), then `scripts/calib_run.py <session_dir>`.
+
+**Known limits (recorded):**
+- The static and consistency checks do not separate occlusion fake tracks from live-page transients. Consistency at 1.5 px leaves 14 bad-track events in 8 occlusion steps, which are flagged GOOD. RANSAC protects the motion estimate. Re-tune on flight data in Phase 7.
+- Tracker processing p99 ~31 ms. Accepted for the Phase 3–4 tool. OpenVINS replaces it in Phase 5.
+- Calibration principal point on synthetic renders: +3.3 px in x. Focal length scatter about ±1% with view count. Re-check on the real board.
+
+---
+
 ## 5A. Decisions (20 Nov 2026)
 
 | # | Decision |

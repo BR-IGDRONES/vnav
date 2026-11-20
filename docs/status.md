@@ -385,6 +385,60 @@ Labels on every result: **uncalibrated, nominal profile, SYNTHETIC or STATIC (no
 
 ---
 
+## 5L. Static and consistency checks, detection experiment, calibration tooling, geodesy, Phase 5 note (20 Nov 2026)
+
+**Operator checklist (waits for one session, about 15 minutes). Keep this list current.**
+1. **Wall slow**: page removed from view, plain wall in view (check frame first). `python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --label "wall slow"`. Move slowly.
+2. **Wall fast**: same setup. `--label "wall fast"`. Quick pan.
+3. **Polythene slow**: polythene in view, page out of view. `--label "poly slow"`.
+4. **Polythene fast**: same. `--label "poly fast"`. Quick pan.
+5. **Paper defocus**: white paper 2–5 cm in front of the lens. Don't touch focus. `--label "paper defocus"`. Expect LOST almost always.
+6. **Page show fixed**: page in view. `python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --show --label "page show fixed"`. Expect about 29 Hz, 0–1 frames missing.
+7. **Live LOW bursts check**: after run 6, check the stills of the LOW_TEXTURE steps with many removed tracks (the 1.5 px consistency check; see §5L). Tell me whether the stills look like real motion or noise.
+8. **Slide test (known path)**: tape 1.00 m on the floor parallel to the page. `python3 -I scripts/record_clip.py --seconds 5` while sliding the camera exactly 1.00 m in about 4 s. Tell me the start time. Needs about 620 MB of our cap; I'll clear space first.
+9. **Power supply**: read the adapter label `OUTPUT … V … A` and send it as printed.
+10. **Decision (no hardware)**: occlusion fake tracks at 1.5 px (14 events remain) versus live GOOD at 1.0 px (80%). Tell me which you prefer, or a different check.
+
+**Static-in-image and consistency checks (tracker, §5L):**
+- Static check: tracks moving less than 0.5 px over 2 steps while the dominant motion is at least 1.5 px are removed. It did not catch the occlusion: the fake tracks there slide along the occluder edge (4–9 px per 2 steps), so they are not static. It does catch a fixed textured patch (51 removed, 1 bad event left).
+- Consistency check: tracks that disagree with the frame's similarity motion by more than the threshold are removed.
+  - 2.0 px: occlusion bad-track events about 130 (not removed).
+  - 1.5 px (default): 14 events; live page GOOD 96%.
+  - 1.0 px: 1 event; live page GOOD 80% (LOW 17%): breaks the live-page rule.
+- Contamination flag: LOW_TEXTURE when at least 3% of tracks and at least 5 are removed.
+- Clean synthetic datasets: no new removals at 1.5 px. Blur and exposure datasets unchanged.
+- Known limit: no single threshold meets both the occlusion case and the live page. Decision above.
+
+**Static mask in the profile format:** `static_mask.polygons_full_res_px` (full-sensor pixels). Empty for the bench nominal profile. Tested: no features are detected inside a masked region.
+
+**Structure-tensor detection experiment: rejected.** The hand-built min-eigenvalue map matches OpenCV's `cornerMinEigenVal` exactly, up to a constant factor (3.845 × 10⁻⁸), so the threshold would not change. But it is slower: 15.6 ms against 9.8 ms. It fails the rule (p99 below 25 ms and a clear drop), so it was not kept. Nothing to revert: the tracker still uses `cornerMinEigenVal`.
+
+**Processing, live page with final configuration:** p50 13 ms, p99 31 ms (over 30 s, one run). A quadratic set rebuild in the removal step was found and fixed. Target below 25 ms not met.
+
+**Unit tests: 32, all passing** (`python3 -I -m unittest discover -s tests -t .`, stdlib only). Covering: tracker (flags, uniform, static texture, translation accuracy, age bound, static mask, fixed patch, digest), profile loader (ID check, mask scaling), WGS84/ENU library (round trip 0.1 mm, reference magnitudes, orthonormal), calibration (board geometry and exact PNG size, detection vs ground truth, pipeline on synthetic renders, envelope formulas, criteria logic).
+
+**WGS84 ↔ ENU library: `src/vnav_geo.py`.** One conversion path (Master Guide 3.3). Round trip 0.1 mm over 500 random points and 20 km of ENU. First-order approximation tests agree to a few metres at 55 km. `pyproj` not installed, so no third-party check.
+
+**Calibration tooling (camera-agnostic; synthetic test only):**
+- `src/vnav_calib.py`: ChArUco board 7×5 squares, 50 mm squares, 37 mm markers, DICT_4X4_50 (24 inner corners). Printable PNG at exact scale (300 dpi: 370 × 270 mm with 10 mm margin). Detection, standard vs rational fit, held-out check, straight-line check, corner coverage map, versioned YAML, envelope, pipeline.
+- `scripts/calib_synth_run.py` on 40 synthetic views with known intrinsics (f = 900 px, k1 = −0.28): detection 100%; focal length −0.35%; fit RMS 0.33 px; held-out RMS 0.32 px; **principal point x +3.3 px (weakest result)**; rational model focal error −0.13%.
+- The file path (PNG session + index) works on 30 synthetic views: focal length +0.9% (scatter of about ±1% with view count).
+- Renderer convention: measured an offset of about +0.33 px between detected corners and the true projection. Corrected with a documented −0.35 px image shift in the renderer only. The detector's floor is about 0.4 px RMS at this board size.
+- `scripts/make_profile.py` (envelope script): refuses bench-verified unless the criteria pass, refuses flight-verified (needs flight data), and marks synthetic profiles.
+- Proposed bench criteria (to confirm on the real camera): fit RMS ≤ 0.5 px, held-out RMS ≤ 0.7 px with at least 10 held-out views, straight lines improved.
+- `scripts/calib_capture.py` and `scripts/calib_run.py`: written, **not run** (need camera and the printed board). Operator step.
+- Board for Step 5 (proposed): 7 × 5 squares, 50 mm, 37 mm markers, DICT_4X4_50, printed at 100 %. Board 350 × 250 mm. Fits the 510 × 287 mm frame at 3 m. Verify the scale with a ruler before use.
+
+**Phase 5 research note: `docs/phase5_decision_note.md` (commit 4be759d).** Verified, partial and open items labelled, sources cited. Summary:
+- OpenVINS ROS 2 launch: verified (official tutorial). Rolling-shutter support upstream: not confirmed. Ubuntu 24.04 / ROS 2 Jazzy: open.
+- JetPack 7.2.1 / Ubuntu 24.04: partial (NVIDIA notes). ROS 2 Jazzy recommended: partial (NVIDIA forum).
+- Cube Orange+ IMU over MAVLink: forum reports of about 40 Hz (SR2 raw sensors), and PX4 near 50 Hz. Too low for typical VIO, and the forum figures are unverified.
+- Recommendation, provisional: measure both sources in Phase 5 before deciding. A dedicated IMU read on the Jetson is the likely choice if the FC path stays below the needed rate. No part is recommended until its datasheet is checked.
+
+**Structure of the autonomous work: all commits in this round:** `fd8f3ed`, `c2aac01`, `4da20b1`, `221af13`, `8a3663a`, `14fdb84`, `383830a`, `6d3fee3`, `4d445a0`, `4be759d`, `fae2890`.
+
+---
+
 ## 5A. Decisions (20 Nov 2026)
 
 | # | Decision |

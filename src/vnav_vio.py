@@ -51,7 +51,8 @@ class InterimVio:
         m_per_track_px = (agl_m / self.f_px) / self.scale
         dx = dy = 0.0; dyaw = 0.0
         pairs = [(t[-2], t[-1]) for t in self.trk.tracks if len(t) >= 2]
-        if len(pairs) >= 8 and res["flag"] != "LOST":
+        # motion needs enough track pairs; the health flag (which needs persistent tracks) is reported separately
+        if len(pairs) >= 8:
             src = np.float32([p for p, _ in pairs]); dst = np.float32([q for _, q in pairs])
             A, _ = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC, ransacReprojThreshold=2.0)
             if A is not None:

@@ -39,3 +39,22 @@ def static_mask(profile, shape, full_size=None):
         pts = np.array([[x * sx, y * sy] for x, y in poly], np.int32)
         cv2.fillPoly(mask, [pts], 1)
     return mask
+
+
+def synthetic_6mm_profile():
+    """SYNTHETIC test profile: the production-candidate 6 mm class lens on the IMX477 geometry, nominal intrinsics.
+    Used only for simulation and replay tests. Its own id, never the bench 35 mm profile."""
+    import copy
+    base = load_profile("imx477_35mm_nominal_f3m_F4")
+    p = copy.deepcopy(base)
+    p["profile_id"] = "SYNTHETIC_imx477_6mm_nominal"
+    p["approval_level"] = "calculated, nominal, uncalibrated (SYNTHETIC test only)"
+    p["lens"]["focal_mm_nominal"] = 6.0
+    p["lens"]["model"] = "SYNTHETIC 6 mm class lens (test only)"
+    p["intrinsics"] = {"model": "pinhole, nominal", "fx_px": 6.0 / p["config"]["pixel_pitch_mm_effective"],
+                       "fy_px": 6.0 / p["config"]["pixel_pitch_mm_effective"],
+                       "cx_px": (p["config"]["width"] - 1) / 2, "cy_px": (p["config"]["height"] - 1) / 2,
+                       "distortion": {"model": "none", "coefficients": [0, 0, 0, 0, 0]}}
+    p["synthetic"] = True
+    p["use"] = "SYNTHETIC simulation and replay tests only. Not a real camera."
+    return p

@@ -10,9 +10,8 @@ import vnav_world as vw, vnav_vps as vp
 from vnav_profile import load_profile
 
 ap = argparse.ArgumentParser(); ap.add_argument("--n", type=int, default=40); a = ap.parse_args()
-base = load_profile()
-PROF = dict(base, lens=dict(base["lens"], focal_mm_nominal=6.0),
-            intrinsics=dict(base.get("intrinsics", {}), fx_px=6.0 / base["config"]["pixel_pitch_mm_effective"]))
+from vnav_profile import synthetic_6mm_profile
+PROF = synthetic_6mm_profile()
 fpx = PROF["intrinsics"]["fx_px"]
 K = np.array([[fpx, 0, 959.5], [0, fpx, 539.5], [0, 0, 1]])
 W_IMG, H_IMG = 1920, 1080

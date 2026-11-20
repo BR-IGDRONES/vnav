@@ -25,7 +25,7 @@ GOOD_MIN_INLIER = 0.6    # (provisional)
 GOOD_MIN_FB = 0.6        # (provisional) share of tracks surviving forward-backward
 STATIC_DOMINANT_PX = 1.5   # dominant image motion (px over 2 steps) above which static tracks are suspect
 STATIC_TRACK_PX = 0.5      # a track moving less than this over 2 steps is 'static in the image'
-CONSISTENCY_PX = 1.0       # a track whose motion disagrees with the frame similarity model by more than this is removed (tested: 1.0 px removes the occlusion fake tracks, no new removals on clean data)
+CONSISTENCY_PX = 1.5       # tracks disagreeing with the frame similarity model by more than this are removed. 1.5 px: live page unchanged (96% GOOD); occlusion fake tracks mostly removed (130 -> 14 events). 1.0 px removes all but 1 but drops live GOOD to 80%. Operator decision needed.
 CONTAMINATION_MIN_TRACKS = 5  # and at least this many removed (avoids flagging small pools)
 CONTAMINATION_FLAG = 0.03  # share of tracks removed as static above which the step is LOW_TEXTURE
 PERSIST_STEPS = 3       # a track counts toward the health flag only after surviving this many steps
@@ -152,14 +152,14 @@ class FeatureTracker:
                         resid = np.linalg.norm(pred - dst, axis=1)
                         bad = np.nonzero(resid > CONSISTENCY_PX)[0]
                         if len(bad):
-                            keep_c = [i for i in range(len(new_tracks)) if i not in set(bad.tolist())]
+                            bad_set = set(bad.tolist())
+                            keep_c = [i for i in range(len(new_tracks)) if i not in bad_set]
                             self.finished_lengths += [len(new_tracks[i]) for i in bad.tolist()]
                             new_tracks = [new_tracks[i] for i in keep_c]
                             new_limits = [new_limits[i] for i in keep_c]
                             dst = dst[keep_c]; src = src[keep_c]
                             self.pts = dst.reshape(-1, 1, 2).astype(np.float32)
                             res["consistency_removed"] = int(len(bad))
-                            stat_idx = set(stat_idx) if stat_idx else set()
                     self.pts = dst.reshape(-1, 1, 2).astype(np.float32)
                 # per-track age limit: retire tracks older than their own limit
                 kept_t, kept_l, kept_p = [], [], []

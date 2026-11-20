@@ -23,6 +23,11 @@ GOOD_MIN_TRACKS = 60     # (provisional) GOOD needs at least this many tracks
 LOST_MAX_TRACKS = 15     # (provisional) fewer than this = LOST
 GOOD_MIN_INLIER = 0.6    # (provisional)
 GOOD_MIN_FB = 0.6        # (provisional) share of tracks surviving forward-backward
+STATIC_DOMINANT_PX = 1.5   # dominant image motion (px over 2 steps) above which static tracks are suspect
+STATIC_TRACK_PX = 0.5      # a track moving less than this over 2 steps is 'static in the image'
+CONSISTENCY_PX = 1.0       # a track whose motion disagrees with the frame similarity model by more than this is removed (tested: 1.0 px removes the occlusion fake tracks, no new removals on clean data)
+CONTAMINATION_MIN_TRACKS = 5  # and at least this many removed (avoids flagging small pools)
+CONTAMINATION_FLAG = 0.03  # share of tracks removed as static above which the step is LOW_TEXTURE
 PERSIST_STEPS = 3       # a track counts toward the health flag only after surviving this many steps
 DETECT_CELL = 12        # px: detection keeps the strongest pixel per 12x12 cell (spacing >= 12 px)
 MAX_TRACK_AGE_MIN = 8   # steps
@@ -33,7 +38,8 @@ class FeatureTracker:
     """Per-track age limits are drawn from [MAX_TRACK_AGE_MIN, MAX_TRACK_AGE] so that retirements
     are spread over time (a single shared limit empties the pool in one step)."""
     def __init__(self, max_corners=300, redetect_below=120, min_eig=MIN_EIG_ABS, max_age=MAX_TRACK_AGE,
-                 max_age_min=MAX_TRACK_AGE_MIN, seed=0):
+                 max_age_min=MAX_TRACK_AGE_MIN, seed=0, static_mask=None):
+        self.static_mask = static_mask   # uint8 image (tracking resolution), 1 = ignore, or None
         self.max_corners = max_corners
         self.redetect_below = redetect_below
         self.min_eig = min_eig
@@ -63,6 +69,8 @@ class FeatureTracker:
         arg = blk.argmax(axis=2)
         val = np.take_along_axis(blk, arg[..., None], axis=2)[..., 0]
         ok = val >= self.min_eig
+        if self.static_mask is not None:       # known airframe parts: never detect inside them
+            ok &= self.static_mask[(np.arange(hc) * cell)[:, None] + cell // 2, (np.arange(wc) * cell)[None, :] + cell // 2] == 0
         if not ok.any():
             return None
         cy, cx = np.nonzero(ok)
@@ -110,6 +118,49 @@ class FeatureTracker:
                 new_tracks = [self.tracks[i] + [tuple(nxt2[i])] for i in keep]
                 new_limits = [self.limits[i] for i in keep]
                 self.pts = dst.reshape(-1, 1, 2).astype(np.float32)
+                # static-in-image check: when the dominant motion is clearly non-zero, tracks that stay
+                # put over 2 steps are not on the scene (airframe part, lens dirt, occluder edge)
+                stat_idx = set()
+                long_i = [i for i, tr in enumerate(new_tracks) if len(tr) >= 3]
+                if long_i:
+                    d2 = np.array([np.hypot(new_tracks[i][-1][0] - new_tracks[i][-3][0],
+                                            new_tracks[i][-1][1] - new_tracks[i][-3][1]) for i in long_i])
+                    dom = float(np.median(d2))
+                    res["dominant_px_2steps"] = round(dom, 3)
+                    if dom >= STATIC_DOMINANT_PX:
+                        stat_idx = {i for i, dd in zip(long_i, d2) if dd < STATIC_TRACK_PX}
+                if self.static_mask is not None:
+                    for i in range(len(new_tracks)):
+                        x, y = int(new_tracks[i][-1][0]), int(new_tracks[i][-1][1])
+                        if 0 <= y < self.static_mask.shape[0] and 0 <= x < self.static_mask.shape[1] and self.static_mask[y, x]:
+                            stat_idx.add(i)
+                res["static_removed"] = len(stat_idx)
+                res["static_share"] = (len(stat_idx) / n_prev) if n_prev else 0.0   # static part only; consistency added below
+                if stat_idx:
+                    keep_s = [i for i in range(len(new_tracks)) if i not in stat_idx]
+                    self.finished_lengths += [len(new_tracks[i]) for i in stat_idx]
+                    new_tracks = [new_tracks[i] for i in keep_s]
+                    new_limits = [new_limits[i] for i in keep_s]
+                    dst = dst[keep_s]; src = src[keep_s]
+                # consistency check: tracks that disagree with the frame's similarity motion (edges that slide)
+                res["consistency_removed"] = 0
+                if len(src) >= 8:
+                    Ac, _ = cv2.estimateAffinePartial2D(src.astype(np.float32), dst.astype(np.float32),
+                                                        method=cv2.RANSAC, ransacReprojThreshold=2.0)
+                    if Ac is not None:
+                        pred = src @ Ac[:, :2].T + Ac[:, 2]
+                        resid = np.linalg.norm(pred - dst, axis=1)
+                        bad = np.nonzero(resid > CONSISTENCY_PX)[0]
+                        if len(bad):
+                            keep_c = [i for i in range(len(new_tracks)) if i not in set(bad.tolist())]
+                            self.finished_lengths += [len(new_tracks[i]) for i in bad.tolist()]
+                            new_tracks = [new_tracks[i] for i in keep_c]
+                            new_limits = [new_limits[i] for i in keep_c]
+                            dst = dst[keep_c]; src = src[keep_c]
+                            self.pts = dst.reshape(-1, 1, 2).astype(np.float32)
+                            res["consistency_removed"] = int(len(bad))
+                            stat_idx = set(stat_idx) if stat_idx else set()
+                    self.pts = dst.reshape(-1, 1, 2).astype(np.float32)
                 # per-track age limit: retire tracks older than their own limit
                 kept_t, kept_l, kept_p = [], [], []
                 for k, (tr, lim) in enumerate(zip(new_tracks, new_limits)):
@@ -150,6 +201,11 @@ class FeatureTracker:
         res["persistent"] = n_persist
         res["fb_share"] = (res["fb_kept"] / res["n_prev"]) if res["n_prev"] else None
         res["flag"] = health_flag(n_persist, res["inlier_ratio"], res["fb_share"])
+        contam = (res.get("static_removed", 0) + res.get("consistency_removed", 0)) / max(1, res["n_prev"])
+        res["contamination_share"] = round(contam, 4)
+        removed_n = res.get("static_removed", 0) + res.get("consistency_removed", 0)
+        if contam > CONTAMINATION_FLAG and removed_n >= CONTAMINATION_MIN_TRACKS and res["flag"] == "GOOD":
+            res["flag"] = "LOW_TEXTURE"; res["reason"] = "tracks removed: static-in-image or inconsistent with motion"
         t["total_ms"] = (time.perf_counter() - T0) * 1e3
         res["timing"] = t
         return res

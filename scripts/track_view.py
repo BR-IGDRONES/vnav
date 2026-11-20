@@ -60,12 +60,13 @@ while time.monotonic() - t_start < a.seconds:
         proc_ms.append(dt_ms); tracked.append(len(tracks))
         rec.update({"tracked": len(tracks), "proc_ms": round(dt_ms, 3)})
         now = time.monotonic() - t_start
+        text = f"{prof['profile_id']} | tracked {len(tracks)} | frame {n_frames}"
         if now - last_save >= a.save_every or n_tracked_runs == 1:
             text = f"{prof['profile_id']} | tracked {len(tracks)} | frame {n_frames}"
             writer.submit(small, tracks, text, os.path.join(still_dir, f"track_{n_frames:05d}.jpg"))
             last_save = now
-            if a.show:
-                cv2.imshow("tracks", draw(small, tracks, text)); cv2.waitKey(1)
+        if a.show:  # live window updates on every tracked frame
+            cv2.imshow("tracks", draw(small, tracks, text)); cv2.waitKey(1)
     frame_log.write(json.dumps(rec) + "\n")
     n_frames += 1
 

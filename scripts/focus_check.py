@@ -25,10 +25,14 @@ import numpy as np
 ROOT = os.path.expanduser("~/vnav")
 
 
-def capture(path, warmup):
+def capture(path, warmup, fixed):
+    if fixed:  # exposure and gain locked so scores compare fairly between focus steps
+        ctrl = "exposuretimerange='\"16000000 16000000\"' gainrange='\"4 4\"'"
+    else:
+        ctrl = "exposuretimerange='\"13000 16000000\"'"
     pipe = (
         f"gst-launch-1.0 -e nvarguscamerasrc sensor-id=0 sensor-mode=2 "
-        f"num-buffers={warmup + 1} exposuretimerange='\"13000 16000000\"' ! "
+        f"num-buffers={warmup + 1} {ctrl} ! "
         "'video/x-raw(memory:NVMM),width=1920,height=1080,framerate=60/1' ! "
         "nvvidconv ! 'video/x-raw,format=I420' ! jpegenc quality=95 ! "
         f"multifilesink location={path} max-files=1"
@@ -65,13 +69,14 @@ def main():
     ap.add_argument("--label", required=True)
     ap.add_argument("--roi", type=float, default=0.25, help="centre ROI size as fraction of each side")
     ap.add_argument("--warmup", type=int, default=30, help="frames before the saved one (AE settles)")
+    ap.add_argument("--fixed", action="store_true", help="lock exposure 16 ms and gain 4x (use for focus sweeps)")
     a = ap.parse_args()
 
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     outdir = os.path.join(ROOT, "stills", "focus")
     os.makedirs(outdir, exist_ok=True)
     path = os.path.join(outdir, f"focus_{stamp}.jpg")
-    capture(path, a.warmup)
+    capture(path, a.warmup, a.fixed)
     img = cv2.imread(path)
     res = score(img, a.roi)
     rec = {

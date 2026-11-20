@@ -16,15 +16,16 @@ PROF = dict(base, lens=dict(base["lens"], focal_mm_nominal=6.0),
 fpx = PROF["intrinsics"]["fx_px"]
 K = np.array([[fpx, 0, 959.5], [0, fpx, 539.5], [0, 0, 1]])
 W_IMG, H_IMG = 1920, 1080
-R = 0.5; E0 = -375.0; N_TOP = 300.0
-world, _ = vw.make_world(size_px=(1500, 1200), r_m_per_px=R, seed=4)     # SYNTHETIC
+R = 0.5; E0 = -750.0; N_TOP = 600.0
+WORLD_PX = (3000, 2400)
+world, _ = vw.make_world(size_px=WORLD_PX, r_m_per_px=R, seed=4)     # SYNTHETIC
 rng = np.random.default_rng(7)
 h_min, h_max, _ = vp.vps_band(PROF, R)
 print(f"VPS band for this profile: {h_min:.0f} m to {h_max:.0f} m AGL (map {R} m/px)")
 
 def rand_place(margin_m=150.0):
-    E = rng.uniform(E0 + margin_m, E0 + 1500 * R - margin_m)
-    N = rng.uniform(N_TOP - 1200 * R + margin_m, N_TOP - margin_m)
+    E = rng.uniform(E0 + margin_m, E0 + WORLD_PX[0] * R - margin_m)
+    N = rng.uniform(N_TOP - WORLD_PX[1] * R + margin_m, N_TOP - margin_m)
     return E, N
 
 def render_at(E, N, agl, seed):
@@ -41,12 +42,16 @@ for i in range(a.n):
     img = render_at(E, N, agl, seed=1000 + i)
     prior = (E + rng.normal(0, 15), N + rng.normal(0, 15))           # prior error 15 m (1 sigma)
     fx = vp.localize(img, i, agl, PROF, R, world, E0, N_TOP, prior, 15.0, matcher=sm)
+    print(f"pair {i} correct: {fx.reason} inliers {fx.inliers}", flush=True)
     err = math.hypot(fx.E - E, fx.N - N) if fx.accepted else None
     correct.append({"reason": fx.reason, "inliers": fx.inliers, "err_m": err, "agl": agl})
     # wrong place: same frame, prior and window 300-600 m away (content different)
     Ew, Nw = rand_place()
-    while math.hypot(Ew - E, Nw - N) < 300:
-        Ew, Nw = rand_place()
+    tries = 0
+    while math.hypot(Ew - E, Nw - N) < 300 and tries < 1000:    # bounded: never loop forever
+        Ew, Nw = rand_place(); tries += 1
+    if tries >= 1000:
+        continue
     fw = vp.localize(img, i, agl, PROF, R, world, E0, N_TOP, (Ew, Nw), 15.0, matcher=sm)
     wrong.append({"reason": fw.reason, "accepted": fw.accepted, "inliers": fw.inliers, "E": fw.E, "N": fw.N, "true_E": E, "true_N": N})
 

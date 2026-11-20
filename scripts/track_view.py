@@ -1,15 +1,14 @@
 """
-Live feature tracking on the Argus mode 2 grayscale stream (nominal profile, uncalibrated).
-Tracking runs on every second frame (30 Hz); stills are written by a background thread.
+Live feature tracking, nominal profile (uncalibrated). Capture+tracking run in a worker thread;
+the display (--show) runs on the main thread at ~12 Hz and only reads the latest result, so it
+can never slow tracking. Camera frame drops are counted from frame timestamps.
 
-Usage:
-  python3 -I scripts/track_view.py --seconds 30            # headless: stills + logs
-  python3 -I scripts/track_view.py --seconds 30 --show     # also a live window (needs the desktop display)
+  python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --label "page slow"
+  python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --show     # desktop session only
 """
-import argparse, datetime as dt, json, os, statistics, sys, time
+import argparse, datetime as dt, json, os, statistics, subprocess, sys, threading, time
 sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 import cv2
-cv2.setNumThreads(int(os.environ.get("VNAV_CV_THREADS", "0")) or cv2.getNumThreads())
 from vnav_profile import load_profile
 from vnav_capture import GrayCapture
 from vnav_tracker import FeatureTracker, StillWriter, draw
@@ -18,80 +17,155 @@ from vnav_logging import check_write
 ap = argparse.ArgumentParser()
 ap.add_argument("--seconds", type=float, default=30)
 ap.add_argument("--show", action="store_true")
-ap.add_argument("--every", type=int, default=2, help="track every Nth frame (2 = 30 Hz)")
+ap.add_argument("--every", type=int, default=2)
+ap.add_argument("--scale", type=float, default=0.5)
 ap.add_argument("--save-every", type=float, default=4.0)
 ap.add_argument("--max-corners", type=int, default=300)
-ap.add_argument("--scale", type=float, default=1.0, help="tracking input scale (0.5 = 960x540)")
+ap.add_argument("--label", default="")
 a = ap.parse_args()
 
 prof = load_profile()
+FRAME_MS = 1000.0 / prof["config"]["fps"]
 run_id = dt.datetime.now().strftime("%Y%m%d_%H%M%S") + "_track"
 run_dir = os.path.expanduser(f"~/vnav/logs/{run_id}")
 still_dir = os.path.expanduser(f"~/vnav/stills/{run_id}")
 os.makedirs(run_dir, exist_ok=True); os.makedirs(still_dir, exist_ok=True)
-with open(os.path.join(run_dir, "meta.json"), "w") as fh:
-    json.dump({"run_id": run_id, "profile_id": prof["profile_id"], "approval": prof["approval_level"],
-               "mode": prof["config"]["sensor_mode"], "args": vars(a)}, fh, indent=2)
+check_write(200e6)
+json.dump({"run_id": run_id, "label": a.label, "profile_id": prof["profile_id"],
+           "approval": prof["approval_level"], "args": vars(a)}, open(os.path.join(run_dir, "meta.json"), "w"), indent=2)
 
-check_write(200e6)  # disk guard: logs + stills small, refuse if limits would be breached
-cap = GrayCapture(prof); cap.start()
-trk = FeatureTracker(max_corners=a.max_corners)
-writer = StillWriter()
-frame_log = open(os.path.join(run_dir, "frames.jsonl"), "w")
-t_start = time.monotonic(); last_save = -1e9
-n_frames = 0; n_tracked_runs = 0; proc_ms = []; tracked = []; loop_gaps = []
-last_loop = None
+lock = threading.Lock()
+latest = {"seq": 0, "small": None, "tracks": [], "res": None, "frame": -1}
+exposure = {"exp_us": None, "gain": None}
+stop = threading.Event()
+stats = {"camera_missing": 0, "pts_gaps": [], "loop_gaps": [], "proc": [], "flags": {"GOOD": 0, "LOW_TEXTURE": 0, "LOST": 0},
+         "tracked": [], "inlier": [], "fb": [], "resid": [], "stage": {}, "stills_submitted": 0}
+
+
+def poll_exposure():
+    while not stop.is_set():
+        try:
+            out = subprocess.run(["v4l2-ctl", "-d", "/dev/video0", "-C", "exposure,gain"],
+                                 capture_output=True, text=True, timeout=2).stdout
+            vals = dict(l.split(":") for l in out.strip().splitlines() if ":" in l)
+            with lock:
+                exposure["exp_us"] = int(vals["exposure"]); exposure["gain"] = int(vals["gain"]) / 16.0
+        except Exception:
+            pass
+        stop.wait(1.0)
+
+
+def caption(res, n):
+    e = exposure["exp_us"]; g = exposure["gain"]
+    l0 = f"{prof['profile_id']} | {res['flag']} | {a.label}"
+    l1 = (f"tracked {res['tracked']} | inliers {('%.0f%%' % (100*res['inlier_ratio'])) if res['inlier_ratio'] is not None else 'n/a'}"
+          f" | FB ok {('%.0f%%' % (100*res['fb_share'])) if res['fb_share'] is not None else 'n/a'}"
+          f" | resid {('%.2f px' % res['residual_px']) if res['residual_px'] is not None else 'n/a'}")
+    l2 = (f"exposure {e/1000:.1f} ms" if e else "exposure n/a") + (f" | gain {g:.1f}x" if g else "") + f" | frame {n} | uncalibrated"
+    return [l0, l1, l2]
+
+
+def worker():
+    cap = GrayCapture(prof); cap.start()
+    trk = FeatureTracker(max_corners=a.max_corners)
+    writer = StillWriter()
+    flog = open(os.path.join(run_dir, "frames.jsonl"), "w")
+    t_start = time.monotonic(); last_pts = None; last_recv = None; last_save = -1e9
+    n = 0; tracked_runs = 0
+    while time.monotonic() - t_start < a.seconds and not stop.is_set():
+        item = cap.read()
+        if item is None:
+            break
+        gray, pts_ns, recv_ns = item
+        if last_pts is not None:
+            gap = (pts_ns - last_pts) / 1e6
+            stats["pts_gaps"].append(gap)
+            if gap > 1.5 * FRAME_MS:
+                stats["camera_missing"] += int(round(gap / FRAME_MS)) - 1
+        if last_recv is not None:
+            stats["loop_gaps"].append((recv_ns - last_recv) / 1e6)
+        last_pts, last_recv = pts_ns, recv_ns
+        if n % a.every == 0:
+            small = gray if a.scale == 1.0 else cv2.resize(gray, None, fx=a.scale, fy=a.scale, interpolation=cv2.INTER_AREA)
+            res = trk.update(small)
+            tracked_runs += 1
+            stats["proc"].append(res["timing"]["total_ms"])
+            for k, v in res["timing"].items():
+                stats["stage"].setdefault(k, []).append(v)
+            stats["flags"][res["flag"]] += 1
+            stats["tracked"].append(res["tracked"])
+            if res["inlier_ratio"] is not None: stats["inlier"].append(res["inlier_ratio"])
+            if res["fb_share"] is not None: stats["fb"].append(res["fb_share"])
+            if res["residual_px"] is not None: stats["resid"].append(res["residual_px"])
+            tracks = trk.tracks
+            with lock:
+                latest["seq"] += 1; latest["small"] = small; latest["tracks"] = tracks
+                latest["res"] = res; latest["frame"] = n
+            now = time.monotonic() - t_start
+            cap_lines = caption(res, n)
+            if now - last_save >= a.save_every or tracked_runs == 1:
+                writer.submit(small, tracks, cap_lines, res["flag"], os.path.join(still_dir, f"track_{n:05d}.jpg"))
+                stats["stills_submitted"] += 1; last_save = now
+            flog.write(json.dumps({"i": n, "pts_ns": int(pts_ns), "recv_ns": int(recv_ns), "tracked": res["tracked"],
+                                   "flag": res["flag"], "inliers": res["inliers"], "inlier_ratio": res["inlier_ratio"],
+                                   "fb_share": res["fb_share"], "residual_px": res["residual_px"],
+                                   "timing": {k: round(v, 3) for k, v in res["timing"].items()}}) + "\n")
+        n += 1
+    stats["frames"] = n; stats["tracked_runs"] = tracked_runs
+    stats["elapsed"] = time.monotonic() - t_start
+    stats["lifetimes"] = trk.lifetimes()
+    stats["redetects"] = trk.redetects
+    cap.stop(); writer.close(); flog.close()
+    stop.set()
+
+
+def pct(xs, q):
+    if not xs: return None
+    s = sorted(xs); return round(s[min(len(s) - 1, int(q * len(s)))], 3)
+
+
+cap_thr = threading.Thread(target=worker, daemon=True)
+exp_thr = threading.Thread(target=poll_exposure, daemon=True)
+exp_thr.start(); cap_thr.start()
+
 if a.show:
     cv2.namedWindow("tracks", cv2.WINDOW_NORMAL)
-
-while time.monotonic() - t_start < a.seconds:
-    item = cap.read()
-    if item is None:
-        print("no frame"); break
-    gray, pts_ns, recv_ns = item
-    if last_loop is not None:
-        loop_gaps.append((recv_ns - last_loop) / 1e6)
-    last_loop = recv_ns
-    rec = {"i": n_frames, "pts_ns": int(pts_ns), "recv_ns": int(recv_ns)}
-    if n_frames % a.every == 0:
-        small = gray if a.scale == 1.0 else cv2.resize(gray, None, fx=a.scale, fy=a.scale, interpolation=cv2.INTER_AREA)
-        tracks, dt_ms = trk.update(small)
-        n_tracked_runs += 1
-        proc_ms.append(dt_ms); tracked.append(len(tracks))
-        rec.update({"tracked": len(tracks), "proc_ms": round(dt_ms, 3)})
-        now = time.monotonic() - t_start
-        text = f"{prof['profile_id']} | tracked {len(tracks)} | frame {n_frames}"
-        if now - last_save >= a.save_every or n_tracked_runs == 1:
-            text = f"{prof['profile_id']} | tracked {len(tracks)} | frame {n_frames}"
-            writer.submit(small, tracks, text, os.path.join(still_dir, f"track_{n_frames:05d}.jpg"))
-            last_save = now
-        if a.show:  # live window updates on every tracked frame
-            cv2.imshow("tracks", draw(small, tracks, text)); cv2.waitKey(1)
-    frame_log.write(json.dumps(rec) + "\n")
-    n_frames += 1
-
-elapsed = time.monotonic() - t_start
-cap.stop(); writer.close(); frame_log.close()
+    seen = 0
+    while cap_thr.is_alive():
+        with lock:
+            seq = latest["seq"]; small = latest["small"]; tracks = list(latest["tracks"]); res = latest["res"]; n = latest["frame"]
+        if seq != seen and small is not None:
+            seen = seq
+            cv2.imshow("tracks", draw(small, tracks, caption(res, n), res["flag"]))
+        cv2.waitKey(80)  # ~12 Hz display refresh, never gates the worker
+else:
+    cap_thr.join()
+cap_thr.join()
+stop.set()
 
 rows = [json.loads(l) for l in open(os.path.join(run_dir, "frames.jsonl"))]
-pts_gaps = [(rows[k]["pts_ns"] - rows[k-1]["pts_ns"]) / 1e6 for k in range(1, len(rows))]
+lt = stats["lifetimes"]
 summary = {
-    "run_id": run_id, "profile_id": prof["profile_id"], "approval_level": prof["approval_level"],
-    "label": "uncalibrated (nominal profile): pipeline test, no metric claims",
-    "frames_delivered": n_frames, "loop_fps": round(n_frames / elapsed, 2),
-    "tracked_runs": n_tracked_runs, "track_rate_hz": round(n_tracked_runs / elapsed, 2),
-    "pts_interval_ms_median": round(statistics.median(pts_gaps), 3) if pts_gaps else None,
-    "pts_interval_ms_sd": round(statistics.pstdev(pts_gaps), 3) if pts_gaps else None,
-    "pts_gaps_over_50ms": sum(1 for g in pts_gaps if g > 50),
-    "pts_max_gap_ms": round(max(pts_gaps), 1) if pts_gaps else None,
-    "loop_gap_ms_max": round(max(loop_gaps), 1) if loop_gaps else None,
-    "loop_gaps_over_50ms": sum(1 for g in loop_gaps if g > 50),
-    "proc_ms_median": round(statistics.median(proc_ms), 3) if proc_ms else None,
-    "proc_ms_p99": round(sorted(proc_ms)[int(0.99 * (len(proc_ms)-1))], 3) if proc_ms else None,
-    "tracked_median": statistics.median(tracked) if tracked else 0,
-    "tracked_min": min(tracked) if tracked else 0,
-    "redetects": trk.redetects,
-    "stills_written": writer.written, "stills_dropped": writer.dropped,
+    "run_id": run_id, "label": a.label, "profile_id": prof["profile_id"],
+    "approval_level": prof["approval_level"], "scale": a.scale, "show": a.show,
+    "frames_delivered": stats["frames"], "camera_frames_missing_est": stats["camera_missing"],
+    "loop_fps": round(stats["frames"] / stats["elapsed"], 2), "track_rate_hz": round(stats["tracked_runs"] / stats["elapsed"], 2),
+    "pts_gaps_over_50ms": sum(1 for g in stats["pts_gaps"] if g > 50), "pts_max_gap_ms": round(max(stats["pts_gaps"]), 1) if stats["pts_gaps"] else None,
+    "loop_gaps_over_50ms": sum(1 for g in stats["loop_gaps"] if g > 50), "loop_gap_ms_max": round(max(stats["loop_gaps"]), 1) if stats["loop_gaps"] else None,
+    "flags": stats["flags"],
+    "flag_share_GOOD": round(stats["flags"]["GOOD"] / max(1, stats["tracked_runs"]), 3),
+    "tracked_median": statistics.median(stats["tracked"]) if stats["tracked"] else 0,
+    "tracked_min": min(stats["tracked"]) if stats["tracked"] else 0,
+    "inlier_ratio_median": pct(stats["inlier"], 0.5), "fb_share_median": pct(stats["fb"], 0.5),
+    "residual_px_median": pct(stats["resid"], 0.5), "residual_px_p90": pct(stats["resid"], 0.9),
+    "track_lifetime_frames_median": statistics.median(lt) if lt else None,
+    "track_lifetime_frames_p90": pct(lt, 0.9), "track_lifetime_frames_max": max(lt) if lt else None,
+    "proc_ms_p50": pct(stats["proc"], 0.5), "proc_ms_p99": pct(stats["proc"], 0.99),
+    "stage_p50_ms": {k: pct(v, 0.5) for k, v in stats["stage"].items()},
+    "stage_p99_ms": {k: pct(v, 0.99) for k, v in stats["stage"].items()},
+    "exposure_us_last": exposure["exp_us"], "gain_last": exposure["gain"],
+    "redetects": stats["redetects"], "stills_submitted": stats["stills_submitted"],
+    "uncalibrated": True,
 }
 json.dump(summary, open(os.path.join(run_dir, "summary.json"), "w"), indent=2)
 with open(os.path.expanduser("~/vnav/logs/runs.jsonl"), "a") as fh:

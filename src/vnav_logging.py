@@ -4,7 +4,7 @@ import os, shutil
 
 ROOT = os.path.expanduser("~/vnav")
 MIN_FREE_GB = 8.0          # never let the system disk fall below this free space
-OWN_CAP_GB = 4.0           # total size cap for ~/vnav/logs + ~/vnav/stills
+OWN_CAP_GB = 6.0           # total size cap for ~/vnav/logs + ~/vnav/stills (raised 20 Nov for the 3-minute logging pass)
 
 
 def folder_size(path):

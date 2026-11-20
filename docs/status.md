@@ -239,6 +239,61 @@ Expected: page gives many features, high inlier ratio, GOOD most of the time. Po
 
 ---
 
+## 5H. Test-set review, fixes and logging pass (20 Nov 2026, nominal profile, uncalibrated)
+
+**Test set (valid runs, all 30 s, scale 0.5):**
+
+| Run | Flag GOOD | LOW_TEXTURE | LOST | Notes |
+|---|---|---|---|---|
+| page slow (headless) | 99.5% | 0.5% | 0% | page in view |
+| page fast (headless) | 78% | 20% | 2% | page in view |
+| poly slow (headless) | 46% | 16% | 37% | **page in view, not polythene** |
+| page slow (--show) | 78% | 12% | 10% | page in view |
+| poly fast (--show) | 82% | 15% | 2% | **page in view, not polythene** |
+| wall slow (--show) | 71% | 12% | 17% | **page in view, not the wall** |
+| wall fast (--show) | 59% | 16% | 25% | **page in view, not the wall** |
+| page show (--show) | 71% | 17% | 12% | page in view |
+
+**The blank-surface runs were not blank.** Stills from wall slow, poly slow and poly fast show the printed page in frame. Features sit on the page text, not on the wall or the polythene. The wall and polythene results are therefore invalid, and they were not evidence of fake tracks. The page must be removed from the camera's view for those tests.
+
+**Threshold scale (item 1):** the eigenvalue scale changes only modestly with image scale. On a flat wall patch the maximum goes from 1.2e-3 at full resolution to 1.7e-3 at half. The 0.004 gate still sits above the flat-wall maximum at half resolution. Recomputing at half resolution does not change it.
+
+**Caveat found:** the gate is not contrast-invariant. Pure white noise with a standard deviation of 16 grey levels passes it (about 11,000 pixels), while noise at 8 levels or less does not. Real sensor noise at high gain is probably below that level, but the defocus test (below) is the check.
+
+**Lifetime "median 1" (item 4):** no calculation error. The median is taken over tracks that have already died. New weak features die within one or two steps, so the median is biased toward short lives. Now reported: 80% of finished tracks end within two steps, and tracks still alive at the end have a median age of 386 steps (about 13 s). Known-motion test (image shifted by 0.7 px per frame): alive tracks reach an age of 60 steps, finished median 11.
+
+**Re-detection churn:** during motion, the track count falls from 300 to about 120 within about 10 steps, so re-detection runs in 35–55% of steps. On the nearly still clip it runs in 1%.
+
+**Processing p99 (item 5), proposed fix, not yet applied:**
+- Eigenvalue map is the largest cost: `cornerMinEigenVal` takes about 10 ms per frame at 960×540.
+- Lower re-detection threshold from 120 to 60 tracks. On the clip: p99 from 18 ms to 8 ms, re-detection from 1% to 1%, median tracks from 153 to 94 (still GOOD).
+- Replace the eigenvalue map with a box-filtered structure tensor. Estimated 4 ms; to be measured before adoption. It needs the threshold re-measured because the normalisation changes.
+
+**Frames missing with --show (item 7):** 7–10 with the display, against 0–1 headless. Cause: the 4-frame capture buffer was too small. Display drawing and the GUI compete with the capture for CPU. Fixes applied: capture buffer 4 → 8 frames (about 133 ms of headroom), and display at half size, about 8 Hz. Headless regression after the change: 0 missing, 29 Hz, 0 gaps over 50 ms. **The --show run needs repeating to confirm.**
+
+**Logging pass (provisional Phase 3 pass):**
+
+| Setting | Value |
+|---|---|
+| Duration | 180.1 s |
+| Format | raw grayscale, 960×540, 30 Hz (every second frame) |
+| Frames logged | 5,372 (29.82 Hz). File size 2,784,844,800 bytes = 5,372 × 518,400 exactly |
+| Logger drops | **0** (write queue peaked at 88 of 256) |
+| Camera frames missing (estimated from timestamps) | **2 of 10,744** |
+| Camera gaps over 50 ms | 0 |
+| Frame interval | median 16.60 ms, sd 1.17 ms |
+| Storage | system SD/eMMC. Sustained direct write measured at 30 MB/s (needs 15.5), so about 1.9× headroom. NVMe not installed |
+
+The first two attempts failed: 153 camera frames missing and 28 logger drops with a 64-frame queue. A run with no disk writes had 1 missing frame, so the disk writes caused the drops. Larger queue (256) and chunked writes (8 frames) fixed it.
+
+**Strict status:** the logging criterion is "zero dropped frames". Logger drops are zero. Two camera frames are estimated missing, so this is not strictly met. Repeat on NVMe.
+
+**Power supply:** the entry sent with this review was a template with no measured values (`19 V, 2.37 A, kit adapter / will provide later`). Recorded as **not yet confirmed**. The actual voltage, current and source are needed from the label or the supply.
+
+**Phase 3 status against the Master Guide pass criteria:** see the report in the chat. Phase 4 is **not yet** cleared.
+
+---
+
 ## 5A. Decisions (20 Nov 2026)
 
 | # | Decision |

@@ -6,7 +6,7 @@ from gi.repository import Gst
 from vnav_profile import load_profile
 
 
-def build_pipeline(profile, exposure_ns=None, gain=None):
+def build_pipeline(profile, exposure_ns=None, gain=None, max_buffers=8):
     cfg = profile["config"]
     w, h, fps = cfg["width"], cfg["height"], cfg["fps"]
     sid = profile["camera"]["argus_sensor_id"]
@@ -22,14 +22,14 @@ def build_pipeline(profile, exposure_ns=None, gain=None):
             f"exposuretimerange='{exp}'{extra} ! "
             f"video/x-raw(memory:NVMM),width={w},height={h},framerate={fps}/1 ! "
             "nvvidconv ! video/x-raw,format=GRAY8 ! "
-            "appsink name=sink drop=false max-buffers=4 sync=false")
+            f"appsink name=sink drop=false max-buffers={max_buffers} sync=false")
 
 
 class GrayCapture:
-    def __init__(self, profile=None, **kw):
+    def __init__(self, profile=None, max_buffers=8, **kw):
         self.profile = profile or load_profile()
         Gst.init(None)
-        self.pipe = Gst.parse_launch(build_pipeline(self.profile, **kw))
+        self.pipe = Gst.parse_launch(build_pipeline(self.profile, max_buffers=max_buffers, **kw))
         self.sink = self.pipe.get_by_name("sink")
         self.clock = self.pipe.get_pipeline_clock()
 

@@ -114,6 +114,7 @@ def worker():
     stats["frames"] = n; stats["tracked_runs"] = tracked_runs
     stats["elapsed"] = time.monotonic() - t_start
     stats["lifetimes"] = trk.lifetimes()
+    stats["alive_ages"] = [len(x) for x in trk.tracks]
     stats["redetects"] = trk.redetects
     cap.stop(); writer.close(); flog.close()
     stop.set()
@@ -129,6 +130,7 @@ exp_thr = threading.Thread(target=poll_exposure, daemon=True)
 exp_thr.start(); cap_thr.start()
 
 if a.show:
+    # display: half-size image, ~8 Hz, reads only the latest result; never gates the worker
     cv2.namedWindow("tracks", cv2.WINDOW_NORMAL)
     seen = 0
     while cap_thr.is_alive():
@@ -136,8 +138,10 @@ if a.show:
             seq = latest["seq"]; small = latest["small"]; tracks = list(latest["tracks"]); res = latest["res"]; n = latest["frame"]
         if seq != seen and small is not None:
             seen = seq
-            cv2.imshow("tracks", draw(small, tracks, caption(res, n), res["flag"]))
-        cv2.waitKey(80)  # ~12 Hz display refresh, never gates the worker
+            shown = cv2.resize(draw(small, tracks, caption(res, n), res["flag"]), None, fx=0.5, fy=0.5,
+                               interpolation=cv2.INTER_AREA)
+            cv2.imshow("tracks", shown)
+        cv2.waitKey(120)
 else:
     cap_thr.join()
 cap_thr.join()
@@ -159,6 +163,8 @@ summary = {
     "inlier_ratio_median": pct(stats["inlier"], 0.5), "fb_share_median": pct(stats["fb"], 0.5),
     "residual_px_median": pct(stats["resid"], 0.5), "residual_px_p90": pct(stats["resid"], 0.9),
     "track_lifetime_frames_median": statistics.median(lt) if lt else None,
+    "finished_tracks": len(lt), "finished_share_le2_steps": round(sum(1 for x in lt if x <= 2) / len(lt), 3) if lt else None,
+    "alive_age_steps_median_at_end": statistics.median(stats["alive_ages"]) if stats.get("alive_ages") else None,
     "track_lifetime_frames_p90": pct(lt, 0.9), "track_lifetime_frames_max": max(lt) if lt else None,
     "proc_ms_p50": pct(stats["proc"], 0.5), "proc_ms_p99": pct(stats["proc"], 0.99),
     "stage_p50_ms": {k: pct(v, 0.5) for k, v in stats["stage"].items()},

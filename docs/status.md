@@ -164,7 +164,7 @@ Moved to later phases:
 
 ## 9. Next actions
 
-Latest check (20 Nov 2026): camera detected (`imx477 10-001a`, `/dev/video0`); with the lens cap removed, mode 2 frames show a real scene (close object, out of focus, hazy, colour cast — expected before cleaning and focusing).
+Latest check (20 Nov 2026): camera detected (`imx477 10-001a`, `/dev/video0`); with the lens cap removed, mode 2 frames show a real lab scene (`stills/scene_mode2_20261120.jpg`): usable focus at ~1–3 m, mild haze and colour cast. Lens markings still needed for task 2.1; fallback is the field-of-view measurement (tape at known distance).
 
 1. Read the lens markings, take a side photo of the camera, and note the CSI connector label.
 2. Run the lens footprint check; if it fails, select a wider lens before going further.

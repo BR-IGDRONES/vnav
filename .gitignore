@@ -2,3 +2,4 @@ logs/
 stills/
 *.mp4
 *.raw
+.venv/

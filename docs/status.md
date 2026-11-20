@@ -203,6 +203,42 @@ Expected: page gives many features, high inlier ratio, GOOD most of the time. Po
 
 ---
 
+## 5G. Phase 3 status, test set, logging plan (20 Nov 2026)
+
+**Test set: not recorded.** The six runs (page/poly/wall, slow/fast) left no folder, frame log or summary in `~/vnav/logs/` after 15:31. The last run that reached this machine is 20261120_152923 (smoke). The table is therefore not available. To repeat: `python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --label "<label>"`, one run per label.
+
+**Encoder: none on this module.** Local check: `nvv4l2h264enc` is absent, and the Nvidia plugin set has only the hardware decoder (`nv4l2decoder`). Third-party sources agree (RidgeRun; jetson-ffmpeg FAQ; NVIDIA forum): Orin Nano has no NVENC. The official NVIDIA Orin Nano datasheet was not reachable from this session, so this is recorded as *consistent with sources, official datasheet check open*.
+
+**Logging options (measured on the 300-frame clip):**
+
+| Option | Rate | CPU | Notes |
+|---|---|---|---|
+| Raw gray 960×540 @ 30 Hz | 15.55 MB/s (56 GB/h) | ~0 | Exact replay. Needs NVMe |
+| Raw gray 1920×1080 @ 60 Hz | 124 MB/s (447 GB/h) | ~0 | Too large even for NVMe over a long run |
+| zlib level 1 on 960×540 | 6.4 MB/s, 2.4:1 | 33% of one core | Lossless, cheap, saves 60% |
+| x264 ultrafast on 960×540, 30 Hz | 2.1 Mbit/s | 239% of one core | Not viable with tracking (6 cores total) |
+
+**Proposal:** log raw grayscale at the tracking resolution and rate (960×540 at 30 Hz, 15.5 MB/s) to NVMe. It needs no CPU, it is lossless, and replay is exact. Add zlib level 1 only if NVMe capacity becomes the constraint. Until NVMe is installed, keep clips short under the guard.
+
+**Phase 3 pass criteria (Master Guide):**
+
+| Criterion | Status |
+|---|---|
+| Stable tracking on recorded data | ✅ replay deterministic; live equals replay (SHA-256) |
+| Stable tracking on live scenes | ⚠️ static page GOOD; moving-scene test set **not recorded** |
+| Capture-to-processing latency measured and recorded | ⚠️ start-of-frame to push 31.95 ms (element-reported, not verified physically); end-of-frame correction open (before Phase 5) |
+| Logging runs without frame drops | ❌ not yet. Smoke runs estimated 0–2 missing frames per run; need a longer run with zero drops, on NVMe |
+| Work items from the Master Guide Phase 3 list | Done: capture, grayscale, tracking, outlier rejection, live view. Missing: NVMe logging design (proposal only), power-supply record |
+
+**Phase 3 is not passed. Phase 4 cannot start yet.** Remaining for the pass:
+1. Test set recorded (six runs).
+2. Live `--show` run confirmed on the desktop.
+3. A logging run of at least 5 minutes at 30 Hz with zero dropped frames, on NVMe.
+4. NVMe installed and logging to it.
+5. Power-supply details for the Jetson recorded (voltage, source, rating).
+
+---
+
 ## 5A. Decisions (20 Nov 2026)
 
 | # | Decision |

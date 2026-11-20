@@ -38,7 +38,7 @@
 | Companion computer | NVIDIA Jetson Orin Nano Super Developer Kit, 8 GB, 25W mode | ✅ Verified |
 | Camera | Arducam for Raspberry Pi HQ Camera, Sony IMX477, 12.3 MP, rolling shutter, CS mount | ✅ Verified |
 | Camera device | `/dev/video0`, Argus `sensor-id=0`, kernel name `imx477 10-001a` | ✅ Verified |
-| Lens | Not yet identified | ⏳ Phase 2 entry task |
+| Lens (current) | Arducam 35 mm, F1.6 (markings read 20 Nov 2026) — horizontal FOV ≈ 9.7° in mode 2 | ❌ Fails footprint check (20 m at 120 m AGL); replace |
 | CSI connector | Not yet recorded (CAM0 / CAM1) | ⏳ Phase 2 entry task |
 | Flight controller (primary) | CubePilot Cube Orange+, ArduPilot | Selected, integration in Phase 6 |
 | Flight controller (alternative) | CUAV X7+, ArduPilot | Available |
@@ -49,7 +49,7 @@
 
 | Item | Why it's needed | Needed by |
 |---|---|---|
-| Wide-angle lens (only if current lens fails the footprint check) | Footprint ≥ 200 m wide at cruise height for VPS matching | Phase 2 (before calibrating) |
+| **Wide-angle lens — REQUIRED** (35 mm lens failed). Spec: focal length 2.8–3.5 mm; CS mount (or C + adapter); image circle ≥ 1/2.3"; rectilinear, low distortion (not fisheye); manual focus and iris with lock screws; rated ≥ 5 MP. Confirm every value on the vendor datasheet | Footprint ≥ 200 m wide at cruise height for VPS matching; wide FOV also helps VIO | Phase 2 (before calibrating) — **blocks 2.4–2.10, 2.13** |
 | Calibration target (checkerboard or ChArUco, rigid and flat) | Intrinsic calibration | Phase 2 |
 | NVMe SSD | Logging (raw mode 2 ≈ 249 MB/s) | Phase 3 |
 | Dedicated IMU (only if chosen over FC IMU) | Well-timed IMU data for VIO | Phase 5 |
@@ -102,8 +102,8 @@ Moved to later phases:
 
 | # | Task | Status |
 |---|---|---|
-| 2.1 | Identify the lens: focal length, aperture, mount, focus and aperture rings | ⏳ Next |
-| 2.2 | Lens footprint check: footprint width = AGL × 5.95 mm / focal length (mm). Pass = ≥ 200 m at 100–120 m AGL (needs f ≤ 2.98 mm at 100 m, f ≤ 3.57 mm at 120 m). If it fails, choose a wider lens **before** calibrating | ⏳ |
+| 2.1 | Identify the lens: focal length, aperture, mount, focus and aperture rings | ✅ Arducam 35 mm F1.6 (mount, image format and ring details not yet recorded) |
+| 2.2 | Lens footprint check: footprint width = AGL × 5.95 mm / focal length (mm). Pass = ≥ 200 m at 100–120 m AGL (needs f ≤ 2.98 mm at 100 m, f ≤ 3.57 mm at 120 m). If it fails, choose a wider lens **before** calibrating | ❌ **Failed:** 35 mm → 17 m at 100 m, 20.4 m at 120 m (need ≥ 200 m). Wider lens required |
 | 2.3 | Record the CSI connector label | ⏳ |
 | 2.4 | Clean the lens, set the aperture, arrange good, even lighting | ⏳ |
 | 2.5 | Verify exposure and gain in mode 2 (gain well below maximum) | ⏳ |
@@ -140,7 +140,7 @@ Moved to later phases:
 |---|---|
 | Rolling shutter under motion and vibration | Short exposure, vibration isolation; measure in Phase 7 recording flights |
 | Rolling shutter error too large for VIO/VPS | **Decision point in Phase 7:** if significant, move to a global-shutter camera and repeat all calibration |
-| Lens footprint too narrow for VPS matching | Footprint check before calibrating (task 2.2); fit a wider lens if < 200 m at legal cruise height |
+| Lens footprint too narrow for VPS matching | **Occurred:** 35 mm lens gives 20 m. Procure a 2.8–3.5 mm low-distortion lens; repeat check 2.2 on its datasheet value, then confirm by tape measurement |
 | Satellite imagery / DEM licence | Imagery must be recent and licensed for offline onboard use; source and licence decided in Phase 8 |
 | UAV-VisLoc dataset licence (Track B) | Non-commercial terms: use for laptop prototyping only, never in a delivered map package; confirm terms before use |
 | Orin Nano 8 GB shared memory budget | VIO on CPU, matcher on GPU; modest keypoint counts; explicit memory budget measured in Phase 10 |
@@ -164,11 +164,14 @@ Moved to later phases:
 
 ## 9. Next actions
 
-Latest check (20 Nov 2026): camera detected (`imx477 10-001a`, `/dev/video0`); with the lens cap removed, mode 2 frames show a real lab scene (`stills/scene_mode2_20261120.jpg`): usable focus at ~1–3 m, mild haze and colour cast. Lens markings still needed for task 2.1; fallback is the field-of-view measurement (tape at known distance).
+Latest check (20 Nov 2026): camera working in mode 2 (`stills/scene_mode2_20261120.jpg`). Lens on hand is Arducam 35 mm F1.6, which **fails** the footprint check. Lens-dependent tasks are blocked until a wide-angle lens is fitted.
 
-1. Read the lens markings, take a side photo of the camera, and note the CSI connector label.
-2. Run the lens footprint check; if it fails, select a wider lens before going further.
-3. Clean the lens and set the aperture.
-4. Under good lighting, capture a mode 2 frame and check exposure and gain.
-5. Set and lock focus for the operational distance.
-6. Prepare the calibration target.
+Can proceed now (lens-independent):
+1. Record the CSI connector label (2.3).
+2. Dark-frame check for hot pixels, lens capped (2.11) — sensor property, valid for any lens.
+3. Prepare and verify the calibration target (2.7).
+4. Procure the wide-angle lens (spec in §2.1).
+
+After the new lens arrives:
+5. Repeat footprint check (2.2) from datasheet, then confirm with tape at 1 m.
+6. Clean lens, set aperture, lighting (2.4); exposure/gain check (2.5); focus at infinity and lock (2.6); then calibration (2.8–2.10, 2.13).

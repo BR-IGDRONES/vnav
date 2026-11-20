@@ -134,6 +134,34 @@ Moved to later phases:
 
 ---
 
+## 6A. USB camera evaluation (20 Nov 2026)
+
+Device: `18ec:5555` "USB2.0 PC CAMERA" (Arkmicro, UVC 1.00), on a USB 2.0 port (480 Mb/s), `/dev/video1` (video) + `/dev/video2` (metadata). IMX477 unaffected, still on `/dev/video0`.
+
+| Requirement | Measured / verified | Result |
+|---|---|---|
+| Output format | MJPG (compressed) only; no raw YUYV/GREY listed | ❌ compressed |
+| Resolution | 640×480 only | ⚠️ low for VPS |
+| Frame rate | Advertised 60 fps; **measured steady 25.0 fps** (mean 39.97 ms, sd 1.93 ms, min 19.99, max 80.00; 60 s run, 2227 intervals after start-up, 0 missing sequence numbers) | ❌ below 30 fps |
+| Manual short exposure | No exposure control exposed | ❌ |
+| Gain / white balance lock | Gain exposed (16–255 default range); no white-balance control | ⚠️ partial |
+| Focus | No focus control | ❌ cannot lock |
+| Timestamp | `ts-monotonic`, source `ts-src-soe` = **start of exposure** (IMX477 is end-of-frame) | ⚠️ different convention; needs correction |
+| Shutter | Not confirmed (sensor unknown) | ⚠️ assumed rolling |
+| Sensor / lens / FOV | Datasheet search for `18ec:5555` found nothing. Frame shows strong barrel distortion (curved rails and walls at edges), so it is wide-angle and probably not rectilinear | ❓ unverified |
+
+**Start-up artefact:** first frame interval was 668 ms (driver start-up), then settled at 20/40 ms.
+
+**Verdict: (b) bench/test camera only. Not usable for navigation.**
+- Fails four hard requirements: compressed-only output, 25 fps (< 30), no manual exposure, no focus lock.
+- Field of view not measured: it does not change the verdict, so the tape test is not needed for this camera.
+- Possible bench use: testing the USB capture and replay code path. Never for flight, and never as a substitute for the IMX477.
+
+Evidence: `logs/usbcam_20261120/usb_ts_60fps.txt`, `stills/usbcam/usb_640x480_last_frame.jpg`.
+IMX477 re-check after the USB test: mode 2 capture succeeded (`stills/imx477_recheck_119.jpg`, sharp lab scene).
+
+---
+
 ## 7. Risks being tracked
 
 | Risk | Mitigation |

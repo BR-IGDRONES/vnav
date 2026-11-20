@@ -294,6 +294,14 @@ The first two attempts failed: 153 camera frames missing and 28 logger drops wit
 
 ---
 
+## 5I. Phase 3 rules (20 Nov 2026)
+
+- **Logging pass is provisional on the system disk** (SD/eMMC, sustained 30 MB/s). It must be **repeated on NVMe when installed**. It does **not** block Phase 4.
+- **Re-detection threshold lowered from 120 to 60 tracks** (p99 fix, item 1). Headless regression: processing p99 16.9 ms (was 27–36 ms), 5 re-detections per 30 s, 0 gaps over 50 ms, median tracks 74. Margin to the GOOD minimum (60) is now smaller, so watch LOW_TEXTURE counts in the test set.
+- **Structure-tensor replacement for the eigenvalue map:** not applied yet (waiting for approval).
+
+---
+
 ## 5A. Decisions (20 Nov 2026)
 
 | # | Decision |

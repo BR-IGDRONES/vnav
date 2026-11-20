@@ -26,7 +26,7 @@ GOOD_MIN_FB = 0.6        # (provisional) share of tracks surviving forward-backw
 
 
 class FeatureTracker:
-    def __init__(self, max_corners=300, redetect_below=120, min_eig=MIN_EIG_ABS):
+    def __init__(self, max_corners=300, redetect_below=60, min_eig=MIN_EIG_ABS):
         self.max_corners = max_corners
         self.redetect_below = redetect_below
         self.min_eig = min_eig

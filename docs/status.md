@@ -477,6 +477,23 @@ Labels on every result: **uncalibrated, nominal profile, SYNTHETIC or STATIC (no
 
 ---
 
+## 5N. Integration build: Step 1 plan written, waiting for approval (20 Nov 2026)
+
+**Deliberate deviation from the phase order (recorded, per operator):** the complete system (modules A–H) is built now and tested in replay and simulation, camera-agnostic. Real hardware (camera, IMU, rangefinder, GPS) plugs in via profiles and config with recalibration only, no code change. Pending operator checks and calibration stay on the list and do not block building. Phase 3 stays "pass pending operator batch". Phases 5–13 proceed in software only.
+
+**Safety gates (unchanged):**
+1. Nothing is sent to a real flight controller. ArduPilot SITL only. Bench (props off) needs separate approval.
+2. No flight use until the Master Guide validation phases pass.
+3. Simulation, synthetic, replay and public-data results are labelled as such.
+
+**Step 1 status:** `docs/integration_plan.md` written (modules A–H, data flow, interfaces, test sources, install proposal, dataset licences). **Waiting for "approved".** No installs have been made.
+
+Read-only check on this Jetson: pymavlink not installed; no ArduPilot SITL on PATH; NumPy, SciPy, OpenCV (GStreamer), PyYAML, PIL, PyGObject present. Disk: 16 GB free on the system disk.
+
+**Licence status for test data (not yet confirmed from primary pages):** EuRoC and TUM VI licences open. UAV-VisLoc is non-commercial (research only). Sentinel-2 is free with attribution but 10 m (too coarse for VPS). EOX Cloudless terms changed (non-commercial CC BY-NC-SA; commercial needs licence).
+
+---
+
 ## 5A. Decisions (20 Nov 2026)
 
 | # | Decision |

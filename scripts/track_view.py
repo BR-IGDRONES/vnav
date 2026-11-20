@@ -13,6 +13,7 @@ from vnav_profile import load_profile
 from vnav_capture import GrayCapture
 from vnav_tracker import FeatureTracker, StillWriter, draw
 from vnav_logging import check_write
+from vnav_profile import static_mask
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--seconds", type=float, default=30)
@@ -68,7 +69,8 @@ def caption(res, n):
 
 def worker():
     cap = GrayCapture(prof); cap.start()
-    trk = FeatureTracker(max_corners=a.max_corners, redetect_below=a.redetect)
+    _sh = (int(prof['config']['height'] * a.scale), int(prof['config']['width'] * a.scale))
+trk = FeatureTracker(max_corners=a.max_corners, redetect_below=a.redetect, static_mask=static_mask(prof, _sh))
     writer = StillWriter()
     flog = open(os.path.join(run_dir, "frames.jsonl"), "w")
     t_start = time.monotonic(); last_pts = None; last_recv = None; last_save = -1e9

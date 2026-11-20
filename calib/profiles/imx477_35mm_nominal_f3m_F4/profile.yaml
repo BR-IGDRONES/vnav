@@ -64,3 +64,8 @@ evidence:
   focus_checks: logs/focus_checks.jsonl
   gate_before_phase5: Full calibration of the camera actually used is required before
     Phase 5 (VIO).
+static_mask:
+  units: full-sensor pixels, 1920x1080, origin top-left
+  polygons_full_res_px: []
+  note: Known airframe parts (landing legs, prop guards, lens-dirt regions). Empty
+    for the bench nominal profile.

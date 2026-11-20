@@ -147,6 +147,27 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 
 ---
 
+## 5E. Phase 3 progress (20 Nov 2026, nominal profile, uncalibrated)
+
+| Step | Result | Status |
+|---|---|---|
+| Argus grayscale read into OpenCV (mode 2) | 300 frames, 60.4 fps, 0 read failures | ✅ |
+| Feature detection and tracking, live view | Shi-Tomasi + pyramidal LK; ~259 tracked per frame on printed text; annotated stills saved | ✅ (pipeline test) |
+| Processing time per frame | median 13.1 ms, p99 16.8 ms (budget 16.7 ms at 60 fps) | ⚠️ little margin |
+| Loop rate with tracking | 51.2 fps measured (15 s run). Gaps > 25 ms: 6 of 777 frames; worst 709 ms (probably the still-saving step) | ⚠️ needs fixing |
+| Capture-to-processing latency | Delivery jitter relative to the earliest frame: median 1.55 ms, p99 2.33 ms, max 3.45 ms (600 frames). **Absolute latency NOT measured**: Argus PTS are relative to pipeline start (base_time 0), offset unknown | ❌ open |
+| Frame interval (Argus, 600 frames) | mean 16.66 ms, sd 1.15 ms | noted; the KB V4L2 figure is 16.666 ms with sd below 0.001 ms |
+
+**Open items for Phase 3:**
+1. Absolute capture latency: needs a physical reference event (e.g. a light change at a known time) to see when the frame records it. Requires a decision and possibly hardware.
+2. Processing budget: move still-saving off the main loop, downscale for tracking or run tracking every second frame (Master Guide allows 30 Hz VO), then re-measure.
+3. Logging with the profile id: `src/vnav_profile.py` and `scripts/track_view.py` record the profile id and run id; NVMe logging is not set up (not yet installed or measured).
+4. Live on-screen view: run `scripts/track_view.py --show` from the Jetson desktop session (no display in the agent shell).
+
+**Tools (committed `bfbf172`):** `src/vnav_profile.py`, `src/vnav_capture.py`, `scripts/track_view.py`, `scripts/latency_probe.py`, `scripts/probe_argus_gray.py`.
+
+---
+
 ## 5A. Decisions (20 Nov 2026)
 
 | # | Decision |

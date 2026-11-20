@@ -302,6 +302,21 @@ The first two attempts failed: 153 camera frames missing and 28 logger drops wit
 
 ---
 
+## 5J. Operator batch and autonomous work (20 Nov 2026)
+
+**Pending, operator batch (one session, about 15 minutes):**
+- wall slow, wall fast (page removed from view, camera on plain wall, check frame first)
+- poly slow, poly fast (polythene, page removed from view)
+- paper defocus (white paper 2–5 cm in front of lens, fully defocused)
+- page show fixed (`--show`, page in view)
+- power-supply label (read the adapter label "OUTPUT … V … A" and record it)
+
+**Deviation recorded:** Phase 4 work starts now, in parallel with the pending operator batch. Phase 3 stays **"pass pending operator batch"**. This is not a pass. Phase 4 work on synthetic and static data does not change the Phase 3 gate for flight data.
+
+**Logging rule:** the logging pass is provisional on the system disk and must be repeated on NVMe when installed. It doesn't block Phase 4.
+
+---
+
 ## 5A. Decisions (20 Nov 2026)
 
 | # | Decision |

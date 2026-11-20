@@ -104,12 +104,12 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 
 | # | Task | Status |
 |---|---|---|
-| 2.0 | Step 0: operating envelope answered; working altitude band for 2.8, 4, 6, 12 and 35 mm | ⏳ Next (questions asked 20 Nov) |
+| 2.0 | Step 0: operating envelope answered; calculated VPS band and blur limits for 2.8, 4, 6, 12 and 35 mm | ✅ Done 20 Nov 2026 (Master Guide, Module H) |
 | 2.1 | Identify the lens: focal length, aperture, mount, focus and aperture rings | ✅ Arducam 35 mm F1.6 (mount, image format, ring details: step 3) |
 | 2.2 | Footprint check: footprint width = AGL × 5.95 mm / focal length | ❌ **Failed at 100–120 m AGL** (35 mm: ~17–20 m; 200 m needs ~1,176 m AGL). Final suitability decided by the envelope and camera profile |
-| 2.3 | Record the CSI connector label | ⏳ Step 1: software evidence recorded (live camera = I²C mux channel 0, DT node `rbpcv3_imx477_a`; channel 1 `rbpcv3_imx477_c` empty). Printed label pending from you |
-| 2.11 | Dark-frame check, lens capped, mode 2: hot and stuck pixels | ⏳ Step 2 |
-| 2.1a | Remaining lens details: mount, image format, focus and aperture rings, lock screws, spacer ring | ⏳ Step 3 |
+| 2.3 | Record the CSI connector label | ✅ **CAM0** (printed label, 20 Nov 2026). Matches software evidence: live camera on I²C mux channel 0 (DT node `rbpcv3_imx477_a`); channel 1 empty |
+| 2.11 | Dark-frame check, lens capped, mode 2: hot and stuck pixels | ✅ **Done** (20 Nov 2026): 0 hot, 0 cold, 0 stuck above threshold at 5 settings. See §5C |
+| 2.1a | Remaining lens details (mount, image format, rings, lock screws, spacer ring) | Not recorded. Not needed for the development camera; verified from images in Step 4 instead |
 | 2.4 | Clean the lens; set and lock the aperture; even lighting | ⏳ Step 4 |
 | 2.5 | Verify exposure and gain in mode 2 (gain well below maximum) | ⏳ Step 4 |
 | 2.6 | Choose and lock bench focus distance (suited to 35 mm; explained before locking) | ⏳ Step 4 |
@@ -157,6 +157,26 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 | Rigid, vibration-isolated mount on the airframe | Rolling shutter and blur |
 | Every spec value verified on the vendor datasheet; nothing assumed | Project rule (CLAUDE.md) |
 | Driver/interface verified on JetPack 7.2.1 before any install (none without approval) | Configuration lock |
+
+---
+
+## 5C. Dark-frame check, Step 2 (20 Nov 2026)
+
+Lens capped. Mode 2 (1920×1080), V4L2 RG10 raw, `bypass_mode=0` (same path as the Knowledge Base §9 raw check). 60 frames per setting, first 5 skipped. Script: `scripts/dark_frame_check.py`. Evidence: `logs/darkframe_20261120/` (raw files and `darkframe_summary.json`, not committed).
+
+| Exposure | Gain (V4L2) | Black level | Temporal noise (sd, median) | Threshold | Hot | Cold | Stuck |
+|---|---|---|---|---|---|---|---|
+| 1 ms | 16 (1×) | 64 DN | 0.33–0.43 DN | 3 DN | 0 | 0 | 0 |
+| 4 ms | 16 (1×) | 64 DN | 0.33–0.43 DN | 3 DN | 0 | 0 | 0 |
+| 16 ms | 16 (1×) | 64 DN | 0.35–0.43 DN | 3 DN | 0 | 0 | 0 |
+| 16 ms | 128 (8×) | 64 DN | 0.79–0.97 DN | 3.9–4.9 DN | 0 | 0 | 0 |
+| 16 ms | 357 (max, ~22×) | 64 DN | 1.54–1.96 DN | 7.7–9.8 DN | 0 | 0 | 0 |
+
+Findings:
+- **No hot, cold or stuck pixels** above threshold at any setting. Nothing persists across settings.
+- Detection limit: a defect smaller than about 3 DN at low gain (≈ 8 DN at maximum gain) would not be seen. Defects that small are unlikely to matter for VPS, but this is a limit, not a clean bill of health.
+- Raw data is 10-bit (DN = container ÷ 64). Dark noise is below one DN at 1× gain, so most pixels read the same DN and per-pixel noise can only be estimated coarsely.
+- **Open question for Step 6:** `bypass_mode=1` (raw, ISP bypassed) produced no frames within 120 s and was not pursued further. This capture path used the ISP (`bypass_mode=0`), as in the Knowledge Base. Decide in Step 6 which path feeds calibration (Argus or V4L2 raw), and check whether the ISP changes geometry. No change to the configuration lock.
 
 ---
 
@@ -234,22 +254,12 @@ IMX477 re-check after the USB test: mode 2 capture succeeded (`stills/imx477_rec
 
 ## 9. Next actions
 
-**Step 0: answered (20 Nov 2026).** Recorded in the Master Guide, Module H, "Operating envelope". Summary: altitude set per mission inside the approved envelope; permissions held by the company; aircraft type and speed not fixed (envelope script reports max speed per altitude); day only; route length not fixed (long routes expected).
-
-**Calculated envelope (IMX477, mode 2, nominal focal length)** is in the Master Guide, Module H. Key numbers:
-- 2.8 mm: VPS band about 94–452 m AGL (0.5 m/px) or 94–903 m (1 m/px).
-- 4 mm: about 134–645 m or 134–1,290 m.
-- 6 mm: about 202–968 m or 202–1,935 m.
-- 12 mm: about 403–1,935 m or 403–3,871 m.
-- 35 mm: about 1,176–5,645 m or 1,176–11,290 m. Not usable for navigation at practical altitudes.
+**Step 4 (blocked on one decision):** focus distance. See the question in the chat. Recommendation: lock focus at infinity, matching flight, and calibrate with a target at 35 m or more. A bench distance of about 2 m changes the focal length by 1.8% and leaves everything beyond about 2 m out of focus, so it is not valid for flight.
 
 **Then, one step at a time:**
-- Step 1: task 2.3, CSI connector label (waiting).
-- Step 2: task 2.11, dark-frame check, lens capped.
-- Step 3: remaining lens details.
-- Step 4: clean, set and lock aperture; choose and lock bench focus.
-- Step 5: calibration target for ~10° FOV.
-- Step 6: tooling (camera-agnostic), including the envelope script.
+- Step 4: clean, set and lock aperture; set and lock focus (after the decision above). Verify with images that the lens is sharp at the calibration distance and that focus and aperture stay fixed.
+- Step 5: calibration target for ~10° FOV (board size depends on the Step 4 distance).
+- Step 6: tooling, camera-agnostic, including the envelope script. Decide the calibration capture path (see §5C).
 - Step 7: capture, calibrate, validate; first camera profile (bench-verified); propose its Knowledge Base entry.
 
 **Production lens:** open. Candidate research waits until after Phase 2.

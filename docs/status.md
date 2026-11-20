@@ -147,36 +147,59 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 
 ---
 
-## 5E. Phase 3 progress (20 Nov 2026, nominal profile, uncalibrated)
+## 5F. Phase 3: tracking quality, texture honesty, display decoupling (20 Nov 2026, nominal profile, uncalibrated)
 
-| Item | Result | Status |
+**Thresholds (provisional, to confirm with the test set):**
+- Absolute min-eigenvalue gate `MIN_EIG_ABS = 0.004` (normalised `cv2.cornerMinEigenVal`, block 5, half-res). Measured on this camera: lab wall patch max 0.0017; printed page median 0.0008, 26% of pixels above 0.005. The gate sits above the flat-wall maximum.
+- Forward-backward error limit 1.0 px. RANSAC homography inlier threshold 3.0 px.
+- Health: LOST if fewer than 15 tracks; LOW_TEXTURE if fewer than 60 tracks, or inlier ratio below 0.6, or forward-backward survival below 0.6; otherwise GOOD.
+
+**Fixes from the live run (20 Nov, your --show run):**
+- Display blocked capture (502 gaps over 50 ms, max 298 ms). Fixed: capture and tracking run in a worker thread; the display runs on the main thread at ~12 Hz and reads only the latest result. Camera frame drops are counted from timestamps.
+- Dots on a blank sheet: the old threshold was relative to the strongest corner in each frame, so it always found something. Fixed by the absolute gate above.
+
+**Measured (headless, 30 s, static camera):**
+
+| Run | Loop fps | Track rate | Frame gaps > 50 ms | Loop gaps > 50 ms | Proc median / p99 | Camera frames missing (est.) |
+|---|---|---|---|---|---|---|
+| Earlier, half-res, no display | 58.0 | 29.0 Hz | 0 | 0 | 10 / 32 ms | 0 |
+| This build, two smoke runs | 58.0 | 29.0 Hz | 0 | 0–1 | 11.6 / 27 ms | 0–2 |
+
+Stage p99 (latest): detect 26 ms (about 6 re-detections per run), forward-backward 21 ms, LK 7 ms, RANSAC 4 ms.
+
+**Record and replay with live digest:** a 5 s clip recorded while the live pass ran on the same frames. Live and replay give the same SHA-256 over 150 tracked frames. This closes the live-vs-replay item for the same code path.
+
+**Encoded recording test:**
+- Hardware H.264 encoder (`nvv4l2h264enc`): not installed. Only the hardware decoder is present. Installing it needs your approval and a JetPack 7.2.1 compatibility check.
+- x264 (CPU, ultrafast): about 40 fps, about 1.6 cores average, 5.1 MB per 5 s (about 8 Mbit/s). Cannot keep up with 60 fps, and would compete with tracking.
+- openh264: about 16 fps, encoder error in the log. Not used.
+- Conclusion: encoding is not viable for 60 fps logging on this board without the hardware encoder. Use raw grayscale for short clips until NVMe is installed.
+
+**Absolute capture latency** (unchanged): start-of-frame to buffer push, median 31.95 ms, sd 0.75 ms (element-reported, not yet verified against a physical event). Open, needed before Phase 5.
+
+**Motion caveat:** the inlier ratio and residual are trivially good on a static camera (1.0 and 0.05 px). They only become meaningful with motion. The test set below includes motion.
+
+**Test set (30 s each, to be run by the user):**
+
+| Label | Scene | Motion |
 |---|---|---|
-| Argus grayscale read into OpenCV (mode 2) | 300 frames, 60.4 fps, 0 read failures | ✅ |
-| Tracking, processing fix (every 2nd frame, half-res 960×540, stills on background thread) | Loop 58.0 fps; tracking 29.0 Hz; 0 frame gaps > 50 ms (max 25 ms); 0 loop gaps > 50 ms (max 44–49 ms over two 30 s runs); processing median 10 ms, p99 32 ms; ~150–160 tracks per frame; 0 stills dropped | ✅ meets gap target. ⚠️ p99 processing ~32 ms, close to 33 ms budget |
-| Tracking at full resolution (for comparison) | Loop gaps > 50 ms: 8–24 per 30 s; processing p99 45–49 ms | ❌ rejected |
-| Single-thread OpenCV | Worse (median 26 ms). Default 6 threads kept | ❌ rejected |
-| Record and replay (5 s clip, 300 frames, 622 MB) | Replay run twice: identical SHA-256 over 150 tracked frames | ✅ deterministic. Live-vs-replay equality not yet tested (live run does not store track positions) |
-| Capture-to-push latency (Argus, start of frame to push, 600 frames) | median 31.95 ms, sd 0.75 ms, p99 34.3 ms, max 35.3 ms. Measured by the element (`show-latency`, `GST_DEBUG=nvarguscamerasrc:5`) | ✅ measured, not yet verified against a physical event; start-of-frame, not end-of-frame |
-| Argus buffer PTS | Interval sd 1.15–2.0 ms (not the V4L2 figure). PTS are relative to pipeline start | ⚠️ not used for timing |
-| Delivery jitter (Python side) | 1.55 ms median, 2.33 ms p99 relative to the earliest frame (600 frames) | ✅ |
-| Logging guard | `src/vnav_logging.py`: refuses writes if free space would drop below 8 GB or own logs + stills exceed 4 GB | ✅ temporary until NVMe |
+| page slow | printed page on the wall, 3 m | slow, gentle sideways move |
+| page fast | same | quick pan |
+| poly slow | plain white polythene sheet | slow |
+| poly fast | same | quick |
+| wall slow | blank wall | slow |
+| wall fast | same | quick |
 
-**Absolute latency: open, needed before Phase 5** (not blocking Phase 3 work). Options for VIO timing (Phase 5):
-1. **Argus start-of-frame timestamp (current element measurement):** about 32 ms ± 0.75 ms from start of frame to push. Pros: the image path we use. Cons: start of frame, not end of frame; the per-frame value isn't exposed to Python without parsing debug logs, and the libargus C++ API would be needed to read it directly.
-2. **V4L2 path (kernel timestamps, CLOCK_MONOTONIC, end of frame):** very low jitter (KB 5.5 gives 16.666 ms interval, min/max within 1 µs). Pros: the best timestamps for VIO. Cons: the ISP is not used on this path, and `bypass_mode=1` produced no frames, so the image may differ from the Argus output.
-3. **Fixed latency offset on Argus frames:** subtract the measured 32 ms and add the readout time. Simple, but the readout time has not been measured.
-
-Recommendation: decide in Phase 5 between options 1 and 2 after measuring the readout time. Verify the 32 ms with a physical reference before relying on it.
-
-**Why the Argus spread is larger than V4L2's:** likely because Argus PTS are assigned in user space when the buffer is handed to GStreamer, so they include scheduling jitter. V4L2 stamps frames in the kernel at the hardware frame-done event. This is a likely explanation, not verified.
+Expected: page gives many features, high inlier ratio, GOOD most of the time. Polythene and wall give few features and LOW_TEXTURE, not fake tracks. Table printed by `scripts/texture_table.py`.
 
 **Open items:**
-1. Live view: run `scripts/track_view.py --seconds 60 --scale 0.5 --show` from the desktop session.
-2. Live-vs-replay equality: add a track-position hash to the live run and compare on a recorded clip.
-3. Processing p99 ~32 ms: find the cause before Phase 4.
-4. NVMe still required (not installed). Temporary logging on the SD card is limited by the guard.
+1. Test set (user, physical).
+2. Live view with `--show` after the test set.
+3. Processing p99 of about 27–32 ms: within the 33 ms budget but not "well under". Detection is the largest stage.
+4. Absolute capture latency (open, before Phase 5).
+5. Hardware encoder and NVMe: not installed.
 
-**Tools (committed):** `src/vnav_profile.py`, `src/vnav_capture.py`, `src/vnav_tracker.py`, `src/vnav_logging.py`, `scripts/track_view.py`, `scripts/record_clip.py`, `scripts/replay_clip.py`, `scripts/latency_probe.py`.
+**Tools:** `src/vnav_tracker.py`, `src/vnav_capture.py`, `src/vnav_logging.py`, `scripts/track_view.py`, `scripts/record_clip.py`, `scripts/replay_clip.py`, `scripts/texture_table.py`.
 
 ---
 

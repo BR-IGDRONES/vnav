@@ -22,6 +22,7 @@ ap.add_argument("--scale", type=float, default=0.5)
 ap.add_argument("--save-every", type=float, default=4.0)
 ap.add_argument("--max-corners", type=int, default=300)
 ap.add_argument("--label", default="")
+ap.add_argument("--redetect", type=int, default=120, help="re-detect when tracks fall below this")
 a = ap.parse_args()
 
 prof = load_profile()
@@ -67,7 +68,7 @@ def caption(res, n):
 
 def worker():
     cap = GrayCapture(prof); cap.start()
-    trk = FeatureTracker(max_corners=a.max_corners)
+    trk = FeatureTracker(max_corners=a.max_corners, redetect_below=a.redetect)
     writer = StillWriter()
     flog = open(os.path.join(run_dir, "frames.jsonl"), "w")
     t_start = time.monotonic(); last_pts = None; last_recv = None; last_save = -1e9
@@ -93,7 +94,7 @@ def worker():
             for k, v in res["timing"].items():
                 stats["stage"].setdefault(k, []).append(v)
             stats["flags"][res["flag"]] += 1
-            stats["tracked"].append(res["tracked"])
+            stats["tracked"].append(res["tracked"]); stats.setdefault("persist", []).append(res.get("persistent", 0))
             if res["inlier_ratio"] is not None: stats["inlier"].append(res["inlier_ratio"])
             if res["fb_share"] is not None: stats["fb"].append(res["fb_share"])
             if res["residual_px"] is not None: stats["resid"].append(res["residual_px"])
@@ -107,7 +108,7 @@ def worker():
                 writer.submit(small, tracks, cap_lines, res["flag"], os.path.join(still_dir, f"track_{n:05d}.jpg"))
                 stats["stills_submitted"] += 1; last_save = now
             flog.write(json.dumps({"i": n, "pts_ns": int(pts_ns), "recv_ns": int(recv_ns), "tracked": res["tracked"],
-                                   "flag": res["flag"], "inliers": res["inliers"], "inlier_ratio": res["inlier_ratio"],
+                                   "flag": res["flag"], "persistent": res.get("persistent"), "inliers": res["inliers"], "inlier_ratio": res["inlier_ratio"],
                                    "fb_share": res["fb_share"], "residual_px": res["residual_px"],
                                    "timing": {k: round(v, 3) for k, v in res["timing"].items()}}) + "\n")
         n += 1
@@ -159,6 +160,8 @@ summary = {
     "flags": stats["flags"],
     "flag_share_GOOD": round(stats["flags"]["GOOD"] / max(1, stats["tracked_runs"]), 3),
     "tracked_median": statistics.median(stats["tracked"]) if stats["tracked"] else 0,
+    "persistent_median": statistics.median(stats["persist"]) if stats.get("persist") else None,
+    "persistent_min": min(stats["persist"]) if stats.get("persist") else None,
     "tracked_min": min(stats["tracked"]) if stats["tracked"] else 0,
     "inlier_ratio_median": pct(stats["inlier"], 0.5), "fb_share_median": pct(stats["fb"], 0.5),
     "residual_px_median": pct(stats["resid"], 0.5), "residual_px_p90": pct(stats["resid"], 0.9),

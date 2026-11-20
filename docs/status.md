@@ -290,7 +290,7 @@ The first two attempts failed: 153 camera frames missing and 28 logger drops wit
 
 **Power supply:** the entry sent with this review was a template with no measured values (`19 V, 2.37 A, kit adapter / will provide later`). Recorded as **not yet confirmed**. The actual voltage, current and source are needed from the label or the supply.
 
-**Phase 3 status against the Master Guide pass criteria:** see the report in the chat. Phase 4 is **not yet** cleared.
+**Phase 3 status:** pass pending operator batch (see §5J). Phase 4 started in parallel, as recorded in §5J.
 
 ---
 
@@ -314,6 +314,74 @@ The first two attempts failed: 153 camera frames missing and 28 logger drops wit
 **Deviation recorded:** Phase 4 work starts now, in parallel with the pending operator batch. Phase 3 stays **"pass pending operator batch"**. This is not a pass. Phase 4 work on synthetic and static data does not change the Phase 3 gate for flight data.
 
 **Logging rule:** the logging pass is provisional on the system disk and must be repeated on NVMe when installed. It doesn't block Phase 4.
+
+---
+
+## 5K. Autonomous work: texture honesty, tracking accuracy, Phase 4 (20 Nov 2026)
+
+Labels on every result: **uncalibrated, nominal profile, SYNTHETIC or STATIC (not real motion)**. Results: `logs/synth_results.json`, `logs/phase4_results.json`. Tools: `scripts/synth_tests.py`, `scripts/phase4_eval.py`, `scripts/vo_baseline.py`.
+
+**Problems found and fixed (all verified by replay or regression):**
+1. **Detection cap:** the strongest 3,000 candidates clustered on dense text, leaving ~31 spaced points. Fixed by vectorised detection: strongest pixel per 12×12 cell, then strongest cells (spacing ≥ 12 px).
+2. **Re-detection at 60 tracks:** churn during motion, and the pool sat near the GOOD minimum. Default raised to **120**. Live page: 96% GOOD, minimum 120, processing p99 32.7 ms.
+3. **Drift under rotation:** long tracks accumulate error. At 2°/step the median error was 1.7 px, with 44 steps above 2 px, all flagged GOOD. Fixed with a **per-track age limit of 8–15 steps** (staggered so retirements don't empty the pool). Median error falls to 0.44 px, with no failing steps.
+4. **Noise flagged GOOD:** new noise (std 16) gave ~3% GOOD. Fixed by counting **persistent tracks** (surviving ≥ 3 steps) for the flag. New noise now gives 0% GOOD.
+5. **Lifetime "median 1":** not a calculation error. It is a selection bias: the median is over tracks that already died. Reported now with alive-track ages.
+6. **Display frame drops with --show:** 4-frame capture buffer too small. Now 8, with the display at half size and ~8 Hz.
+7. **Wall and polythene runs:** the printed page was in view in those runs, so they were not blank-surface tests (operator batch).
+
+**Texture honesty (synthetic, static):**
+
+| Image | Features (median) | Flags |
+|---|---|---|
+| Uniform 128 | 0 | LOST |
+| Noise std 1–8, new each frame | 0 | LOST |
+| Noise std 16, new each frame | 300 (raw) | 0% GOOD, 80% LOST, 20% LOW |
+| Noise std 16, static pattern | 223 | 90% GOOD (fixed texture, trackable) |
+| Page blurred σ 2–16 px (defocus) | 0 | LOST |
+| Page contrast ×1.0 / ×0.5 | 257 | 85% GOOD (15% = 3-step warm-up) |
+| Page contrast ×0.25 / ×0.1 | 0 | LOST |
+| Blank-wall simulation (×0.1 contrast + noise) | 0 | LOST |
+
+**Tracking accuracy under known synthetic motion (error vs ground truth, 60 steps):**
+
+| Motion | Error median / p90 (px) | Failing steps (unflagged) |
+|---|---|---|
+| Translate 1, 3, 6 px/step | 0.001 / ≤ 0.005 | 0 |
+| Rotate 0.5°/step | 0.12 / 0.31 | 0 |
+| Rotate 2°/step | 0.44 / 1.23 | 0 |
+| Scale +1%/step, −1%/step | 0.12 / 0.30; 0.18 / 0.51 | 0 |
+| Combined (rot 1°, scale +1%, shift 2 px) | 0.23 / 0.65 | 0 |
+
+**Relative motion and drift (per step, vs ground truth, 40–60 steps):** rotation error ≤ 0.004°, scale error ≤ 0.003%, translation error ≤ 0.03 px. Drift after the sequence 0.001–0.52 px, i.e. ≤ 0.15 % of path. These are noise-free synthetic transforms on a static page; real motion will be worse.
+
+**Failure detection (Phase 4 criterion "tracking failures always flagged"):**
+- Blur ramp from step 20 (σ up to 9.5 px): 6 track-failing steps, **all flagged** (not GOOD).
+- Brightness jump ×1.6: no failures, no false alarms beyond the warm-up.
+- Rotation 2°/step: 1 track-failing step **flagged GOOD**. Not caught.
+- **Known limit, occlusion:** a black rectangle fixed in the image (steps 15–24) creates 11–21 fake tracks (5–8% of tracks, error > 2 px). RANSAC rejects them from the motion estimate, so the motion estimate is unaffected (error ~0.1 px). **All those steps are flagged GOOD.** The inlier ratio stays at ~0.97 against 1.0 on clean data, and the live page's 5th percentile is already 0.79, so no threshold separates this case. Open: a contamination check (for example, fraction of RANSAC outliers over time) needs real data to set.
+
+**Scale ambiguity:** the same 3 px per step means 0.8, 1.6 and 3.2 m/s at 50, 100 and 200 m AGL. Pixels per second alone cannot give metres. A 1% per step zoom is either altitude change or lens zoom; the monocular image cannot tell which. The synthetic scale estimate is 1.01001 against 1.01000.
+
+**Replay:** every synthetic dataset replays bit-identically (SHA-256). The static clip (142754) replays identically (`118ac47e…`).
+
+**Thresholds (adjusted from data, provisional until real motion):**
+- GOOD: ≥ 60 **persistent** tracks, inlier ratio ≥ 0.6, forward-backward survival ≥ 0.6. Live page: no GOOD frame fell below any of these. Persistent count ≥ 100 on most frames.
+- LOST: < 15 persistent tracks. LOW_TEXTURE: in between, or quality checks fail.
+- Absolute gate 0.004: unchanged. It separates flat wall (max 0.0017 at half resolution) from page text. Noise above std ~12 passes it, which is why the persistence rule is needed.
+
+**Processing (live page, 30 s, default settings):** p50 12.8 ms, **p99 33.0 ms**. Detection (eigenvalue map ~10 ms) is the tail. Structure-tensor replacement (~4 ms estimated) is still pending approval. Without it, p99 is at the 33 ms budget, not well under.
+
+**Phase 4 status (Master Guide criteria):**
+
+| Criterion | Status |
+|---|---|
+| Repeatable drift numbers on known paths | ✅ synthetic known paths (repeatable, replay identical). ⏳ real known path pending operator batch |
+| Tracking failures always flagged | ⚠️ blur, exposure and translation faults flagged. **Occlusion contamination and one rotation step not flagged.** Partial |
+| Relative motion, scale ambiguity, record/replay | ✅ demonstrated on synthetic and static data |
+| Drift-baseline tool ready for real data | ✅ `scripts/vo_baseline.py` (reports pixel path; metres only after calibration and an external reference) |
+
+**Phase 4 is not passed.** Its real-motion criteria need the operator batch (real known paths) and a decision on the contamination check.
 
 ---
 

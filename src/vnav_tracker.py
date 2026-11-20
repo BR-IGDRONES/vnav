@@ -23,45 +23,55 @@ GOOD_MIN_TRACKS = 60     # (provisional) GOOD needs at least this many tracks
 LOST_MAX_TRACKS = 15     # (provisional) fewer than this = LOST
 GOOD_MIN_INLIER = 0.6    # (provisional)
 GOOD_MIN_FB = 0.6        # (provisional) share of tracks surviving forward-backward
+PERSIST_STEPS = 3       # a track counts toward the health flag only after surviving this many steps
+DETECT_CELL = 12        # px: detection keeps the strongest pixel per 12x12 cell (spacing >= 12 px)
+MAX_TRACK_AGE_MIN = 8   # steps
+MAX_TRACK_AGE = 15      # steps (0.5 s at 30 Hz). Bounds accumulated drift: synthetic rotation 2 deg/step, median error 1.7 px at no limit -> 0.5 px
 
 
 class FeatureTracker:
-    def __init__(self, max_corners=300, redetect_below=60, min_eig=MIN_EIG_ABS):
+    """Per-track age limits are drawn from [MAX_TRACK_AGE_MIN, MAX_TRACK_AGE] so that retirements
+    are spread over time (a single shared limit empties the pool in one step)."""
+    def __init__(self, max_corners=300, redetect_below=120, min_eig=MIN_EIG_ABS, max_age=MAX_TRACK_AGE,
+                 max_age_min=MAX_TRACK_AGE_MIN, seed=0):
         self.max_corners = max_corners
         self.redetect_below = redetect_below
         self.min_eig = min_eig
+        self.max_age = max_age
+        self.max_age_min = max_age_min
+        self.rng = np.random.default_rng(seed)
         self.prev = None
         self.pts = None              # N x 1 x 2 float32, current positions
         self.tracks = []             # list of lists of (x, y)
+        self.limits = []             # per-track age limit (steps)
         self.finished_lengths = []   # lifetimes of tracks that ended
         self.redetects = 0
 
-    def _detect(self, gray, room):
-        """One eigenvalue pass, absolute gate, local-maximum suppression, then strongest-first
-        selection with a minimum spacing of 8 px."""
+    def _new_limits(self, n):
+        return [int(x) for x in self.rng.integers(self.max_age_min, self.max_age + 1, size=n)]
+
+    def _detect(self, gray, room, cell=DETECT_CELL):
+        """Vectorised detection: the strongest pixel in each cell x cell block (absolute gate applied),
+        then the strongest cells up to `room`. Spacing is at least `cell` px, with no Python loop."""
         if room <= 0:
             return None
         eig = cv2.cornerMinEigenVal(gray, 5)
-        cand = (eig >= self.min_eig) & (eig >= cv2.dilate(eig, np.ones((7, 7), np.uint8)))
-        ys, xs = np.nonzero(cand)
         self.redetects += 1
-        if len(xs) == 0:
+        h, w = eig.shape
+        hc, wc = h // cell, w // cell
+        blk = eig[:hc * cell, :wc * cell].reshape(hc, cell, wc, cell).transpose(0, 2, 1, 3).reshape(hc, wc, cell * cell)
+        arg = blk.argmax(axis=2)
+        val = np.take_along_axis(blk, arg[..., None], axis=2)[..., 0]
+        ok = val >= self.min_eig
+        if not ok.any():
             return None
-        strength = eig[ys, xs]
-        order = np.argsort(-strength)[:3000]          # cap the candidate list
-        occupied = np.zeros(gray.shape, np.uint8)
-        chosen = []
-        for k in order:
-            x, y = int(xs[k]), int(ys[k])
-            if occupied[y, x]:
-                continue
-            chosen.append((x, y))
-            if len(chosen) >= room:
-                break
-            cv2.circle(occupied, (x, y), 8, 1, -1)   # minimum spacing 8 px
-        if not chosen:
-            return None
-        return np.array(chosen, np.float32).reshape(-1, 1, 2)
+        cy, cx = np.nonzero(ok)
+        strength = val[cy, cx]
+        order = np.argsort(-strength)[:room]
+        a = arg[cy[order], cx[order]]
+        xs = cx[order] * cell + (a % cell)
+        ys = cy[order] * cell + (a // cell)
+        return np.stack([xs, ys], axis=1).astype(np.float32).reshape(-1, 1, 2)
 
     def update(self, gray):
         t = {}
@@ -70,8 +80,10 @@ class FeatureTracker:
                "residual_px": None, "new": 0}
         if self.prev is None:
             t0 = time.perf_counter()
-            self.pts = self._detect(gray, self.max_corners)
-            self.tracks = [[tuple(p[0])] for p in self.pts] if self.pts is not None else []
+            fresh = self._detect(gray, self.max_corners)
+            self.pts = fresh
+            self.tracks = [[tuple(p[0])] for p in fresh] if fresh is not None else []
+            self.limits = self._new_limits(len(self.tracks))
             t["detect_ms"] = (time.perf_counter() - t0) * 1e3
         else:
             n_prev = 0 if self.pts is None else len(self.pts)
@@ -91,15 +103,23 @@ class FeatureTracker:
                 res["fb_kept"] = int(len(keep))
                 src = self.pts.reshape(-1, 2)[keep]
                 dst = nxt2[keep]
-                # lifetimes of tracks that die here
                 alive = set(keep.tolist())
                 for i in range(n_prev):
                     if i not in alive:
                         self.finished_lengths.append(len(self.tracks[i]))
-                self.tracks = [self.tracks[i] + [tuple(nxt2[i])] for i in keep]
+                new_tracks = [self.tracks[i] + [tuple(nxt2[i])] for i in keep]
+                new_limits = [self.limits[i] for i in keep]
                 self.pts = dst.reshape(-1, 1, 2).astype(np.float32)
+                # per-track age limit: retire tracks older than their own limit
+                kept_t, kept_l, kept_p = [], [], []
+                for k, (tr, lim) in enumerate(zip(new_tracks, new_limits)):
+                    if len(tr) > lim:
+                        self.finished_lengths.append(len(tr))
+                    else:
+                        kept_t.append(tr); kept_l.append(lim); kept_p.append(k)
+                self.tracks = kept_t; self.limits = kept_l
+                self.pts = self.pts[kept_p] if kept_p else np.empty((0, 1, 2), np.float32)
                 t["fb_ms"] = (time.perf_counter() - t0) * 1e3
-                # geometric consistency (planar scene)
                 if len(keep) >= 8:
                     t0 = time.perf_counter()
                     H, mask = cv2.findHomography(src.astype(np.float32), dst.astype(np.float32), cv2.RANSAC, RANSAC_PX)
@@ -111,8 +131,7 @@ class FeatureTracker:
                         res["residual_px"] = float(np.median(np.linalg.norm(proj - dst[m], axis=1))) if m.any() else None
                     t["ransac_ms"] = (time.perf_counter() - t0) * 1e3
             else:
-                self.tracks = []
-            # top up when the track count falls
+                self.tracks = []; self.limits = []
             if self.pts is None or len(self.pts) < self.redetect_below:
                 t0 = time.perf_counter()
                 room = self.max_corners - (0 if self.pts is None else len(self.pts))
@@ -121,13 +140,16 @@ class FeatureTracker:
                     base = self.pts if self.pts is not None else np.empty((0, 1, 2), np.float32)
                     self.pts = np.vstack([base, fresh]).astype(np.float32)
                     self.tracks += [[tuple(p[0])] for p in fresh]
+                    self.limits += self._new_limits(len(fresh))
                     res["new"] = len(fresh)
                 t["detect_ms"] = (time.perf_counter() - t0) * 1e3
         self.prev = gray
         n_tr = 0 if self.pts is None else len(self.pts)
+        n_persist = sum(1 for tr in self.tracks if len(tr) >= PERSIST_STEPS)
         res["tracked"] = n_tr
+        res["persistent"] = n_persist
         res["fb_share"] = (res["fb_kept"] / res["n_prev"]) if res["n_prev"] else None
-        res["flag"] = health_flag(n_tr, res["inlier_ratio"], res["fb_share"])
+        res["flag"] = health_flag(n_persist, res["inlier_ratio"], res["fb_share"])
         t["total_ms"] = (time.perf_counter() - T0) * 1e3
         res["timing"] = t
         return res

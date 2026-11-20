@@ -189,6 +189,10 @@ def write_profile_from_calibration(calib_yaml_path, base_profile, out_dir, profi
     prof["calibration_status"] = c.get("calibration_status", "calibrated" if approval.startswith("bench") else "not calibrated")
     prof["envelope"] = envelope_from_calibration(K, prof)
     prof["evidence"] = evidence
+    synthetic = str((c.get("meta") or {}).get("profile_id", "")).startswith("SYNTHETIC")
+    prof["synthetic"] = synthetic
+    if synthetic:
+        prof["use"] = "SYNTHETIC calibration test (rendered views). Tooling proof only. Not a real camera."
     d = os.path.join(out_dir, profile_id); os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "profile.yaml"), "w") as fh:
         yaml.safe_dump(prof, fh, sort_keys=False, allow_unicode=True)

@@ -114,3 +114,6 @@ Otherwise HERE 3+.
 4. Rangefinder: TF-Luna type number on the installed firmware. TFmini Plus range and rate on the datasheet.
 5. GPS: ArduPilot docs page for HERE 4 and M10 modules.
 6. India availability and prices for all of the above (none found in this search).
+
+
+**NVMe now urgent (20 Nov 2026).** The system disk is at about 70% and the venv, SITL build and datasets need several GB. NVMe moves from "low lead time" to **urgent**. Buy first; it blocks logging beyond short tests.

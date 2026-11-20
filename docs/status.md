@@ -632,3 +632,6 @@ IMX477 re-check after the USB test: mode 2 capture succeeded (`stills/imx477_rec
 - Step 7: capture, calibrate, validate; first camera profile (bench-verified); propose its Knowledge Base entry.
 
 **Production lens:** open. Candidate research waits until after Phase 2.
+
+
+**NVMe now urgent.** Disk: 16 GB free before this round, tight. Test raw files deleted after their summaries were kept (3-min logging raw 2.8 GB, 1-min raw 141 MB, dark-frame raws 1.2 GB). NVMe is needed for any logging beyond short tests.

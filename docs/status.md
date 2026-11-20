@@ -207,7 +207,7 @@ Expected: page gives many features, high inlier ratio, GOOD most of the time. Po
 
 **Test set: not recorded.** The six runs (page/poly/wall, slow/fast) left no folder, frame log or summary in `~/vnav/logs/` after 15:31. The last run that reached this machine is 20261120_152923 (smoke). The table is therefore not available. To repeat: `python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --label "<label>"`, one run per label.
 
-**Encoder: none on this module.** Local check: `nvv4l2h264enc` is absent, and the Nvidia plugin set has only the hardware decoder (`nv4l2decoder`). Third-party sources agree (RidgeRun; jetson-ffmpeg FAQ; NVIDIA forum): Orin Nano has no NVENC. The official NVIDIA Orin Nano datasheet was not reachable from this session, so this is recorded as *consistent with sources, official datasheet check open*.
+**Encoder: none on this module.** Local check: `nvv4l2h264enc` is absent, and the Nvidia plugin set has only the hardware decoder (`nvv4l2decoder`). Third-party sources agree (RidgeRun; jetson-ffmpeg FAQ; NVIDIA forum): Orin Nano has no NVENC. The official NVIDIA Orin Nano datasheet was not reachable from this session, so this is recorded as *consistent with sources, official datasheet check open*.
 
 **Logging options (measured on the 300-frame clip):**
 

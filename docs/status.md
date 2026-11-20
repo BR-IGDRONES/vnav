@@ -1,7 +1,7 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-**Date:** 19 November 2026
-**Current phase:** Phase 2 – Camera Calibration (entry tasks)
+**Date:** 20 November 2026
+**Current phase:** Phase 2 – Camera Calibration of the development configuration (IMX477 + 35 mm), entry tasks
 **Completed:** Phase 1 – Jetson and Camera Bring-up
 **Plan:** 13-phase plan from the Master Guide (Section 8)
 
@@ -38,7 +38,7 @@
 | Companion computer | NVIDIA Jetson Orin Nano Super Developer Kit, 8 GB, 25W mode | ✅ Verified |
 | Camera | Arducam for Raspberry Pi HQ Camera, Sony IMX477, 12.3 MP, rolling shutter, CS mount | ✅ Verified |
 | Camera device | `/dev/video0`, Argus `sensor-id=0`, kernel name `imx477 10-001a` | ✅ Verified |
-| Lens (current) | Arducam 35 mm, F1.6 (markings read 20 Nov 2026) — horizontal FOV ≈ 9.7° in mode 2 | ❌ Fails footprint check (20 m at 120 m AGL); replace |
+| Lens (development) | Arducam 35 mm, F1.6 (markings read 20 Nov 2026), horizontal FOV ≈ 9.7° in mode 2 | 🔧 Development configuration only. Footprint fails at 100–120 m AGL (§5A) |
 | CSI connector | Not yet recorded (CAM0 / CAM1) | ⏳ Phase 2 entry task |
 | Flight controller (primary) | CubePilot Cube Orange+, ArduPilot | Selected, integration in Phase 6 |
 | Flight controller (alternative) | CUAV X7+, ArduPilot | Available |
@@ -49,7 +49,7 @@
 
 | Item | Why it's needed | Needed by |
 |---|---|---|
-| **Wide-angle lens — REQUIRED** (35 mm lens failed). Spec: focal length 2.8–3.5 mm; CS mount (or C + adapter); image circle ≥ 1/2.3"; rectilinear, low distortion (not fisheye); manual focus and iris with lock screws; rated ≥ 5 MP. Confirm every value on the vendor datasheet | Footprint ≥ 200 m wide at cruise height for VPS matching; wide FOV also helps VIO | Phase 2 (before calibrating) — **blocks 2.4–2.10, 2.13** |
+| **Production camera and lens** (not needed for development). Chosen before Phase 7 against the operating envelope (Module H). Candidate range 2.8–3.5 mm is an estimate, to be confirmed by Step 0 and the envelope script. See §5B for requirements | Navigation footprint and blur limits at the real operating altitudes | Pre-Phase 7 gate. Not blocking Phase 2 |
 | Calibration target (checkerboard or ChArUco, rigid and flat) | Intrinsic calibration | Phase 2 |
 | NVMe SSD | Logging (raw mode 2 ≈ 249 MB/s) | Phase 3 |
 | Dedicated IMU (only if chosen over FC IMU) | Well-timed IMU data for VIO | Phase 5 |
@@ -100,23 +100,62 @@ Moved to later phases:
 
 ## 5. Phase 2 checklist (current)
 
+Phase 2 now means: calibrate the active camera in its **development configuration** (IMX477 + 35 mm, mode 2). Pass criteria apply to that configuration. Result: a bench-verified profile only.
+
 | # | Task | Status |
 |---|---|---|
-| 2.1 | Identify the lens: focal length, aperture, mount, focus and aperture rings | ✅ Arducam 35 mm F1.6 (mount, image format and ring details not yet recorded) |
-| 2.2 | Lens footprint check: footprint width = AGL × 5.95 mm / focal length (mm). Pass = ≥ 200 m at 100–120 m AGL (needs f ≤ 2.98 mm at 100 m, f ≤ 3.57 mm at 120 m). If it fails, choose a wider lens **before** calibrating | ❌ **Failed:** 35 mm → 17 m at 100 m, 20.4 m at 120 m (need ≥ 200 m). Wider lens required |
-| 2.3 | Record the CSI connector label | ⏳ |
-| 2.4 | Clean the lens, set the aperture, arrange good, even lighting | ⏳ |
-| 2.5 | Verify exposure and gain in mode 2 (gain well below maximum) | ⏳ |
-| 2.6 | Set focus for operational distance (infinity for flight); lock focus and aperture | ⏳ |
-| 2.7 | Prepare calibration target (checkerboard or ChArUco, rigid and flat, scale verified) | ⏳ |
-| 2.8 | Capture calibration images in mode 2, covering the full image area | ⏳ |
-| 2.9 | Compute focal length, principal point, distortion; report reprojection error | ⏳ |
-| 2.10 | Validate on images not used for calibration | ⏳ |
-| 2.11 | Dark-frame check for hot pixels | ⏳ |
-| 2.12 | Determine camera mounting position and orientation | ⏳ |
-| 2.13 | Save versioned calibration file (mode, resolution, lens, focus, aperture) | ⏳ |
+| 2.0 | Step 0: operating envelope answered; working altitude band for 2.8, 4, 6, 12 and 35 mm | ⏳ Next (questions asked 20 Nov) |
+| 2.1 | Identify the lens: focal length, aperture, mount, focus and aperture rings | ✅ Arducam 35 mm F1.6 (mount, image format, ring details: step 3) |
+| 2.2 | Footprint check: footprint width = AGL × 5.95 mm / focal length | ❌ **Failed at 100–120 m AGL** (35 mm: ~17–20 m; 200 m needs ~1,180 m AGL). Final suitability decided by the envelope and camera profile |
+| 2.3 | Record the CSI connector label | ⏳ Step 1 |
+| 2.11 | Dark-frame check, lens capped, mode 2: hot and stuck pixels | ⏳ Step 2 |
+| 2.1a | Remaining lens details: mount, image format, focus and aperture rings, lock screws, spacer ring | ⏳ Step 3 |
+| 2.4 | Clean the lens; set and lock the aperture; even lighting | ⏳ Step 4 |
+| 2.5 | Verify exposure and gain in mode 2 (gain well below maximum) | ⏳ Step 4 |
+| 2.6 | Choose and lock bench focus distance (suited to 35 mm; explained before locking) | ⏳ Step 4 |
+| 2.7 | Calibration target sized for ~10° FOV (board, square size, dictionary, working distance) | ⏳ Step 5 |
+| 2.T | Tooling: capture script, ChArUco calibration (standard + rational), validation, straight-line check, corner map, YAML output, envelope script | ⏳ Step 6 |
+| 2.8 | Capture calibration images, mode 2, covering the full image | ⏳ Step 7 |
+| 2.9 | Compute intrinsics; report reprojection error and focal-length uncertainty | ⏳ Step 7 |
+| 2.10 | Validate on held-out images | ⏳ Step 7 |
+| 2.12 | Record mounting position and orientation | ⏳ Step 7 |
+| 2.13 | Save versioned camera profile (bench-verified, calculated envelope) | ⏳ Step 7 |
 
-**Phase 2 exit criteria:** lens meets the footprint requirement; calibration computed in mode 2 with locked focus and aperture; reprojection error low and consistent on held-out images; undistorted straight lines are straight; file saved with full metadata.
+**Phase 2 exit criteria:** bench-verified profile for the development configuration: reprojection error low and consistent on held-out images; undistorted straight lines are straight; focal-length uncertainty stated; profile saved with full metadata. Feature tracking, VO, VPS and FC work stay blocked until this passes.
+
+---
+
+## 5A. Decisions (20 Nov 2026)
+
+| # | Decision |
+|---|---|
+| 1 | The drone carries **one** navigation camera. Only one camera profile is active at a time. |
+| 2 | Development camera: IMX477 + Arducam 35 mm F1.6 (only camera in stock). Used through Phase 6 for code, calibration tools and recording. A production camera may replace it later. |
+| 3 | Footprint check 2.2 is recorded as **failed at 100–120 m AGL**. Final suitability is decided by the operating envelope (Step 0) and the camera profile. The 35 mm lens needs about 1,180 m AGL for a 200 m footprint. |
+| 4 | Phase 2 = calibrate the active camera in the 35 mm development configuration. Pass criteria apply to it. Result is bench-verified only. |
+| 5 | Phase 5 VIO results with the 35 mm lens are **code and pipeline tests only**. |
+| 6 | **Pre-Phase 7 gate:** before any recording flight, the flight camera is chosen, its profile is bench-verified, fully recalibrated (intrinsics, camera–IMU, mounting), and its envelope covers the operating envelope. See Master Guide, "Gate before Phase 7". |
+| 7 | All code reads the active camera profile. No camera, lens, resolution or mode is hardcoded. Changing camera = new profile + recalibration. |
+| 8 | Takeoff, landing and low altitude use VIO + rangefinder + known start point, **not** VPS. |
+| 9 | Knowledge Base is not edited. Entries (lens, camera profile) are proposed after verification and written only after the user approves. |
+
+---
+
+## 5B. Production camera requirements (derived, to confirm with Step 0)
+
+| Requirement | Basis |
+|---|---|
+| Footprint ≥ 200 m wide at planned cruise AGL | VPS matching (Module D) |
+| VPS upper altitude GSD ≤ map resolution (0.5–1 m/px) at cruise | Module H formulas |
+| Blur ≤ 1 px at planned speed and flight exposure cap | Module H |
+| Frame rate ≥ 30 fps at a usable resolution, with raw or reduced grayscale output | Pipeline budget (Module C, latency budget) |
+| Manual exposure with a short flight cap (target ≤ 2–4 ms in daylight) | Motion blur, rolling-shutter effects |
+| Lockable focus and aperture; manual or locked white balance | Calibration validity (Module B) |
+| Timestamps: CLOCK_MONOTONIC; end of frame, or documented convention with correction | Time base (Section 3.4) |
+| Low-distortion rectilinear lens (not fisheye); CS or C mount; ≥ 1/2.3" image circle | Calibration and footprint geometry |
+| Rigid, vibration-isolated mount on the airframe | Rolling shutter and blur |
+| Every spec value verified on the vendor datasheet; nothing assumed | Project rule (CLAUDE.md) |
+| Driver/interface verified on JetPack 7.2.1 before any install (none without approval) | Configuration lock |
 
 ---
 
@@ -168,7 +207,10 @@ IMX477 re-check after the USB test: mode 2 capture succeeded (`stills/imx477_rec
 |---|---|
 | Rolling shutter under motion and vibration | Short exposure, vibration isolation; measure in Phase 7 recording flights |
 | Rolling shutter error too large for VIO/VPS | **Decision point in Phase 7:** if significant, move to a global-shutter camera and repeat all calibration |
-| Lens footprint too narrow for VPS matching | **Occurred:** 35 mm lens gives 20 m. Procure a 2.8–3.5 mm low-distortion lens; repeat check 2.2 on its datasheet value, then confirm by tape measurement |
+| Lens footprint too narrow for VPS matching | **Occurred** with the development lens (35 mm, about 17–20 m at 100–120 m AGL). Handled by the envelope and camera profile, and by choosing a production lens before Phase 7 |
+| Development results may not transfer to the production camera | Recalibrate and re-run envelope and tests on the production profile. Treat Phase 5 VIO results on the 35 mm lens as pipeline tests only |
+| One lens cannot cover every altitude | Envelope-based mission check; VPS disabled outside the band, filter coasts on VIO, health shows DEGRADED with reason |
+| Flight above 120 m AGL needs DGCA permission | Mission planning caps cruise at 120 m unless permission is held; check Digital Sky before each flight |
 | Satellite imagery / DEM licence | Imagery must be recent and licensed for offline onboard use; source and licence decided in Phase 8 |
 | UAV-VisLoc dataset licence (Track B) | Non-commercial terms: use for laptop prototyping only, never in a delivered map package; confirm terms before use |
 | Orin Nano 8 GB shared memory budget | VIO on CPU, matcher on GPU; modest keypoint counts; explicit memory budget measured in Phase 10 |
@@ -192,14 +234,22 @@ IMX477 re-check after the USB test: mode 2 capture succeeded (`stills/imx477_rec
 
 ## 9. Next actions
 
-Latest check (20 Nov 2026): camera working in mode 2 (`stills/scene_mode2_20261120.jpg`). Lens on hand is Arducam 35 mm F1.6, which **fails** the footprint check. Lens-dependent tasks are blocked until a wide-angle lens is fitted.
+**Step 0 (waiting on you):** answer the operating-envelope questions:
+1. Minimum, cruise and maximum navigation altitude AGL.
+2. Typical route length and speed.
+3. Aircraft type.
+4. Day only, or also night?
+5. Altitude permitted by our DGCA approval.
 
-Can proceed now (lens-independent):
-1. Record the CSI connector label (2.3).
-2. Dark-frame check for hot pixels, lens capped (2.11) — sensor property, valid for any lens.
-3. Prepare and verify the calibration target (2.7).
-4. Procure the wide-angle lens (spec in §2.1).
+Then I'll compute the working altitude band for the IMX477 in mode 2 with 2.8, 4, 6, 12 and 35 mm lenses, and show which single lens best covers the envelope.
 
-After the new lens arrives:
-5. Repeat footprint check (2.2) from datasheet, then confirm with tape at 1 m.
-6. Clean lens, set aperture, lighting (2.4); exposure/gain check (2.5); focus at infinity and lock (2.6); then calibration (2.8–2.10, 2.13).
+**Then, one step at a time:**
+- Step 1: task 2.3, CSI connector label.
+- Step 2: task 2.11, dark-frame check, lens capped (several exposure and gain settings).
+- Step 3: remaining lens details (mount, image format, rings, lock screws, spacer ring).
+- Step 4: clean, set and lock aperture; choose and lock bench focus.
+- Step 5: calibration target for ~10° FOV.
+- Step 6: tooling (camera-agnostic), checked against the installed OpenCV build.
+- Step 7: capture, calibrate, validate; generate the first camera profile (calculated + bench-verified); propose its Knowledge Base entry.
+
+**Research (no purchase):** once the envelope is known, list 2–3 production lens/camera candidates with values verified on their datasheets.

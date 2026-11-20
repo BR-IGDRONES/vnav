@@ -124,6 +124,14 @@ Lens rules:
 
 ---
 
+### 2.4 Development vs production camera
+
+- **Development configuration (current):** IMX477 with Arducam 35 mm F1.6, mode 2. It is the only camera in stock and is used through Phases 2–6 to build and test code, calibration tools and recording. Its footprint fails the VPS requirement at planned heights (about 17–20 m at 100–120 m AGL; about 1,180 m AGL would be needed for 200 m). Phase 5 VIO results with this lens are **code and pipeline tests only**.
+- **Production configuration (not yet chosen):** a camera and lens chosen against the operating envelope (Module H) before Phase 7, with its own profile, full recalibration (intrinsics, camera–IMU, boresight) and envelope coverage of the mission.
+- Results from the development configuration do not transfer automatically to the production camera. Only one camera profile is active on the drone at a time.
+
+---
+
 ## 3. System architecture
 
 ### 3.1 Data flow
@@ -349,6 +357,54 @@ All calibration results are versioned files recording mode, resolution, lens, fo
 
 ---
 
+### Module H — Camera profiles and operating envelope
+
+**Purpose:** keep the system camera-agnostic, and keep every navigation use inside a verified envelope of altitude and speed.
+
+**Camera profile.** One versioned folder per camera + lens + focus + aperture + mode, stored under `calib/profiles/<profile_id>/` with a `profile.yaml` (CLAUDE.md: calibration files live in `calib/`). It holds:
+- **config:** device, Argus sensor id, sensor mode, resolution, frame rate, timestamp convention (end-of-frame or start-of-exposure), exposure limits (minimum, maximum and flight cap), processing format.
+- **calibration:** intrinsics (focal length in px, principal point, distortion model and coefficients), reprojection error, held-out validation result, date, file checksum. Later additions: camera–IMU extrinsics and time offset (Phase 5), boresight (Phase 8).
+- **operating envelope:** computed by a script from the calibration (formulas below).
+- **approval level and evidence** (below).
+
+**Rules**
+1. All code reads the active profile. Camera, lens, resolution and mode are never hardcoded. Changing camera = new profile + recalibration, with no code change.
+2. Only one profile is active at a time (one navigation camera per drone).
+3. Every log records the profile id and calibration version used.
+4. Only a flight-verified envelope may be used for navigation.
+5. Mission check: planned altitudes and speeds must fall inside the approved envelope. Otherwise warn or reject.
+6. Runtime: outside the envelope, VPS is disabled, the filter coasts on VIO, and health shows DEGRADED with the reason.
+
+**Envelope formulas** (mode 2 active width 5.95 mm, 1920 px across; `f_px` from calibration; nominal `f_px ≈ f_mm / 0.0031 mm` before calibration):
+- Ground sampling distance: `GSD(h) = h / f_px` (m/px). Footprint width: `W(h) = 1920 × GSD(h)`.
+- **VPS lower altitude:** `h_min = 200 m × f_px / 1920`, so that W(h_min) ≥ 200 m.
+- **VPS upper altitude:** `h_max = r × f_px`, so that GSD ≤ map resolution `r`. Compute for `r` = 0.5 m/px and 1.0 m/px.
+- **Motion-blur limit:** blur (px) = `v × t_exp / GSD(h)`. Limit ≤ 1 px (target), so `v_max(h) = h / (f_px × t_exp)`. Compute per altitude band for the profile's flight exposure cap.
+- **AGL source limits:** rangefinder usable range (chosen in Phase 6). Above it, AGL = baro − DEM (Module A), with its own error budget.
+
+**Approval levels** (each needs the evidence listed):
+- **calculated:** formulas from nominal values only. Planning use.
+- **bench-verified:** calibration passed the Phase 2 pass criteria on held-out images. Development use (bench, recording, offline replay).
+- **flight-verified:** measured VPS match rate and position error per altitude band, and measured blur limit, from recording flights. Navigation use allowed.
+
+The development profile (IMX477 + 35 mm) can reach **bench-verified** only. Its envelope does not cover the 100–120 m cruise band.
+
+**Takeoff, landing and low altitude.** Below the VPS lower altitude, and during takeoff and landing, VPS is not used. Position comes from VIO + rangefinder, with the known start point (takeoff point) as the origin. The mission check must state this explicitly.
+
+**Operating envelope (to be filled after Step 0 answers):**
+
+| Item | Value | Source |
+|---|---|---|
+| Minimum / cruise / maximum navigation AGL | _pending_ | Operator (Step 0) |
+| Typical route length and speed | _pending_ | Operator |
+| Aircraft type | _pending_ | Operator |
+| Day only or also night | _pending_ | Operator |
+| Altitude permitted by DGCA approval | _pending_ | Operator (120 m = green-zone limit, above needs permission) |
+| VPS band per profile (h_min to h_max at 0.5 and 1.0 m/px) | _pending_ | Envelope script |
+| Blur-limited speed per altitude band | _pending_ | Envelope script |
+
+---
+
 ## 5. Latency budget
 
 **Design rule: nothing slow ever sits in the fast path.**
@@ -427,10 +483,19 @@ Reference result (GeoAnchor, real flights): on a 74 km flight, VO alone drifted 
 Verified: platform, software, driver, modes, frame rate, drops, timestamps, FOV geometry, extended run. Deferred: capture-to-processing latency (→ Phase 3), ≥ 30 min soak under load (→ Phase 10).
 
 ### Phase 2 — Camera calibration ⏳ CURRENT
-**Entry tasks:** identify the lens (markings + photo); record the CSI connector (CAM0/CAM1); clean the lens; set the aperture; arrange good even lighting; check exposure/gain (`v4l2-ctl -d /dev/video0 -C exposure,gain` — gain well below maximum in mode 2); set focus for the operational distance (infinity for flight) and lock focus and aperture.
-**New requirement:** check the lens against the footprint requirement (Section 2.3.3). If it can't give ≥ 200 m footprint at a legal cruise height, choose a wider lens **before** calibrating.
-**Tasks:** prepare and verify target (rigid, flat, printed scale checked with a ruler); capture mode 2 images covering many positions, angles, distances and corners; compute intrinsics + distortion; report reprojection error; validate on unused images; dark-frame check; record mounting position and orientation; save a versioned calibration file.
-**Pass:** reprojection error low and consistent on held-out images; undistorted straight lines are straight; file saved with full metadata.
+**Meaning (updated 20 Nov 2026):** calibrate the **active camera in its development configuration** (IMX477 + Arducam 35 mm F1.6, mode 2). The pass criteria below apply to that configuration. The result is a **bench-verified** profile (Module H). It does not approve navigation use.
+**Footprint check (task 2.2):** recorded as *failed at 100–120 m AGL* (about 17–20 m footprint). Final suitability for navigation is decided by the operating envelope (Step 0) and the camera profile.
+**Entry tasks (in order):**
+1. Step 0: operating envelope answered and recorded; working altitude band computed for 2.8, 4, 6, 12 and 35 mm lenses.
+2. Record the CSI connector label (task 2.3).
+3. Dark-frame check, lens capped, mode 2, several exposure and gain settings: report hot and stuck pixels (task 2.11).
+4. Remaining lens details: mount, image format, focus and aperture rings, lock screws, spacer ring.
+5. Lens preparation: clean; set and lock the aperture; choose and lock a bench focus distance suited to a 35 mm lens (tasks 2.4–2.6).
+6. Calibration target sized for a ~10° field of view (task 2.7).
+**Tooling (camera-agnostic):** capture script (fixed exposure and gain; saves frames, timestamps, sequence numbers, exposure, gain); ChArUco calibration comparing the standard and rational distortion models; held-out validation; straight-line check; corner-coverage map; versioned YAML output; envelope script that produces the profile. Check the installed OpenCV build first. No installs without approval and a JetPack 7.2.1 compatibility check.
+**Calibration:** capture mode 2 images covering many positions, angles, distances and corners (task 2.8); compute focal length, principal point and distortion; report reprojection error (2.9); validate on images not used for calibration (2.10); record mounting position and orientation (2.12); save the versioned profile (2.13). A narrow field of view makes distortion hard to estimate, so report the uncertainty honestly.
+**Pass:** reprojection error low and consistent on held-out images; undistorted straight lines are straight; focal-length uncertainty stated; profile saved with full metadata.
+**Exit:** bench-verified profile for the development configuration. This does not unlock feature tracking or navigation use.
 
 ### Phase 3 — Computer vision pipeline
 **Tasks:** read mode 2 frames into the application (verify OpenCV's GStreamer support first); grayscale conversion; feature detection, tracking and matching; outlier rejection; live visualisation; **measure capture-to-processing latency** from frame timestamps; set up NVMe storage and logging (encoded or reduced grayscale); record power supply details.
@@ -448,6 +513,20 @@ Verified: platform, software, driver, modes, frame rate, drops, timestamps, FOV 
 ### Phase 6 — Flight controller link and data rig
 **Tasks:** confirm FC (Cube Orange+), carrier board, connectors, firmware version; identify the correct TELEM/UART port and voltage levels **from official CubePilot/ArduPilot docs only**; flight-grade Jetson power supply; **receive-only** telemetry; MAVLink time sync and offset measurement; fit GPS module (ground truth) and downward rangefinder; compass calibration; assemble the complete data-recording rig (camera + IMU + FC logs + GPS + rangefinder, all time-aligned).
 **Pass:** all streams logged with consistent timestamps; Jetson ↔ FC offset measured and stable; nothing is sent to the FC yet.
+
+### Gate before Phase 7: flight camera selection (required)
+
+Phase 7 records real flights with the flight camera. It may not start until all of these hold:
+1. The production camera and lens are chosen, and their envelope is computed from their calibration (Module H). The envelope covers the operating envelope from Step 0: the VPS band includes the planned cruise altitudes, and the blur limit allows the planned speeds at the flight exposure cap.
+2. Full recalibration of the production camera: intrinsics, camera–IMU (Phase 5 method), mounting. Boresight is planned for Phase 8.
+3. The profile is **bench-verified**, with its evidence attached.
+4. Vibration-isolated mount installed and checked.
+5. DGCA permission checked for any altitude above 120 m AGL (green-zone limit about 400 ft). Digital Sky checked for the test site.
+6. Independent recovery and safety pilot arranged (Section 10).
+
+A failed item blocks Phase 7.
+
+---
 
 ### Phase 7 — Recording flights (logging only)
 **Tasks:** with a safety pilot, normal GPS flight modes, and the pipeline **not connected to control**: record flights over the target area at planned cruise heights; verify vibration isolation and image sharpness from footage; evaluate rolling-shutter effects (global-shutter decision point); run VIO offline on these recordings.
@@ -538,7 +617,7 @@ Rules: never fill the system disk; check free space before each run; record ever
 
 | # | Item | Decide by |
 |---|---|---|
-| 1 | Lens identity; does it meet the footprint requirement? | Phase 2 entry |
+| 1 | Development lens (Arducam 35 mm) recorded; footprint failed at 100–120 m AGL. Production lens chosen against the operating envelope | Development: Phase 2. Production: pre-Phase 7 gate |
 | 2 | CSI connector (CAM0/CAM1) | Phase 2 entry |
 | 3 | Image quality fixes (clean lens, aperture, lighting) | Phase 2 entry |
 | 4 | Storage device and power supply | Phase 3 |
@@ -551,6 +630,8 @@ Rules: never fill the system disk; check free space before each run; record ever
 | 11 | Imagery and DEM source + licence | Phase 8 |
 | 12 | Matcher (SuperPoint+LightGlue vs LoFTR) | Phase 8 |
 | 13 | Final health thresholds | Phase 12 |
+| 14 | Operating envelope: AGL band, speed, day/night, DGCA altitude ceiling | Step 0 (Phase 2 entry) |
+| 15 | Production camera and lens (datasheet-verified candidates) | Pre-Phase 7 gate |
 
 ---
 

@@ -107,7 +107,7 @@ Phase 2 now means: calibrate the active camera in its **development configuratio
 | 2.0 | Step 0: operating envelope answered; working altitude band for 2.8, 4, 6, 12 and 35 mm | ⏳ Next (questions asked 20 Nov) |
 | 2.1 | Identify the lens: focal length, aperture, mount, focus and aperture rings | ✅ Arducam 35 mm F1.6 (mount, image format, ring details: step 3) |
 | 2.2 | Footprint check: footprint width = AGL × 5.95 mm / focal length | ❌ **Failed at 100–120 m AGL** (35 mm: ~17–20 m; 200 m needs ~1,176 m AGL). Final suitability decided by the envelope and camera profile |
-| 2.3 | Record the CSI connector label | ⏳ Step 1 |
+| 2.3 | Record the CSI connector label | ⏳ Step 1: software evidence recorded (live camera = I²C mux channel 0, DT node `rbpcv3_imx477_a`; channel 1 `rbpcv3_imx477_c` empty). Printed label pending from you |
 | 2.11 | Dark-frame check, lens capped, mode 2: hot and stuck pixels | ⏳ Step 2 |
 | 2.1a | Remaining lens details: mount, image format, focus and aperture rings, lock screws, spacer ring | ⏳ Step 3 |
 | 2.4 | Clean the lens; set and lock the aperture; even lighting | ⏳ Step 4 |

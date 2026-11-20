@@ -511,6 +511,8 @@ Reference result (GeoAnchor, real flights): on a 74 km flight, VO alone drifted 
 
 ## 8. Development phases
 
+> **Deliberate deviation (20 Nov 2026, operator decision):** the complete system (modules A–H) is built now and tested in replay and simulation (ArduPilot SITL only), camera-agnostic. Hardware (camera, IMU, rangefinder, GPS) plugs in via profiles and config with recalibration only. Phase gates still apply to any real flight, bench test or flight-data claim. Pending operator checks and calibration stay on the list. Results from simulation, synthetic or public data are labelled as such. Plan: `docs/integration_plan.md`.
+
 **Rule:** follow phases in order. Don't start a phase until the previous one passes its verification tests. Record results in the Knowledge Base at each milestone.
 
 ### Phase 1 — Jetson and camera bring-up ✅ COMPLETE

@@ -696,3 +696,16 @@ Next actions: (1) isolate the north VIO fault on the logged climb (renderer vs t
 - **C4 Simulation paths:** both are kept. The MoP 11.2 Gazebo test uses MAVProxy and iris_runway. The closed loop uses pymavlink.
 - **C5 Source switching:** RC switch (RCx_OPTION 90 = EKF_SOURCE_SET, confirmed in source) is configured in SITL during the failsafe and switching tests.
 - **C6 Camera SKU:** documentation only. B0223 is the Jetson version; B0224 is not supported on the Jetson.
+
+## 5R. Gazebo install and MoP 11.2 smoke test (23 Nov 2026) - PASS
+
+- OSRF key fingerprint verified (D248 6D2D D83D B692 72AF E988 6717 0598 AF24 9743); source and key added as recorded in docs/gazebo_dry_run.md. Apt update: OSRF index OK; an unrelated Mozilla PPA returned 503 (ignored, no package from it).
+- Dry-run re-check with the real configuration: 357 packages, second check empty. Installed exactly that list, no upgrade.
+- After install: apt-mark holds unchanged (68 nvidia-l4t/arducam packages still held); kernel 6.8.12-1021-tegra; OpenCV 4.8.0 reports GStreamer YES; mode 2 Argus capture of 60 frames succeeded; free disk 18 GB.
+- MAVProxy installed into ~/vnav/.venv. Its dependencies pulled opencv-python 5.1 (shadowing the GStreamer build) and numpy 2.5 (conflicting with system scipy). Removed opencv-python from the venv; numpy pinned to 1.26.4. Unit suite then passes (61 tests).
+- ardupilot_gazebo cloned to ~/ardupilot_gazebo (commit f116b03), built with GZ_VERSION=jetty; plugins built (ArduPilotPlugin, CameraZoom, GstCamera, Parachute).
+- Smoke test (headless): `gz sim -s -r iris_runway.sdf` (gz-sim 10), `sim_vehicle.py -v ArduCopter -f gazebo-iris --model JSON --no-mavproxy --no-rebuild` (no --console, no --map), same GZ_PARTITION and GZ_IP=127.0.0.1. Arm throttle and takeoff 5 accepted; altitude 5.0 m held for 45 s; arming checks on. Land (mode LAND) and disarm confirmed at 0.0 m.
+- MAVProxy issue: `mode GUIDED` through MAVProxy's name mapping was sent as Autotune (ack FAILED). Direct DO_SET_MODE 4 (GUIDED) acknowledged. Use the numeric mode or check mode_mapping before the real test. Open item.
+- tegrastats during hover: RAM 3500/7547 MB; CPU 20-40% per core; SoC about 48-49 C; board power about 5.8-6.2 W. Gazebo server about 117% of one core.
+- Processes stopped by PID: SITL (sim_vehicle) and gz-sim-main server.
+- GUI (for the operator, on the Jetson desktop): `source ~/vnav/sitl/gz_env.sh && gz sim -g` (server must be running with the same GZ_PARTITION).

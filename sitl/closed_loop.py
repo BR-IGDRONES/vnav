@@ -393,7 +393,7 @@ def main():
             elif phase == "land":
                 if (not st["armed"]) and t_loop - t_phase > 5:
                     break
-                if t_loop - t_phase > 90:
+                if t_loop - t_phase > 180:
                     end_reason = "land timeout"; break
 
             # ---------- log

@@ -715,3 +715,17 @@ Next actions: (1) isolate the north VIO fault on the logged climb (renderer vs t
 - **Fixed (verified by tests, tests/test_vio_closedloop_path.py):** the pitch and roll signs in the SITL-to-renderer mapping were inverted. Ground-point check: nose-down now moves the point under the image centre forward; right-wing-down moves it right. Yaw mapping was already correct (heading sweep passes at 0, 90, 180, 270 deg).
 - **Not the whole fault:** replaying the logged climb with the corrected mapping changes the north sum from +1.1 m to -0.2 m (truth -10.2 m). The VIO still misses north motion on that sequence. Open.
 - **Fallback added (labelled):** `src/vnav_vio_model.py` VioErrorModel = SIM truth displacement + 1.5 % scale drift + 1.0 deg heading bias + 0.02 m noise. Selected with `closed_loop.py --vio model`. Every result that uses it is labelled "VIO error model, not image-based VIO". VPS remains image-based (it uses the north-up warped frame).
+
+## 5T. Part 4 nominal route (23 Nov 2026) - partial
+
+Run: `sitl/closed_loop.py --name nominal_model --vio model`. Labels: SITL, SYNTHETIC world, calculated OV9281 2.8 mm profile, **VIO ERROR MODEL (not image-based VIO)**. VPS image-based.
+- Route flown: about 1.8 km at about 160 m AGL (1,860 route ticks).
+- Landing did not complete within the runner's 90 s limit (vehicle still descending at 62 m); the limit is now 180 s. Not yet re-run.
+- EKF3 vs truth (route): median 5.1 m, p95 8.1 m, max 10.0 m.
+- PF vs truth (route): median 3.8 m, p95 7.3 m.
+- VPS: 198/198 accepted inside the 146-467 m band; 92 attempts outside it (climb and landing).
+- Frame-to-send latency: median 84 ms, p95 138 ms, p99 157 ms, max 179 ms (below 250 ms).
+- GPS_INPUT rate 10.0 Hz; largest EKF jump 2.3 m per tick.
+- GPS1_DELAY_MS set to 85 (measured median 84 ms); read back after restart: 85.0. WP_SPD read back: 1000.0. ARMING_SKIPCHK 0 (checks on).
+
+Not done: failsafes (a) drop 25/50/75 %, (b) forced LOST, (c) stream stop; source switching with RC option 90 (C5); Part 5 honest simulation. Image-based VIO north fault still open (Part 3).

@@ -1,4 +1,4 @@
 SIM_GPS1_ENABLE 0
 GPS1_TYPE 14
-GPS1_DELAY_MS 70
+GPS1_DELAY_MS 85   # measured frame-to-send median 84 ms (nominal_model run, 23 Nov 2026)
 WP_SPD 1000

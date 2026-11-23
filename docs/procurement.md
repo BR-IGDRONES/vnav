@@ -117,3 +117,19 @@ Otherwise HERE 3+.
 
 
 **NVMe now urgent (20 Nov 2026).** The system disk is at about 70% and the venv, SITL build and datasets need several GB. NVMe moves from "low lead time" to **urgent**. Buy first; it blocks logging beyond short tests.
+
+## MoP v2.0 reconciliation (21 Nov 2026)
+
+Source: `docs/Installation_MoP_GPS_Denied_Navigation_v2_0.docx` (Version 2.0, 21 Nov 2026), text in `docs/installation_mop_v2.md`. The MoP is the installation procedure; this document keeps the design. Where they differ, the list below is the record.
+
+Agreed with the MoP: 13-phase plan; OV9281 (SKU B0223, Jetson version) is the navigation camera; IMX477 is the bench camera; Jetvariety driver for L4T 39.2.1 is a **test build** (MoP 1.8): open item and risk, **no driver installed**; 2.8 mm VPS band 146–467 m (0.5 m map); fix-removal 2-sigma ≥ 90 % (MoP 9.2); GPS type 14, delay ≤ 250 ms (MoP 11.4).
+
+Conflicts and decisions for the project lead:
+- **C1 Phase 2 held-out threshold.** MoP: reprojection below 0.5 px on held-out images. Our calibration code (`src/vnav_calib.py`) proposes fit ≤ 0.5 px and held-out ≤ 0.7 px. Decision: use 0.5 px (MoP) or keep 0.7 px.
+- **C2 Lens focal values.** MoP table: 1.3 mm → f_px 448, 2.2 mm → f_px 723. The MoP's own formula (f_px = f_mm / 0.003) gives 433 and 733. Our profiles follow the formula (1.3 mm: 67.7–216.7 m; 2.2 mm: 114.6–366.7 m). MoP table: 70–224 m and 113–362 m. 2.8, 3.6, 6 and 12 mm agree. Decision: which rule to use. Lens focal lengths must be measured or read from the datasheet before any real profile.
+- **C3 Map resolution.** MoP gives a 1 m map column as well as 0.5 m. Our VPS band uses 0.5 m only. Decision: which map resolution to build.
+- **C4 Simulation method.** MoP 11.2 starts Gazebo (iris_runway.sdf) and runs `sim_vehicle.py --model JSON --console --map` with MAVProxy. Our SITL runs with built-in physics, headless, no MAVProxy. Gazebo is not started (see the Gazebo dry-run). Decision: whether Gazebo is needed at all.
+- **C5 EKF source switch.** MoP 11.4 wants an RC switch (RCx_OPTION = 90, EKF_SOURCE_SET, confirmed in source) for GPS/pipeline switching. Not configured in our SITL. Decision: which RC channel on the real aircraft.
+- **C6 Camera SKU.** MoP 1.8: B0223 (Jetson) only; B0224 (Raspberry Pi version) is not supported on the Jetson. Recorded in procurement.
+
+Not in conflict, but to remember: MoP 1.8 says the driver needs written confirmation from Arducam and approval before install.

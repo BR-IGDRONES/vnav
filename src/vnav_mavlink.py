@@ -18,8 +18,13 @@ NO_FIX = 0
 IGNORE_ALL_NO_FIX = 1 | 2 | 8 | 16 | 32 | 64 | 128
 
 
-def build_gps_input(mav, t_usec, lat_deg, lon_deg, alt_m, sigma_h_m, sigma_v_m, ve, vn, vd_, health, satellites, gps_week=0, gps_ms=0):
-    """Returns a pymavlink GPS_INPUT message object (MAVLink 2)."""
+IGNORE_VERTICAL = 16   # VEL_VERT only. Altitude is always sent: AHRS home needs it (SITL: "waiting for home" otherwise)
+
+
+def build_gps_input(mav, t_usec, lat_deg, lon_deg, alt_m, sigma_h_m, sigma_v_m, ve, vn, vd_, health, satellites, gps_week=0, gps_ms=0, ignore_vertical=False, speed_acc_mps=None):
+    """Returns a pymavlink GPS_INPUT message object (MAVLink 2).
+    ignore_vertical=True marks vertical velocity as ignored (EKF height from baro). Altitude is still sent.
+    speed_acc_mps is the VELOCITY accuracy (speed_accuracy field). Defaults to the horizontal position accuracy only if not given."""
     if health in ("LOST", "UNRECOVERED", "COMPANION_DOWN") or lat_deg is None:
         fix = NO_FIX; lat = 0; lon = 0; alt = 0.0; sh = 99.0; sv = 99.0; vel = (0.0, 0.0, 0.0)
         hdop = 99.0; vdop = 99.0
@@ -30,11 +35,11 @@ def build_gps_input(mav, t_usec, lat_deg, lon_deg, alt_m, sigma_h_m, sigma_v_m, 
         hdop = min(99.0, sh / 1.0); vdop = min(99.0, sv / 1.0)
     return mav.gps_input_encode(
         time_usec=int(t_usec), gps_id=0,
-        ignore_flags=0 if fix == 3 else IGNORE_ALL_NO_FIX,   # MAVLink GPS_INPUT_IGNORE_FLAG_* bits, all set when there is no fix
+        ignore_flags=(IGNORE_ALL_NO_FIX if fix != 3 else (IGNORE_VERTICAL if ignore_vertical else 0)),   # MAVLink GPS_INPUT_IGNORE_FLAG_* bits
         time_week_ms=int(gps_ms), time_week=int(gps_week),
         fix_type=fix, lat=lat, lon=lon, alt=alt, hdop=hdop, vdop=vdop,
         vn=float(vel[0]), ve=float(vel[1]), vd=float(vel[2]),
-        speed_accuracy=float(sh if fix == 3 else 99.0), horiz_accuracy=float(sh), vert_accuracy=float(sv),
+        speed_accuracy=float((speed_acc_mps if speed_acc_mps is not None else sh) if fix == 3 else 99.0), horiz_accuracy=float(sh), vert_accuracy=float(sv),
         satellites_visible=int(satellites) if fix == 3 else 0,
     )
 

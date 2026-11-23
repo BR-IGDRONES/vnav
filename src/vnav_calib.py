@@ -202,12 +202,13 @@ def write_profile_from_calibration(calib_yaml_path, base_profile, out_dir, profi
 
 
 def passes_bench_criteria(calib, straight, n_holdout):
-    """Pass criteria for bench-verified (proposed, to confirm when the real camera is calibrated):
-    fit RMS <= 0.5 px, held-out RMS <= 0.7 px, at least 10 held-out views, straight lines improved."""
-    ok_fit = calib["fit_rms_px"] is not None and calib["fit_rms_px"] <= 0.5
-    ok_hold = calib["holdout_rms_px"] is not None and calib["holdout_rms_px"] <= 0.7 and n_holdout >= 10
+    """Pass criteria for bench-verified (MoP v2.0, decision C1, 23 Nov 2026):
+    reprojection error below 0.5 px on the calibration images AND below 0.5 px on held-out images,
+    at least 10 held-out views, straight lines improved."""
+    ok_fit = calib["fit_rms_px"] is not None and calib["fit_rms_px"] < 0.5
+    ok_hold = calib["holdout_rms_px"] is not None and calib["holdout_rms_px"] < 0.5 and n_holdout >= 10
     ok_line = straight["before_px"] is not None and straight["after_px"] is not None and straight["after_px"] < straight["before_px"]
-    return {"fit_rms_le_0.5": ok_fit, "holdout_rms_le_0.7_and_10_views": ok_hold, "straight_lines_improved": ok_line,
+    return {"fit_rms_lt_0.5": ok_fit, "holdout_rms_lt_0.5_and_10_views": ok_hold, "straight_lines_improved": ok_line,
             "passed": bool(ok_fit and ok_hold and ok_line)}
 
 

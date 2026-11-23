@@ -43,12 +43,23 @@ intrinsics:
     - 0
   reprojection_error_px: null
   validated: false
+  fx_source: formula f_px = f_mm / 0.003 mm (3 um pixel)
+  fov_h_deg_vendor: null
 calibration_status: NOT calibrated. Nominal intrinsics from f_mm / 0.003 mm.
 mounting:
   status: not recorded (Phase 2 task 2.12)
 envelope:
-  status: calculated from nominal focal length
+  status: calculated (Module H); bands for both map resolutions (MoP decision C3)
+  map_resolution_options_m_per_px:
+  - 0.5
+  - 1.0
   vps_lower_agl_m_footprint_200m: 312.5
+  vps_band_agl_m_0.5mpx:
+  - 312.5
+  - 1000.0
+  vps_band_agl_m_1.0mpx:
+  - 312.5
+  - 2000.0
   vps_upper_agl_m_0.5mpx: 1000.0
   vps_upper_agl_m_1mpx: 2000.0
   footprint_width_m_at_100m: 64.0

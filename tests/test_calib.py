@@ -70,7 +70,7 @@ class TestPipeline(unittest.TestCase):
 
     def test_fit_and_holdout_errors(self):
         self.assertLess(self.rep["standard"]["fit_rms_px"], 0.5)
-        self.assertLess(self.rep["standard"]["holdout_rms_px"], 0.7)
+        self.assertLess(self.rep["standard"]["holdout_rms_px"], 0.5)   # MoP v2.0 (C1)
 
     def test_yaml_is_versioned_and_complete(self):
         with open(os.path.join(self.tmp, "calibration_standard.yaml")) as fh:
@@ -93,6 +93,9 @@ class TestPipeline(unittest.TestCase):
         self.assertTrue(ok["passed"])
         bad = c.passes_bench_criteria({"fit_rms_px": 0.9, "holdout_rms_px": 0.4}, {"before_px": 0.5, "after_px": 0.2}, 12)
         self.assertFalse(bad["passed"])
+        # MoP v2.0 (C1): held-out must be below 0.5 px; 0.6 px fails
+        bad2 = c.passes_bench_criteria({"fit_rms_px": 0.3, "holdout_rms_px": 0.6}, {"before_px": 0.5, "after_px": 0.2}, 12)
+        self.assertFalse(bad2["passed"])
 
 
 if __name__ == "__main__":

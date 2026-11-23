@@ -687,3 +687,12 @@ Not in conflict, but to remember: MoP 1.8 says the driver needs written confirma
 - Unit tests: 59 pass.
 
 Next actions: (1) isolate the north VIO fault on the logged climb (renderer vs truth in the 88-107 s window); (2) fly the nominal route; (3) failsafes; (4) honest simulation.
+
+## MoP v2.0 decisions (23 Nov 2026, operator)
+
+- **C1 Phase 2 pass:** reprojection error below 0.5 px on calibration images AND on held-out images (at least 10 held-out views, straight lines improved). Code: `src/vnav_calib.py` (`passes_bench_criteria`), tests updated.
+- **C2 Lens focal lengths:** the MoP values are right. They come from the vendor horizontal FOV: 1.3 mm (110 deg) gives f_px 448.1; 2.2 mm (83 deg) gives f_px 723.4 at 1280 px. The 1.3 mm and 2.2 mm profiles are rebuilt from FOV and note their source. 2.8, 3.6 and 6 mm keep f_mm / 0.003 (agrees with the MoP table).
+- **C3 Map resolution:** every profile carries VPS bands for both 0.5 m/px and 1.0 m/px. The map package's real resolution decides at runtime.
+- **C4 Simulation paths:** both are kept. The MoP 11.2 Gazebo test uses MAVProxy and iris_runway. The closed loop uses pymavlink.
+- **C5 Source switching:** RC switch (RCx_OPTION 90 = EKF_SOURCE_SET, confirmed in source) is configured in SITL during the failsafe and switching tests.
+- **C6 Camera SKU:** documentation only. B0223 is the Jetson version; B0224 is not supported on the Jetson.

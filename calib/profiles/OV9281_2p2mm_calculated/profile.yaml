@@ -29,8 +29,8 @@ config:
   gain_policy: to define
 intrinsics:
   model: pinhole, nominal
-  fx_px: 733.3333333333334
-  fy_px: 733.3333333333334
+  fx_px: 723.3884072715218
+  fy_px: 723.3884072715218
   cx_px: 639.5
   cy_px: 399.5
   distortion:
@@ -43,15 +43,27 @@ intrinsics:
     - 0
   reprojection_error_px: null
   validated: false
+  fx_source: 'vendor horizontal FOV 83.0 deg (MoP v2.0 section 2.1, decision C2):
+    f_px = (W/2)/tan(FOV/2)'
+  fov_h_deg_vendor: 83.0
 calibration_status: NOT calibrated. Nominal intrinsics from f_mm / 0.003 mm.
 mounting:
   status: not recorded (Phase 2 task 2.12)
 envelope:
-  status: calculated from nominal focal length
-  vps_lower_agl_m_footprint_200m: 114.6
-  vps_upper_agl_m_0.5mpx: 366.7
-  vps_upper_agl_m_1mpx: 733.3
-  footprint_width_m_at_100m: 174.5
+  status: calculated (Module H); bands for both map resolutions (MoP decision C3)
+  map_resolution_options_m_per_px:
+  - 0.5
+  - 1.0
+  vps_lower_agl_m_footprint_200m: 113.0
+  vps_band_agl_m_0.5mpx:
+  - 113.0
+  - 361.7
+  vps_band_agl_m_1.0mpx:
+  - 113.0
+  - 723.4
+  vps_upper_agl_m_0.5mpx: 361.7
+  vps_upper_agl_m_1mpx: 723.4
+  footprint_width_m_at_100m: 176.9
 evidence:
   source: operator-supplied sensor values (3 um pixel, 1280x800, global shutter);
     formula only

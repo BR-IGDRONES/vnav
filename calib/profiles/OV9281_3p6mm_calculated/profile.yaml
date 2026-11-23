@@ -1,0 +1,63 @@
+profile_id: OV9281_3p6mm_calculated
+version: 1
+approval_level: calculated, not hardware
+use: CALCULATED profile for simulation and synthetic work. Not hardware, not calibrated.
+created: '2026-11-23'
+camera:
+  model: Arducam OV9281 (Jetson version, SKU B0223), global shutter, mono, M12
+  device: not connected
+  argus_sensor_id: null
+  kernel_name: not installed
+  csi_connector: not verified
+  driver_status: Jetvariety V4L2, L4T 39.2.1 test build, not installed (open risk)
+lens:
+  model: M12 3.6 mm (option, to choose)
+  focal_mm_nominal: 3.6
+  focus_m: infinity (planned)
+  aperture_f: null
+  lock: to define
+config:
+  sensor_mode: null
+  width: 1280
+  height: 800
+  fps: null
+  pixel_pitch_mm_effective: 0.003
+  processing: grayscale (mono sensor)
+  timestamp_convention: unverified (driver not installed)
+  exposure_cap_ms: 2.0
+  exposure_flight_target_ms: unverified
+  gain_policy: to define
+intrinsics:
+  model: pinhole, nominal
+  fx_px: 1200.0
+  fy_px: 1200.0
+  cx_px: 639.5
+  cy_px: 399.5
+  distortion:
+    model: none (nominal)
+    coefficients:
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+  reprojection_error_px: null
+  validated: false
+calibration_status: NOT calibrated. Nominal intrinsics from f_mm / 0.003 mm.
+mounting:
+  status: not recorded (Phase 2 task 2.12)
+envelope:
+  status: calculated from nominal focal length
+  vps_lower_agl_m_footprint_200m: 187.5
+  vps_upper_agl_m_0.5mpx: 600.0
+  vps_upper_agl_m_1mpx: 1200.0
+  footprint_width_m_at_100m: 106.7
+evidence:
+  source: operator-supplied sensor values (3 um pixel, 1280x800, global shutter);
+    formula only
+static_mask:
+  units: full-sensor pixels, 1920x1080, origin top-left
+  polygons_full_res_px: []
+  note: Known airframe parts (landing legs, prop guards, lens-dirt regions). Empty
+    for the bench nominal profile.
+synthetic: false

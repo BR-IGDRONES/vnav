@@ -58,3 +58,9 @@ def synthetic_6mm_profile():
     p["synthetic"] = True
     p["use"] = "SYNTHETIC simulation and replay tests only. Not a real camera."
     return p
+
+
+def sim_profile():
+    """Simulation and synthetic default: the OV9281 2.8 mm CALCULATED profile (calib/SIM_PROFILE)."""
+    with open(os.path.join(ROOT, "calib", "SIM_PROFILE")) as fh:
+        return load_profile(fh.read().strip())

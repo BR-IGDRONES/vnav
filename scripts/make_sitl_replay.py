@@ -1,8 +1,9 @@
 """Replay video of a closed-loop SITL run, rendered from its logged ticks (not a screen recording).
 Labels: SITL, SYNTHETIC world, calculated OV9281 2.8 mm profile, VIO ERROR MODEL (not image-based VIO).
-Encoding: raw RGB frames piped to ffmpeg with ffvhuff (lossless). This ffmpeg build has no scale filter,
-so frames must already be RGB; no pixel conversion is done."""
-import json, subprocess, sys
+Encoding: H.264 in MP4 through OpenCV's built-in encoder (fourcc avc1), the most widely supported format.
+The system ffmpeg build has no H.264/MPEG-4 encoder and no scale filter, so it is not used."""
+import json, sys
+import cv2
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -27,9 +28,9 @@ alt, = ax2.plot([], [], "g-")
 txt = ax.text(0.02, 0.02, "", transform=ax.transAxes, fontsize=8)
 fig.tight_layout(rect=[0, 0, 1, 0.94])
 W, H = fig.canvas.get_width_height()
-proc = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                         "-s", f"{W}x{H}", "-r", str(fps), "-i", "pipe:0", "-c:v", "ffvhuff", "-pix_fmt", "rgb24", "-y", out],
-                        stdin=subprocess.PIPE)
+writer = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"avc1"), fps, (W, H))
+if not writer.isOpened():
+    raise SystemExit("OpenCV could not open the H.264 writer")
 for i in range(len(R)):
     s = R[: i + 1]
     tr.set_data([r["truth_E"] for r in s], [r["truth_N"] for r in s])
@@ -41,6 +42,6 @@ for i in range(len(R)):
     txt.set_text(f"t={R[i]['t']:.0f}s  phase={R[i]['phase']}  health={R[i]['health']}  PF err={R[i].get('pf_err', 0):.1f} m")
     fig.canvas.draw()
     frame = np.asarray(fig.canvas.buffer_rgba())[:, :, :3]
-    proc.stdin.write(np.ascontiguousarray(frame).tobytes())
-proc.stdin.close(); rc = proc.wait()
-print("ffmpeg exit", rc, "frames", len(R), "wrote", out)
+    writer.write(cv2.cvtColor(np.ascontiguousarray(frame), cv2.COLOR_RGB2BGR))
+writer.release()
+print("frames", len(R), "wrote", out)

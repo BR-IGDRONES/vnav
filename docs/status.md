@@ -635,3 +635,27 @@ IMX477 re-check after the USB test: mode 2 capture succeeded (`stills/imx477_rec
 
 
 **NVMe now urgent.** Disk: 16 GB free before this round, tight. Test raw files deleted after their summaries were kept (3-min logging raw 2.8 GB, 1-min raw 141 MB, dark-frame raws 1.2 GB). NVMe is needed for any logging beyond short tests.
+
+
+---
+
+## 5P. SITL integration status and MoP (23 Nov 2026, SITL only, nothing sent to hardware)
+
+**MoP v2.0: not on disk.** `docs/Installation_MoP_GPS_Denied_Navigation_v2_0.docx` does not exist; the only MoP file is `docs/Installation_MoP_GPS_Denied_Navigation.docx`, titled "Installation MoP – Initial Version", 19 Nov 2026 (v1.0). Not renamed, not extracted, not reconciled. Waiting for the v2.0 file.
+
+**Done and committed:**
+- OV9281 calculated profiles 1.3–6.0 mm; `calib/SIM_PROFILE` = 2.8 mm; `calib/ACTIVE_PROFILE` unchanged (`babcc95`).
+- SITL parameter record `docs/sitl_params.md`. `ARMING_SKIPCHK` = 0 (renamed from ARMING_CHECK); arming checks on (`32c0f69`, `b10933a`).
+- GPS_INPUT: altitude from baro/AGL, vertical velocity ignored, speed_accuracy = velocity accuracy (bug fixed) (`b10933a`).
+- Arm and guided takeoff accepted in SITL with GPS_INPUT as the only position source.
+
+**Not passing:**
+- Closed loop: VPS 0/311 accepted; ~225 m PF/EKF error; route not flown. Cause: ~125 m drift during climb with a fixed home point, not yet diagnosed.
+- Failsafes (fix removal, forced LOST, stream stop): not run.
+- Honest simulation: error model implemented as flags, not validated.
+- Gazebo dry-run: not started.
+
+**Next actions:**
+1. Diagnose the climb drift (EKF yaw alignment and zero GPS velocity during climb; check ESTIMATOR_STATUS flags).
+2. Get the MoP v2.0 file.
+3. Then failsafes, honest-simulation tests, and the Gazebo dry-run.

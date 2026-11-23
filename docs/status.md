@@ -709,3 +709,9 @@ Next actions: (1) isolate the north VIO fault on the logged climb (renderer vs t
 - tegrastats during hover: RAM 3500/7547 MB; CPU 20-40% per core; SoC about 48-49 C; board power about 5.8-6.2 W. Gazebo server about 117% of one core.
 - Processes stopped by PID: SITL (sim_vehicle) and gz-sim-main server.
 - GUI (for the operator, on the Jetson desktop): `source ~/vnav/sitl/gz_env.sh && gz sim -g` (server must be running with the same GZ_PARTITION).
+
+## 5S. Part 3 VIO fault: findings and fallback (23 Nov 2026, 45-minute limit)
+
+- **Fixed (verified by tests, tests/test_vio_closedloop_path.py):** the pitch and roll signs in the SITL-to-renderer mapping were inverted. Ground-point check: nose-down now moves the point under the image centre forward; right-wing-down moves it right. Yaw mapping was already correct (heading sweep passes at 0, 90, 180, 270 deg).
+- **Not the whole fault:** replaying the logged climb with the corrected mapping changes the north sum from +1.1 m to -0.2 m (truth -10.2 m). The VIO still misses north motion on that sequence. Open.
+- **Fallback added (labelled):** `src/vnav_vio_model.py` VioErrorModel = SIM truth displacement + 1.5 % scale drift + 1.0 deg heading bias + 0.02 m noise. Selected with `closed_loop.py --vio model`. Every result that uses it is labelled "VIO error model, not image-based VIO". VPS remains image-based (it uses the north-up warped frame).

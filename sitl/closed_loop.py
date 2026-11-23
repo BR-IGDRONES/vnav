@@ -53,8 +53,9 @@ MAX_RUN_S = 480.0
 
 def ren_att(roll, pitch, yaw):
     """SITL/NED attitude (radians) -> renderer and VIO camera convention (vnav_world.camera_rotation).
-    Mapping still to be validated against the VIO error in the closed-loop run."""
-    return (roll, -pitch, math.pi / 2 - yaw)
+    Checked 23 Nov 2026 (tests/test_vio_closedloop_path.py): nose-down (pitch < 0) must put the ground point under
+    the image centre FORWARD, and right-wing-down (roll > 0) must put it to the RIGHT. Yaw: heading north -> pi/2."""
+    return (-roll, pitch, math.pi / 2 - yaw)
 
 
 def gps_week_ms(unix_s):
@@ -126,6 +127,8 @@ def main():
     ap.add_argument("--lost-for", type=float, default=0.0)
     ap.add_argument("--stream-stop", type=float, default=None, help="s after route start: stop GPS_INPUT")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--vio", choices=["image", "model"], default="image",
+                    help="image: image-based VIO (vnav_vio). model: VIO ERROR MODEL on SIM truth displacement (labelled, not image-based)")
     ap.add_argument("--climb-only", action="store_true", help="stop once cruise AGL is reached")
     ap.add_argument("--vio-attitude", choices=["ekf", "imu"], default="imu",
                     help="imu: SIM truth attitude + random walk of 1e-4 rad per tick (stand-in for gyro-integrated IMU attitude; "
@@ -261,12 +264,28 @@ def main():
                 img = vw.render_view(world_map, E0, N_TOP, MAP_R, K, (W, H), (tE_t, tN_t, tU_true),
                                      roll=ra[0], pitch=ra[1], yaw=ra[2], ground_speed=(0.0, 0.0),
                                      exposure_s=0.002, noise_sd=2.0, seed=args.seed * 100000 + k)
+                model_out = None
+                if args.vio == "model":
+                    # VIO ERROR MODEL (labelled): SIM truth displacement + stated scale/heading/noise errors.
+                    # The image VIO still runs below, for the north-up warped frame and tracks that VPS needs.
+                    from vnav_vio_model import VioErrorModel
+                    if "vio_model" not in st:
+                        st["vio_model"] = VioErrorModel(seed=args.seed + 7, E0=0.0, N0=0.0)
+                        st["prev_true"] = (tE_t, tN_t)
+                    pE_, pN_ = st["prev_true"]
+                    model_out = st["vio_model"].process(tE_t - pE_, tN_t - pN_, t_frame_ns, TICK, flag="GOOD")
+                    st["prev_true"] = (tE_t, tN_t)
                 if args.vio_attitude == "imu":
                     rw_off = rw_off + rng.normal(0, 1e-4, 3)           # rad per tick, relative drift
                     att_vio = ren_att(*(a + o for a, o in zip(att_true, rw_off)))
                 else:
                     att_vio = ren_att(*st["att"])
                 vs, dE, dN = v.process_attitude(img, t_frame_ns, agl, att_vio, cx=cx, cy=cy)
+                if model_out is not None:
+                    smp, dE, dN = model_out
+                    vs.flag = "GOOD"
+                    vs.tracked = -1
+                    vs.E, vs.N = smp.E, smp.N
                 filt.predict(dE, dN)
                 buf.add(t_frame_ns, vs.E, vs.N)
                 vel_hist.append((dE, dN)); vel_hist = vel_hist[-5:]

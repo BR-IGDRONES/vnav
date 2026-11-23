@@ -23,7 +23,7 @@ Plan: `gz-jetty-sim-cli libgz-sim10-dev libgz-rendering10-dev rapidjson-dev libo
 Result: 357 newly installed, 0 upgraded, 0 removed, 33 not upgraded (unchanged).
 Server-only (no -dev, no plugin build): 92 packages, about 49 MB download, about 206 MB installed.
 
-MoP dry-run checks (docs/installation_mop_v2.md, section 1.7 / "Installing packages (dry-run check)"):
+MoP dry-run checks (docs/installation_mop_v2.md, section 5 "Configuration Control", subsection "Installing packages (dry-run check)"):
 - Check 1 `apt-get -s install --no-install-recommends PACKAGES | grep -E '^(Inst|Remv)'`: 357 lines (first: `Inst catch2 (3.4.0-1build1 Ubuntu:24.04/noble [arm64])`, `Inst libpgm-dev ...`).
 - Check 2 `... | grep -E '^Remv|^Inst [^ ]+ \[|^Inst (nvidia-l4t|arducam|linux-)'`: **prints nothing**.
 
@@ -55,7 +55,7 @@ export GZ_IP=127.0.0.1
 
 ## 6. Headless run plan (server only, no GUI, no Gazebo cameras)
 - Server: `gz sim -s -r iris_runway.sdf` (`-s` server only, `-r` start running). No `--render-engine` and no display; the sensors we need are simulated by our renderer, not Gazebo cameras.
-- SITL: `Tools/autotest/sim_vehicle.py -v ArduCopter -f gazebo-iris --model JSON --no-mavproxy` (or SITL started directly as now, with the JSON model). No MAVProxy, no --console, no --map.
+- SITL: `Tools/autotest/sim_vehicle.py -v ArduCopter -f gazebo-iris --model JSON` with MAVProxy switched off (flag name to be checked with `sim_vehicle.py --help` before use; not verified). Or SITL started directly as now, with the JSON model. No --console, no --map.
 - Same `GZ_PARTITION` and `GZ_IP=127.0.0.1` in every terminal, so Gazebo transport finds the server.
 - GUI only on the desktop (`gz sim -g`), never from this shell.
 - Note: `gz sim -s` with rendering-based sensors would need headless rendering (EGL). Not required for this plan. Not tested here.

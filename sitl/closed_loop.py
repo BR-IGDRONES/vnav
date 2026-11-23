@@ -1,13 +1,21 @@
-"""Closed-loop SITL run: ArduCopter 4.7.3 SITL (SITL physics, headless) flies a guided route at ~160 m AGL.
-Each tick: read SIM_STATE truth -> render the downward view (OV9281 2.8 mm calculated profile, 1280x800)
--> VIO (C) -> VPS (D, every 10th frame) -> particle filter (E) -> health (G) -> GPS_INPUT (F) as the only
-position source. Truth is never given to the estimator.
+"""Closed-loop SITL flight, v2. ArduCopter 4.7.3 SITL (built-in physics, headless). SITL ONLY: nothing goes
+to a real flight controller.
 
-Labels: SITL + SYNTHETIC world + calculated profile. Nothing is sent to a real flight controller.
-Usage: python3 -I sitl/closed_loop.py --name nominal [--drop 0.25] [--lost-from 60 --lost-for 30]
-       [--stream-stop 60] [--honest]
+Chain (from the first tick, including on the ground):
+  start: particle filter at the known home point (0, 0) with stated initial sigma.
+  every tick: the measured AGL decides the mode. Below VIO_MIN_AGL nothing is rendered or tracked: the
+  filter diffuses (stated coast noise) and publishes its estimate. Above VIO_MIN_AGL the drone view is
+  rendered (1280x800, OV9281 2.8 mm calculated profile, truth pose and attitude), the frame is warped to
+  the north-up nadir reference with the EKF attitude (VIO, module C), and VIO motion goes to the filter (E).
+  VPS (D) runs in a worker thread when AGL is inside the 2.8 mm band (146-467 m). Its fixes are applied
+  with the delayed-fix shift (E). Health (G) is evaluated every tick.
+GPS_INPUT (F) is sent by a separate 10 Hz thread from the latest filter state, propagated to send time.
+Truth (SIM_STATE) renders the camera and is used for logging and waypoint switching only. It never reaches
+the estimator otherwise.
+
+Labels: SITL, SYNTHETIC world, calculated OV9281 2.8 mm profile.
 """
-import argparse, glob, json, math, os, shutil, sys, time
+import argparse, glob, json, math, os, queue, shutil, sys, threading, time
 sys.path.insert(0, "/home/jetson/vnav/src")
 import cv2
 import numpy as np
@@ -25,49 +33,105 @@ import vnav_world as vw
 
 HOME = (12.9716, 77.5946, 920.0)
 ENU = vnav_geo.LocalENU(*HOME)
-ROUTE = [(600.0, 0.0), (600.0, 300.0), (0.0, 300.0), (0.0, 0.0)]     # ENU from home, ~1.5 km
+ROUTE = [(600.0, 0.0), (600.0, 300.0), (0.0, 300.0), (0.0, 0.0)]      # ENU from home, 1.8 km
 CRUISE_AGL = 160.0
-MAP_R = 0.5                                                             # metres per map px
+VIO_MIN_AGL = 60.0            # VIO starts here; below it the filter coasts (stated choice)
+MAP_R = 0.5
 WORLD_PX = 3000
 E0, N_TOP = -750.0, 750.0
 GUIDED, LAND = 4, 9
-GPS_HZ = 5.0
-LOOP_DT = 0.1
-POS_ONLY_MASK = 3576
-VEL_ACC_MPS = 0.3          # assumed VIO velocity accuracy (not yet measured; labelled)                                                    # position-only setpoint
+POS_ONLY = 3576               # position-only setpoint type mask
+TICK = 0.1
+SEND_HZ = 10.0
+COAST_SD = 0.02               # m per tick, filter diffusion while on the ground (assumed; vehicle is stationary)
+INIT_SIGMA_M = 0.5            # known, surveyed start point (stated assumption)
+VEL_ACC_FLYING = 0.3          # m/s, assumed VIO velocity accuracy (not measured)
+VEL_ACC_COAST = 0.1           # m/s, on the ground the vehicle is stationary (assumed velocity accuracy, stated)
+VPS_EVERY = 10
+MAX_RUN_S = 480.0
+
+
+def ren_att(roll, pitch, yaw):
+    """SITL/NED attitude (radians) -> renderer and VIO camera convention (vnav_world.camera_rotation).
+    Mapping still to be validated against the VIO error in the closed-loop run."""
+    return (roll, -pitch, math.pi / 2 - yaw)
 
 
 def gps_week_ms(unix_s):
-    gps_s = unix_s - 315964800 + 18
-    return int(gps_s // 604800), int((gps_s % 604800) * 1000)
+    g = unix_s - 315964800 + 18
+    return int(g // 604800), int((g % 604800) * 1000)
 
 
-def honest_view(world, rng):
-    """Drone view differs from the map: gamma/brightness, blur, a shadow band, small geometric warp (SYNTHETIC)."""
-    img = world.astype(np.float32) / 255.0
-    img = np.power(img, 0.8) * 230.0 + 20.0
-    img = cv2.GaussianBlur(img, (0, 0), 1.0)
-    h, w = img.shape
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    shadow = (xx + yy) > 1500
-    img[shadow] *= 0.85
-    ph = rng.uniform(0, 2 * math.pi)
-    mx = xx + 1.0 * np.sin(yy / 90.0 + ph)
-    my = yy + 1.0 * np.cos(xx / 120.0 + ph)
-    img = cv2.remap(img, mx.astype(np.float32), my.astype(np.float32), cv2.INTER_LINEAR)
-    return np.clip(img, 0, 255).astype(np.uint8)
+class Shared:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.d = dict(E=0.0, N=0.0, sigma=5.0, vE=0.0, vN=0.0, vel_acc=VEL_ACC_COAST, alt=HOME[2],
+                      health="GOOD", t_mono=None, send=False, lost=False)
+
+    def set(self, **kw):
+        with self.lock:
+            self.d.update(kw)
+
+    def get(self):
+        with self.lock:
+            return dict(self.d)
+
+
+def sender(stop, sh, m, mlock, sent_log):
+    """Fixed-rate GPS_INPUT sender. Uses the latest filter state, propagated to send time."""
+    mav = vm.make_mav()
+    period = 1.0 / SEND_HZ
+    nxt = time.monotonic()
+    while not stop.is_set():
+        nxt += period
+        d = sh.get()
+        now_m = time.monotonic()
+        if d["send"] and d["t_mono"] is not None:
+            age = now_m - d["t_mono"]
+            E = d["E"] + d["vE"] * age
+            N = d["N"] + d["vN"] * age
+            lat, lon, _ = ENU.to_geodetic(E, N, 0.0)
+            wk, ms = gps_week_ms(time.time())
+            health = "LOST" if d["lost"] else d["health"]
+            msg = vm.build_gps_input(mav, int(time.time() * 1e6), lat, lon, d["alt"], max(d["sigma"], 0.5),
+                                     max(d["sigma"], 0.5) * 1.5, d["vE"], d["vN"], 0.0, health, 10,
+                                     gps_week=wk, gps_ms=ms, ignore_vertical=True, speed_acc_mps=d["vel_acc"])
+            with mlock:
+                m.mav.send(msg)
+            sent_log.append((now_m, age * 1000.0, health))
+        sleep = nxt - time.monotonic()
+        if sleep > 0:
+            time.sleep(sleep)
+        else:
+            nxt = time.monotonic()
+
+
+def vps_worker(jobs, results, stop, prof, matcher, world_map):
+    while not stop.is_set():
+        try:
+            job = jobs.get(timeout=0.2)
+        except queue.Empty:
+            continue
+        img, t_ns, agl, prior, sig = job
+        t0 = time.monotonic()
+        fx = vp.localize(img, t_ns, agl, prof, MAP_R, world_map, E0, N_TOP, prior, sig, matcher=matcher)
+        results.put((t_ns, fx, (time.monotonic() - t0) * 1000.0))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True)
     ap.add_argument("--drop", type=float, default=0.0, help="share of VPS fixes removed")
-    ap.add_argument("--lost-from", type=float, default=None, help="s after route start: force LOST (no-fix)")
+    ap.add_argument("--lost-from", type=float, default=None, help="s after route start: force LOST")
     ap.add_argument("--lost-for", type=float, default=0.0)
-    ap.add_argument("--stream-stop", type=float, default=None, help="s after route start: stop GPS_INPUT entirely")
-    ap.add_argument("--honest", action="store_true", help="map/view difference, VIO scale and heading bias, AGL error, boresight, timestamp jitter")
+    ap.add_argument("--stream-stop", type=float, default=None, help="s after route start: stop GPS_INPUT")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--climb-only", action="store_true", help="stop once cruise AGL is reached")
+    ap.add_argument("--vio-attitude", choices=["ekf", "imu"], default="imu",
+                    help="imu: SIM truth attitude + random walk of 1e-4 rad per tick (stand-in for gyro-integrated IMU attitude; "
+                         "per-frame relative error is what matters for VIO). ekf: ArduPilot EKF attitude (ATTITUDE msg).")
     args = ap.parse_args()
+    t_start_wall = time.time()
     rng = np.random.default_rng(args.seed)
     out = os.path.expanduser(f"~/vnav/logs/closed_loop/{args.name}")
     os.makedirs(out, exist_ok=True)
@@ -77,286 +141,315 @@ def main():
     W, H = prof["config"]["width"], prof["config"]["height"]
     cx, cy = prof["intrinsics"]["cx_px"], prof["intrinsics"]["cy_px"]
     K = np.array([[fpx, 0, cx], [0, fpx, cy], [0, 0, 1.0]])
-
     world_map, _ = vw.make_world(size_px=(WORLD_PX, WORLD_PX), r_m_per_px=MAP_R, seed=1)
-    world_view = honest_view(world_map, rng) if args.honest else world_map
 
     m = s.connect()
-    mav = vm.make_mav()
+    mlock = threading.Lock()
     matcher = vp.SiftMatcher()
     v = vio.InterimVio(fpx, track_scale=0.5, E0=0.0, N0=0.0)
-    filt = pf.ParticleFilter(n=600, init_EN=(0.0, 0.0), init_sigma_m=5.0, seed=args.seed + 1)
+    filt = pf.ParticleFilter(n=600, init_EN=(0.0, 0.0), init_sigma_m=INIT_SIGMA_M, seed=args.seed + 1)
     buf = pf.PoseBuffer(max_seconds=10.0)
     hm = vh.HealthMonitor((h_min, h_max))
+    sh = Shared()
+    stop = threading.Event()
+    sent_log = []
+    jobs = queue.Queue(maxsize=1)
+    results = queue.Queue()
+
+    with mlock:
+        for mid, iv in ((108, 50000), (30, 50000), (33, 100000), (193, 200000), (24, 200000)):
+            m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
+                                    0, mid, iv, 0, 0, 0, 0, 0)
+
+    th_send = threading.Thread(target=sender, args=(stop, sh, m, mlock, sent_log), daemon=True)
+    th_vps = threading.Thread(target=vps_worker, args=(jobs, results, stop, prof, matcher, world_map), daemon=True)
+    th_send.start(); th_vps.start()
 
     ticks = open(os.path.join(out, "ticks.jsonl"), "w")
     events = []
     acks = {}
-    truth = None; ekf = None; est_status = None; mode_now = None; last_mode = None
-    gps_sent_t = []; latencies = []; vps_attempt = vps_ok = 0
-    pending = []
-    biasE = biasN = 0.0
-    pE = pN = 0.0
-    last_gps = 0.0; phase = "pre"; t_phase = time.monotonic()
+    st = dict(truth=None, att=None, ekf=None, est=None, mode=None, armed=False)
+    t_start = time.monotonic()
+    vps_attempt = vps_busy = vps_ok = 0
+    vps_reasons = {}
+    vps_lat = []
+    apply_log = []
+    vel_hist = []
+    rw_off = np.zeros(3)
+    phase = "pre"; t_phase = t_start
+    route_i = 0; route_t0 = None
+    lost_forced = False; stream_stop_t = None
+    last_fix_mono = None
     arm_tries = 0
-    route_i = 0; route_t0 = None; k = 0; prev_truth = None; vel_hist = []; last_fix_t = None
-    lost_forced = False; stream_up = True; stream_stop_at = None
-    agl_bias = 1.0 if args.honest else 0.0
-    roll_off = math.radians(1.5) if args.honest else 0.0
-    pitch_off = math.radians(1.0) if args.honest else 0.0
-    scale_bias = 1.015 if args.honest else 1.0
-    heading_bias = math.radians(1.0) if args.honest else 0.0
-    jitter_sd = 0.010 if args.honest else 0.0
+    k = 0
+    end_reason = "completed"
 
     def drain():
-        nonlocal truth, ekf, est_status, mode_now
+        with mlock:
+            while True:
+                x = m.recv_match(blocking=False)
+                if x is None:
+                    break
+                ty = x.get_type()
+                if ty == "SIM_STATE":
+                    now_m = time.monotonic()
+                    # lat/lon floats in SIM_STATE carry only ~7 digits (about 0.09 m steps): use the int32 fields
+                    lat_d, lon_d = x.lat_int / 1e7, x.lon_int / 1e7
+                    st["truth"] = (lat_d, lon_d, x.alt, x.roll, x.pitch, x.yaw, now_m)
+                    key = (x.lat_int, x.lon_int, round(x.alt, 3))
+                    if key != st.get("pos_key"):
+                        # velocity is m/s (NED). Between position updates the position is propagated with it (labelled).
+                        E_, N_, _ = ENU.from_geodetic(lat_d, lon_d, x.alt)
+                        st["pos_key"] = key
+                        st["enu_last"] = (E_, N_, x.alt - HOME[2])
+                        st["enu_t"] = now_m
+                        st["vel"] = (x.ve, x.vn, -x.vd)
+                elif ty == "ATTITUDE":
+                    st["att"] = (x.roll, x.pitch, x.yaw)
+                elif ty == "GLOBAL_POSITION_INT":
+                    if x.lat != 0:
+                        st["ekf"] = (x.lat / 1e7, x.lon / 1e7, x.alt / 1000.0)
+                elif ty == "EKF_STATUS_REPORT":
+                    # ESTIMATOR_STATUS (230) is not available in this build; innovation ratios are therefore not logged
+                    st["est"] = {"flags": int(x.flags), "vel_var": round(float(x.velocity_variance), 3),
+                                 "pos_h_var": round(float(x.pos_horiz_variance), 3), "pos_v_var": round(float(x.pos_vert_variance), 3)}
+                elif ty == "HEARTBEAT":
+                    if x.custom_mode != st["mode"]:
+                        events.append({"t": round(time.monotonic() - t_start, 2), "type": "mode", "mode": int(x.custom_mode)})
+                    st["mode"] = x.custom_mode
+                    st["armed"] = bool(x.base_mode & 128)
+                elif ty == "STATUSTEXT":
+                    events.append({"t": round(time.monotonic() - t_start, 2), "type": "statustext", "text": x.text})
+                elif ty == "COMMAND_ACK":
+                    acks[x.command] = x.result
+
+    def truth_enu():
+        """Truth position (ENU about home), propagated from the last SIM position update with SIM velocity."""
+        if st.get("enu_last") is None:
+            return None
+        dt_ = time.monotonic() - st["enu_t"]
+        E_, N_, U_ = st["enu_last"]
+        ve_, vn_, vu_ = st["vel"]
+        return (E_ + ve_ * dt_, N_ + vn_ * dt_, U_ + vu_ * dt_)
+
+    def send_cmd(cmd, *p):
+        pp = list(p) + [0] * (7 - len(p))
+        with mlock:
+            m.mav.command_long_send(m.target_system, m.target_component, cmd, 0, *pp)
+
+    try:
         while True:
-            x = m.recv_match(blocking=False)
-            if x is None:
-                break
-            ty = x.get_type()
-            if ty == "SIM_STATE":
-                truth = (x.lat / 1e7, x.lon / 1e7, x.alt, x.roll, x.pitch, x.yaw, time.monotonic())
-            elif ty == "GLOBAL_POSITION_INT":
-                ekf = (x.lat / 1e7, x.lon / 1e7, x.alt / 1000.0)
-            elif ty == "ESTIMATOR_STATUS":
-                est_status = {"flags": x.flags, "pos_h_ratio": round(x.pos_horiz_ratio, 3),
-                              "pos_h_acc": round(x.pos_horiz_accuracy, 3), "vel_ratio": round(x.vel_ratio, 3),
-                              "pos_v_ratio": round(x.pos_vert_ratio, 3)}
-            elif ty == "HEARTBEAT":
-                mode_now = x.custom_mode
-            elif ty == "STATUSTEXT":
-                events.append({"t": round(time.monotonic() - t_start, 2), "type": "statustext", "text": x.text})
-            elif ty == "COMMAND_ACK":
-                acks[x.command] = x.result
+            t_loop = time.monotonic()
+            drain()
+            if t_loop - t_start > MAX_RUN_S:
+                end_reason = "timeout"; break
 
-    def send_home_fix(alt=None):
-        now = time.time(); wk, ms = gps_week_ms(now)
-        alt_m = HOME[2] if alt is None else alt
-        msg = vm.build_gps_input(mav, int(now * 1e6), HOME[0], HOME[1], alt_m, 0.5, 0.75, 0.0, 0.0, 0.0,
-                                 "GOOD", 10, gps_week=wk, gps_ms=ms, ignore_vertical=True, speed_acc_mps=0.1)
-        m.mav.send(msg)
-
-    m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0, 108, 50000, 0, 0, 0, 0, 0)   # SIM_STATE truth 20 Hz
-    m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0, 230, 200000, 0, 0, 0, 0, 0)
-    m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0, 193, 200000, 0, 0, 0, 0, 0)
-    m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0, 33, 100000, 0, 0, 0, 0, 0)
-    t_start = time.monotonic()
-    last_tick = t_start
-    route_end_reason = None
-
-    while True:
-        loop_start = time.monotonic()
-        drain()
-        if phase != "pre" and time.monotonic() - t_start > 420:
-            route_end_reason = "timeout"; break
-        # ----- state machine
-        if phase == "pre":
-            if loop_start - last_gps >= 1 / GPS_HZ:
-                send_home_fix(); last_gps = loop_start
-            if loop_start - t_phase > 25:
-                m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_DO_SET_MODE, 0, 1, GUIDED, 0, 0, 0, 0, 0)
-                phase, t_phase = "mode", loop_start
-        elif phase == "mode":
-            if loop_start - last_gps >= 1 / GPS_HZ:
-                send_home_fix(); last_gps = loop_start
-            if loop_start - t_phase > 2:
-                m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 0, 0, 0, 0, 0, 0)
-                phase, t_phase = "arm", loop_start
-        elif phase == "arm":
-            if loop_start - last_gps >= 1 / GPS_HZ:
-                send_home_fix(); last_gps = loop_start
-            if acks.get(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM) == 0:
-                m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_NAV_TAKEOFF, 0, 0, 0, 0, 0, 0, 0, CRUISE_AGL)
-                phase, t_phase = "climb", loop_start
-            elif loop_start - t_phase > 4:
-                arm_tries += 1
-                if arm_tries > 6:
-                    route_end_reason = f"arm not accepted after {arm_tries - 1} tries: {acks.get(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM)}"; break
-                acks.pop(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, None)
-                m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 0, 0, 0, 0, 0, 0)
-                t_phase = loop_start
-        elif phase == "climb":
-            if loop_start - last_gps >= 1 / GPS_HZ:
-                # simulated baro altitude (truth + noise): same measurement model as the chain
-                send_home_fix(truth[2] + rng.normal(0, 0.15) if truth is not None else None); last_gps = loop_start
-            if truth is not None and loop_start - t_phase >= 2.0:
-                dE_, dN_, _ = ENU.from_geodetic(truth[0], truth[1], truth[2])
-                eE_ = eN_ = None
-                if ekf is not None:
-                    print("CLIMB", round(loop_start - t_start, 1), [round(dE_, 1), round(dN_, 1), round(truth[2] - HOME[2], 1)], None if eE_ is None else [round(eE_, 1), round(eN_, 1)], flush=True)
-                    eE_, eN_, _ = ENU.from_geodetic(ekf[0], ekf[1], ekf[2])
-                events.append({"t": round(loop_start - t_start, 2), "type": "climb_dbg", "truth_EN_U": [round(dE_, 1), round(dN_, 1), round(truth[2] - HOME[2], 1)],
-                               "ekf_EN": None if eE_ is None else [round(eE_, 1), round(eN_, 1)]})
-                t_phase = loop_start
-            if truth is not None and truth[2] - HOME[2] >= 150.0:
-                phase = "route"; route_t0 = loop_start; t_phase = loop_start
-                events.append({"t": round(loop_start - t_start, 2), "type": "route_start"})
-        elif phase == "route":
-            # guided waypoint, position-only setpoint
-            if truth is not None:
-                tE, tN, _ = ENU.from_geodetic(truth[0], truth[1], truth[2])
-                wE, wN = ROUTE[route_i]
-                if math.hypot(wE - tE, wN - tN) < 10.0:
-                    route_i += 1
-                    if route_i >= len(ROUTE):
-                        m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_DO_SET_MODE, 0, 1, LAND, 0, 0, 0, 0, 0)
-                        phase, t_phase = "land", loop_start
-                        events.append({"t": round(loop_start - t_start, 2), "type": "route_done_land"})
-                if phase == "route" and (loop_start - t_phase >= 1.0):
-                    wE, wN = ROUTE[route_i]
-                    wlat, wlon, _ = ENU.to_geodetic(wE, wN, 0.0)
-                    m.mav.set_position_target_global_int_send(0, m.target_system, m.target_component,
-                        mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT, POS_ONLY_MASK,
-                        int(round(wlat * 1e7)), int(round(wlon * 1e7)), CRUISE_AGL, 0, 0, 0, 0, 0, 0, 0, 0)
-                    t_phase = loop_start
-        elif phase == "land":
-            if loop_start - t_phase > 60 or (truth is not None and truth[2] - HOME[2] < 1.0 and loop_start - t_phase > 15):
-                break
-        # ----- chain (route phase only), plus GPS_INPUT in every phase
-        chain_on = phase in ("route", "land")
-        if chain_on and truth is not None:
-            t_now_mono = time.monotonic()
-            rel = t_now_mono - route_t0
-            tE, tN, _ = ENU.from_geodetic(truth[0], truth[1], truth[2])
-            tU = truth[2] - HOME[2]
-            if prev_truth is not None:
-                dt_t = max(1e-3, truth[6] - prev_truth[6])
-                tvE = (tE - prev_truth[0]) / dt_t; tvN = (tN - prev_truth[1]) / dt_t
+            # ---------- chain tick (every tick, from the first tick)
+            tr = st["truth"]
+            att_true = (tr[3], tr[4], tr[5]) if tr else None
+            te_ = truth_enu()
+            tU_true = te_[2] if te_ else 0.0
+            t_frame_ns = int(t_loop * 1e9)
+            # the chain sees a measured AGL (simulated baro/AGL = truth + noise), not truth
+            agl = max(0.0, tU_true + rng.normal(0, 0.15))
+            vio_on = agl >= VIO_MIN_AGL and tr is not None and st["att"] is not None
+            vio_flag = None
+            vio_dbg = {}
+            if vio_on:
+                tE_t, tN_t = te_[0], te_[1]
+                ra = ren_att(*att_true)
+                img = vw.render_view(world_map, E0, N_TOP, MAP_R, K, (W, H), (tE_t, tN_t, tU_true),
+                                     roll=ra[0], pitch=ra[1], yaw=ra[2], ground_speed=(0.0, 0.0),
+                                     exposure_s=0.002, noise_sd=2.0, seed=args.seed * 100000 + k)
+                if args.vio_attitude == "imu":
+                    rw_off = rw_off + rng.normal(0, 1e-4, 3)           # rad per tick, relative drift
+                    att_vio = ren_att(*(a + o for a, o in zip(att_true, rw_off)))
+                else:
+                    att_vio = ren_att(*st["att"])
+                vs, dE, dN = v.process_attitude(img, t_frame_ns, agl, att_vio, cx=cx, cy=cy)
+                filt.predict(dE, dN)
+                buf.add(t_frame_ns, vs.E, vs.N)
+                vel_hist.append((dE, dN)); vel_hist = vel_hist[-5:]
+                vE = sum(a for a, _ in vel_hist) / (TICK * len(vel_hist))
+                vN = sum(b for _, b in vel_hist) / (TICK * len(vel_hist))
+                vio_flag = vs.flag                       # GOOD / LOW_TEXTURE / LOST (string, as in run_flight)
+                vio_dbg = {"vio_dE": round(dE, 3), "vio_dN": round(dN, 3), "tracked": int(vs.tracked), "att_deg": [round(math.degrees(x), 2) for x in att_true]}
+                if k % 40 == 0:
+                    cv2.imwrite(os.path.join(out, f"raw_{k:05d}.png"), img)
+                    cv2.imwrite(os.path.join(out, f"warp_{k:05d}.png"), v.last_warped)
+                vel_acc = VEL_ACC_FLYING
+                if k % VPS_EVERY == 0:
+                    vps_attempt += 1
+                    if rng.random() < args.drop:
+                        vps_reasons["removed_by_test"] = vps_reasons.get("removed_by_test", 0) + 1
+                    elif not (h_min <= agl <= h_max):
+                        vps_reasons["outside_envelope"] = vps_reasons.get("outside_envelope", 0) + 1
+                    elif jobs.empty():
+                        est0 = filt.estimate(t_frame_ns)
+                        jobs.put((v.last_warped.copy(), t_frame_ns, agl, (est0.E, est0.N), max(est0.sigma_m, 5.0)))
+                    else:
+                        vps_busy += 1
             else:
-                tvE = tvN = 0.0
-            prev_truth = (tE, tN, truth[2], None, None, None, truth[6])
-            t_frame_ns = int((t_now_mono + rng.normal(0, jitter_sd)) * 1e9)
-            agl_meas = tU + agl_bias + rng.normal(0, 0.3 if args.honest else 0.15)
-            tU_meas = agl_meas
-            img = vw.render_view(world_view, E0, N_TOP, MAP_R, K, (W, H), (tE, tN, tU),
-                                 roll=truth[3] + roll_off, pitch=truth[4] + pitch_off, yaw=0.0,
-                                 ground_speed=(tvE, tvN), exposure_s=0.002, noise_sd=2.0, seed=args.seed * 100000 + k)
-            vs, dE, dN = v.process(img, t_frame_ns, agl_meas)
-            # VIO error model: scale drift and heading bias (honest mode); identity otherwise
-            ch, sh = math.cos(heading_bias), math.sin(heading_bias)
-            dE2 = scale_bias * (ch * dE - sh * dN); dN2 = scale_bias * (sh * dE + ch * dN)
-            filt.predict(dE2, dN2)
-            pE += dE2; pN += dN2
-            buf.add(t_frame_ns, pE, pN)
-            vel_hist.append((dE2, dN2, LOOP_DT)); vel_hist = vel_hist[-5:]
-            vE_est = sum(a for a, _, _ in vel_hist) / (LOOP_DT * len(vel_hist))
-            vN_est = sum(b for _, b, _ in vel_hist) / (LOOP_DT * len(vel_hist))
-            # deliver fixes from the previous tick (one tick of transport latency + measured compute)
-            still = []
-            for (t_f_ns, fx, t_arr_mono) in pending:
+                filt.p = filt.p + rng.normal(0, COAST_SD, filt.p.shape)
+                vE = vN = 0.0
+                vel_acc = VEL_ACC_COAST
+                vel_hist = []
+
+            # VPS results from the worker thread, applied with the delayed-fix shift
+            while not results.empty():
+                t_f_ns, fx, comp_ms = results.get()
+                vps_lat.append(comp_ms)
+                vps_reasons[fx.reason] = vps_reasons.get(fx.reason, 0) + 1
                 if fx.accepted:
                     status, _, _ = filt.apply_fix(t_frame_ns, fx.E, fx.N, fx.sigma_m, t_f_ns, buf)
                     if status == "accepted":
-                        last_fix_t = time.monotonic()
-            pending = still
-            if k % 10 == 0:
-                vps_attempt += 1
-                drop = rng.random() < args.drop
-                if not drop:
-                    est0 = filt.estimate(t_frame_ns)
-                    tv0 = time.monotonic()
-                    fx = vp.localize(img, t_frame_ns, agl_meas, prof, MAP_R, world_map, E0, N_TOP,
-                                     (est0.E, est0.N), max(est0.sigma_m, 5.0), matcher=matcher)
-                    vps_compute_ms = (time.monotonic() - tv0) * 1000
-                    if fx.accepted:
                         vps_ok += 1
-                    pending.append((t_frame_ns, fx, time.monotonic()))
-                else:
-                    vps_compute_ms = 0.0
+                        last_fix_mono = time.monotonic()
+                        apply_log.append({"t": round(t_loop - t_start, 2), "E": round(fx.E, 2), "N": round(fx.N, 2)})
+
             est = filt.estimate(t_frame_ns)
-            fix_age = None if last_fix_t is None else time.monotonic() - last_fix_t
+            fix_age = None if last_fix_mono is None else time.monotonic() - last_fix_mono
             input_age = 0.0
-            if args.stream_stop is not None and rel >= args.stream_stop:
-                if stream_stop_at is None:
-                    stream_stop_at = time.monotonic(); events.append({"t": round(time.monotonic() - t_start, 2), "type": "stream_stopped"})
-                input_age = time.monotonic() - stream_stop_at
-            hs = hm.evaluate(t_frame_ns, est.sigma_m, est.multimodal, vs.flag, fix_age, agl_meas, input_age)
-            state = hs.state
-            if args.lost_from is not None and args.lost_from <= rel < args.lost_from + args.lost_for:
-                if not lost_forced:
-                    lost_forced = True; events.append({"t": round(time.monotonic() - t_start, 2), "type": "forced_lost_on"})
-                state = "LOST"
-            elif lost_forced:
-                lost_forced = False; events.append({"t": round(time.monotonic() - t_start, 2), "type": "forced_lost_off"})
-            # GPS_INPUT
-            send_now = (args.stream_stop is None or rel < args.stream_stop) and time.monotonic() - last_gps >= 1 / GPS_HZ
-            ekf_err = None
-            if ekf is not None:
-                eE, eN, _ = ENU.from_geodetic(ekf[0], ekf[1], ekf[2])
-                ekf_err = math.hypot(eE - tE, eN - tN)
-            if send_now:
-                lat, lon, _ = ENU.to_geodetic(est.E, est.N, 0.0)
-                now = time.time(); wk, ms = gps_week_ms(now)
-                msg = vm.build_gps_input(mav, int(t_frame_ns // 1000), lat, lon, HOME[2] + tU_meas, max(est.sigma_m, 0.5),
-                                         max(est.sigma_m, 0.5) * 1.5, vE_est, vN_est, 0.0, state, 10,
-                                         gps_week=wk, gps_ms=ms, ignore_vertical=True, speed_acc_mps=VEL_ACC_MPS)
-                m.mav.send(msg)
-                t_sent = time.monotonic()
-                last_gps = t_sent
-                gps_sent_t.append(t_sent)
-                latencies.append((t_sent - t_now_mono) * 1000)
-            rec = {"t": round(rel, 3), "truth_E": round(tE, 3), "truth_N": round(tN, 3), "truth_U": round(tU, 2),
-                   "pf_E": round(est.E, 3), "pf_N": round(est.N, 3), "pf_sigma": round(est.sigma_m, 3),
-                   "pf_err": round(math.hypot(est.E - tE, est.N - tN), 3), "health": state, "vio_flag": vs.flag,
-                   "ekf_err": None if ekf_err is None else round(ekf_err, 3),
-                   "ekf_E": None if ekf is None else round(eE, 3), "ekf_N": None if ekf is None else round(eN, 3),
-                   "est_status": est_status, "mode": mode_now, "sent": bool(send_now),
-                   "vps_compute_ms": round(vps_compute_ms, 1) if k % 10 == 0 else None}
+            if phase == "route" and route_t0 is not None:
+                rel = t_loop - route_t0
+                if args.stream_stop is not None and rel >= args.stream_stop and stream_stop_t is None:
+                    stream_stop_t = t_loop
+                    events.append({"t": round(t_loop - t_start, 2), "type": "stream_stopped"})
+                if stream_stop_t is not None:
+                    input_age = t_loop - stream_stop_t
+                if args.lost_from is not None and args.lost_from <= rel < args.lost_from + args.lost_for:
+                    if not lost_forced:
+                        lost_forced = True; events.append({"t": round(t_loop - t_start, 2), "type": "forced_lost_on"})
+                elif lost_forced:
+                    lost_forced = False; events.append({"t": round(t_loop - t_start, 2), "type": "forced_lost_off"})
+            hs = hm.evaluate(t_frame_ns, est.sigma_m, est.multimodal, vio_flag if vio_flag is not None else "OFF", fix_age, agl, input_age)   # OFF = VIO not running below VIO_MIN_AGL (not a VIO loss)
+            sh.set(E=est.E, N=est.N, sigma=est.sigma_m, vE=vE, vN=vN, vel_acc=vel_acc, alt=HOME[2] + agl,
+                   health=hs.state, t_mono=t_loop, send=stream_stop_t is None, lost=lost_forced)
+
+            # ---------- flight phases (phase changes use the measured AGL)
+            if phase == "pre":
+                if t_loop - t_phase > 25:
+                    send_cmd(mavutil.mavlink.MAV_CMD_DO_SET_MODE, 1, GUIDED)
+                    phase, t_phase = "mode", t_loop
+            elif phase == "mode":
+                if t_loop - t_phase > 2:
+                    send_cmd(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1)
+                    phase, t_phase = "arm", t_loop
+            elif phase == "arm":
+                if acks.get(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM) == 0:
+                    send_cmd(mavutil.mavlink.MAV_CMD_NAV_TAKEOFF, 0, 0, 0, 0, 0, 0, CRUISE_AGL)
+                    phase, t_phase = "climb", t_loop
+                elif t_loop - t_phase > 4:
+                    arm_tries += 1
+                    if arm_tries > 8:
+                        end_reason = f"arm refused {arm_tries - 1} times, last ack {acks.get(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM)}"
+                        break
+                    acks.pop(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, None)
+                    send_cmd(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1)
+                    t_phase = t_loop
+            elif phase == "climb":
+                if agl >= 150.0:
+                    phase, t_phase = "route", t_loop; route_t0 = t_loop
+                    events.append({"t": round(t_loop - t_start, 2), "type": "route_start", "agl_meas": round(agl, 1)})
+                    if args.climb_only:
+                        end_reason = "climb_only"; break
+            elif phase == "route":
+                if tr is not None:
+                    tE, tN = te_[0], te_[1]
+                    wE, wN = ROUTE[route_i]
+                    if math.hypot(wE - tE, wN - tN) < 10.0:
+                        route_i += 1
+                        if route_i >= len(ROUTE):
+                            send_cmd(mavutil.mavlink.MAV_CMD_DO_SET_MODE, 1, LAND)
+                            phase, t_phase = "land", t_loop
+                            events.append({"t": round(t_loop - t_start, 2), "type": "route_done_land"})
+                    if phase == "route" and t_loop - t_phase >= 1.0:
+                        wE, wN = ROUTE[route_i]
+                        wlat, wlon, _ = ENU.to_geodetic(wE, wN, 0.0)
+                        with mlock:
+                            m.mav.set_position_target_global_int_send(0, m.target_system, m.target_component,
+                                mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT, POS_ONLY,
+                                int(round(wlat * 1e7)), int(round(wlon * 1e7)), CRUISE_AGL, 0, 0, 0, 0, 0, 0, 0, 0)
+                        t_phase = t_loop
+            elif phase == "land":
+                if (not st["armed"]) and t_loop - t_phase > 5:
+                    break
+                if t_loop - t_phase > 90:
+                    end_reason = "land timeout"; break
+
+            # ---------- log
+            ekf_err = None; ekf_EN = None
+            if st["ekf"] is not None and tr is not None:
+                eE, eN, _ = ENU.from_geodetic(st["ekf"][0], st["ekf"][1], st["ekf"][2])
+                ekf_EN = [round(eE, 3), round(eN, 3)]
+                ekf_err = round(math.hypot(eE - tE_t, eN - tN_t), 3) if vio_on else None
+            rec = {"t": round(t_loop - t_start, 3), "phase": phase, "agl_meas": round(agl, 2), **(vio_dbg if vio_on else {}),
+                   "truth_U": round(tU_true, 2), "pf_E": round(est.E, 3), "pf_N": round(est.N, 3),
+                   "pf_sigma": round(est.sigma_m, 3), "vio": vio_flag, "health": hs.state,
+                   "fix_age": None if fix_age is None else round(fix_age, 2), "ekf_EN": ekf_EN,
+                   "est": st["est"], "mode": st["mode"], "tick_ms": round((time.monotonic() - t_loop) * 1000, 1)}
+            if tr is not None:
+                tE_l, tN_l = te_[0], te_[1]
+                rec["truth_E"] = round(tE_l, 3); rec["truth_N"] = round(tN_l, 3)
+                rec["pf_err"] = round(math.hypot(est.E - tE_l, est.N - tN_l), 3)
+                rec["ekf_err"] = ekf_err
             ticks.write(json.dumps(rec) + "\n")
             k += 1
-        elif truth is not None and phase != "pre":
-            pass
-        if phase in ("pre", "mode", "arm", "climb", "route") and not chain_on:
-            pass
-        # keep the GPS_INPUT stream alive during climb and land (home point, no chain yet)
-        if phase in ("climb", "land") and not chain_on:
-            pass
-        dt_sleep = LOOP_DT - (time.monotonic() - loop_start)
-        if dt_sleep > 0:
-            time.sleep(dt_sleep)
-    ticks.close()
-    # ---- summary
-    stop_reason = route_end_reason or "completed"
+            dt_sleep = TICK - (time.monotonic() - t_loop)
+            if dt_sleep > 0:
+                time.sleep(dt_sleep)
+    finally:
+        stop.set()
+        ticks.close()
+        th_send.join(timeout=2)
+
+    # ---------- summary
     recs = [json.loads(l) for l in open(os.path.join(out, "ticks.jsonl"))]
-    rr = [r for r in recs if r["health"] is not None]
+    route = [r for r in recs if r["phase"] == "route"]
+
     def pct(a, q):
-        return float(np.percentile(a, q)) if len(a) else None
-    pf_err = [r["pf_err"] for r in rr]
-    ekf_err = [r["ekf_err"] for r in rr if r["ekf_err"] is not None]
-    cover = [1 if r["pf_err"] <= 2 * r["pf_sigma"] else 0 for r in rr]
-    ekf_steps = [abs(rr[i]["ekf_E"] - rr[i - 1]["ekf_E"]) + 0 for i in range(1, len(rr)) if rr[i].get("ekf_E") is not None and rr[i - 1].get("ekf_E") is not None]
+        return None if not len(a) else round(float(np.percentile(a, q)), 3)
+    ekf_e = [r["ekf_err"] for r in route if r.get("ekf_err") is not None]
+    pf_e = [r["pf_err"] for r in route if "pf_err" in r]
+    cover = [1 if r["pf_err"] <= 2 * r["pf_sigma"] else 0 for r in route if "pf_err" in r]
     jumps = []
-    for i in range(1, len(rr)):
-        a, b = rr[i - 1], rr[i]
-        if a.get("ekf_E") is not None and b.get("ekf_E") is not None:
-            jumps.append(math.hypot(b["ekf_E"] - a["ekf_E"], b["ekf_N"] - a["ekf_N"]))
+    for a, b in zip(recs[:-1], recs[1:]):
+        if a.get("ekf_EN") and b.get("ekf_EN"):
+            jumps.append(math.hypot(b["ekf_EN"][0] - a["ekf_EN"][0], b["ekf_EN"][1] - a["ekf_EN"][1]))
+    ages = [a for _, a, _ in sent_log]
     gps_rate = None
-    if len(gps_sent_t) > 1:
-        gps_rate = round((len(gps_sent_t) - 1) / (gps_sent_t[-1] - gps_sent_t[0]), 2)
-    # dataflash log copy: newest BIN written during this run
+    if len(sent_log) > 1:
+        gps_rate = round((len(sent_log) - 1) / (sent_log[-1][0] - sent_log[0][0]), 2)
+    est_last = [r["est"] for r in route if r.get("est")]
     bins = sorted(glob.glob(os.path.expanduser("~/ardupilot/logs/*.BIN")), key=os.path.getmtime)
     bin_copy = None
-    if bins and os.path.getmtime(bins[-1]) >= t_start - 5:
+    if bins and os.path.getmtime(bins[-1]) >= t_start_wall - 5:
         bin_copy = os.path.join(out, "dataflash.BIN")
         shutil.copy(bins[-1], bin_copy)
-    summary = {"name": args.name, "labels": ["SITL", "SYNTHETIC world", "calculated OV9281 2.8 mm profile",
-                                             "honest error model" if args.honest else "no injected errors"],
-               "stop_reason": stop_reason, "ticks": len(rr),
-               "drop_share": args.drop, "lost_window_s": [args.lost_from, args.lost_for], "stream_stop_s": args.stream_stop,
-               "vps_attempts": vps_attempt, "vps_accepted": vps_ok,
-               "pf_err_m": {"median": pct(pf_err, 50), "p95": pct(pf_err, 95), "max": max(pf_err) if pf_err else None},
-               "pf_2sigma_coverage": round(float(np.mean(cover)), 3) if cover else None,
-               "ekf_err_m": {"median": pct(ekf_err, 50), "p95": pct(ekf_err, 95), "max": max(ekf_err) if ekf_err else None},
-               "ekf_jump_max_m_per_tick": round(max(jumps), 3) if jumps else None,
+    summary = {"name": args.name, "labels": ["SITL", "SYNTHETIC world", "calculated OV9281 2.8 mm profile", f"VIO attitude: {args.vio_attitude}" + (" (IMU stand-in: truth + random walk 1e-4 rad/tick)" if args.vio_attitude == "imu" else "")],
+               "stop_reason": end_reason, "ticks": len(recs), "route_ticks": len(route),
+               "drop_share": args.drop, "lost_window_s": [args.lost_from, args.lost_for],
+               "stream_stop_s": args.stream_stop,
+               "vps_attempts": vps_attempt, "vps_busy_skipped": vps_busy, "vps_accepted": vps_ok,
+               "vps_reasons": vps_reasons, "vps_compute_ms_median": pct(vps_lat, 50),
+               "pf_err_m": {"median": pct(pf_e, 50), "p95": pct(pf_e, 95), "max": pct(pf_e, 100)},
+               "pf_2sigma_coverage": None if not cover else round(float(np.mean(cover)), 3),
+               "ekf_err_m": {"median": pct(ekf_e, 50), "p95": pct(ekf_e, 95), "max": pct(ekf_e, 100)},
+               "ekf_jump_max_m_per_tick": None if not jumps else round(max(jumps), 3),
                "gps_input_rate_hz": gps_rate,
-               "end_to_end_latency_ms": {"median": pct(latencies, 50), "p95": pct(latencies, 95), "max": max(latencies) if latencies else None},
-               "acks": {str(k2): v2 for k2, v2 in acks.items()}, "dataflash_copy": bin_copy}
+               "frame_to_send_ms": {"median": pct(ages, 50), "p95": pct(ages, 95), "p99": pct(ages, 99), "max": pct(ages, 100)},
+               "est_status_last": est_last[-1] if est_last else None,
+               "ekf_pos_h_var_max": max([e["pos_h_var"] for e in est_last], default=None),
+               "ekf_vel_var_max": max([e["vel_var"] for e in est_last], default=None),
+               "ekf_flags_seen": sorted({e["flags"] for e in est_last}),
+               "acks": {str(a): b for a, b in acks.items()}, "dataflash_copy": bin_copy,
+               "vps_applied_first": apply_log[:20]}
     json.dump(summary, open(os.path.join(out, "summary.json"), "w"), indent=1)
     json.dump(events, open(os.path.join(out, "events.json"), "w"), indent=1)
+    json.dump([{"t_mono": round(t, 3), "age_ms": round(a, 1), "health": h} for t, a, h in sent_log],
+              open(os.path.join(out, "gps_input_sends.json"), "w"))
     print(json.dumps(summary, indent=1))
 
 
 if __name__ == "__main__":
-    t_start = time.monotonic()
     main()

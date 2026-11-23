@@ -50,3 +50,24 @@ AUTOPILOT_VERSION: major 4, minor 7, patch 3 (read by vnav_sitl.firmware_version
 - VPS accepted 0 of 311 attempts. PF and EKF error about 225 m median. PF 2-sigma coverage 0 %.
 - **Blocker:** during the climb with a fixed home point, the vehicle drifts about 125 m south-west by 125 m altitude (truth, climb diagnostic). The vehicle is therefore ~160 m from the chain's start point at route start. Cause not yet established (candidates: EKF yaw alignment completes only after takeoff, GPS velocity held at zero during climb). Not diagnosed.
 - Not yet run: failsafes (fix removal, forced LOST, stream stop), honest-simulation error model (implemented as flags, not yet validated), 2-sigma coverage test.
+
+
+## Update 23 Nov 2026 (Part 3): verified facts and open fault
+
+Verified live or in source:
+- SIM_WIND_SPD = 0.0, SIM_WIND_DIR = 180, SIM_WIND_TURB = 0.0 (no wind in this SITL). The climb drift is NOT wind.
+- WPNAV_SPEED is renamed WP_SPD in 4.7 (AC_WPNav.cpp:141). Set WP_SPD 1000 in sitl/vnav_sitl.parm. Read-back of WP_SPD by name: see the run log (not verified in this record).
+- GPS1_DELAY_MS read back as 70 after restart (live).
+- ARMING_SKIPCHK = 0 (live).
+- ESTIMATOR_STATUS (230) is not available in this build ("No ap_message for mavlink id (230)"). Use EKF_STATUS_REPORT (193): flags and variances only, no innovation ratios.
+- SIM_STATE (108): lat/lon FLOAT fields carry ~7 digits (about 0.09 m steps). Use lat_int/lon_int (int32, degE7). Velocity vn/ve/vd are m/s, NED.
+- AHRS home needs a GPS fix with altitude and a horizontal accuracy and velocity accuracy small enough: with 0.5 m / 0.1 m/s the origin is set; with 5 m or 1 m/s it is not (observed).
+- VIO-off below 60 m must be reported to the health monitor as "OFF", not "LOST".
+
+Open fault (NOT resolved): the VIO north motion does not match the logged SITL truth on the climb.
+- Offline replay (exact truth positions and attitudes): north sum +1.1 m against truth -10.2 m; east sum +4.1 m against +1.9 m.
+- Unit tests pass: constant steps, attitude swings of 8-10 deg, yaw 20 deg (tests/test_vio_axes.py). So the fault needs the real climb sequence to show.
+- Ruled out: wind; the attitude alone (replay with yaw or roll/pitch zero still fails); stale truth (fixed); the float lat/lon quantisation (fixed); a plain median over tracks (consensus mean does not change it).
+- Not yet resolved: whether the renderer and the logged truth disagree on the north motion in that window. Phase-correlation check was inconclusive (sub-pixel, noisy).
+
+Closed-loop status: arm, takeoff and the chain from the first tick work. The GPS_INPUT sender runs at 10 Hz. Frame-to-send latency median about 55-63 ms (p99 about 100 ms, SITL, synthetic). The route has not been flown.

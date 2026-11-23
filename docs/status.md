@@ -675,3 +675,15 @@ Conflicts and decisions for the project lead:
 - **C6 Camera SKU.** MoP 1.8: B0223 (Jetson) only; B0224 (Raspberry Pi version) is not supported on the Jetson. Recorded in procurement.
 
 Not in conflict, but to remember: MoP 1.8 says the driver needs written confirmation from Arducam and approval before install.
+
+
+## 5Q. Part 1-3 status (23 Nov 2026, SITL and simulation only)
+
+- **MoP v2.0**: file found (`Installation_MoP_GPS_Denied_Navigation_v2.0.docx`, Version 2.0, 21 Nov 2026), copied to `..._v2_0.docx`, text extracted to `docs/installation_mop_v2.md`. The v1.0 file is no longer in docs/, so nothing was renamed. Conflicts C1-C6 listed in sections above.
+- **Gazebo dry-run**: complete, nothing installed. `docs/gazebo_dry_run.md`. Jetty on noble; 357 packages (-dev pulls the GUI stack); about 136 MB download, about 806 MB installed. Awaiting approval.
+- **VIO**: attitude-compensated VIO (`process_attitude`): warp to north-up nadir with attitude, valid-pixel mask, translation by consensus. Unit tests: 4 axis tests pass. Open fault on the real SITL climb (see docs/sitl_params.md).
+- **Closed loop**: chain runs from first tick; arm and takeoff work; 10 Hz sender; frame-to-send latency measured. Route not flown: VIO fault above.
+- **Failsafes (Part 4)**: not started. Honest simulation (Part 5): not started.
+- Unit tests: 59 pass.
+
+Next actions: (1) isolate the north VIO fault on the logged climb (renderer vs truth in the 88-107 s window); (2) fly the nominal route; (3) failsafes; (4) honest simulation.

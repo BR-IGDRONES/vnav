@@ -159,6 +159,14 @@ def main():
     jobs = queue.Queue(maxsize=1)
     results = queue.Queue()
 
+    # parameters as read back from the running SITL, stored with the run (evidence)
+    names = ["GPS1_TYPE", "GPS1_DELAY_MS", "SIM_GPS1_ENABLE", "ARMING_SKIPCHK", "EK3_SRC1_POSXY", "EK3_SRC1_POSZ",
+             "EK3_SRC1_VELZ", "FS_EKF_ACTION", "FS_EKF_THRESH", "FS_THR_ENABLE", "WP_SPD", "FENCE_ENABLE"]
+    params_read = s.fetch_params(m, names)
+    with open(os.path.join(out, "params.json"), "w") as fh:
+        json.dump({"read_back": params_read, "requested_names": names, "vio": args.vio,
+                   "vio_attitude": args.vio_attitude, "drop": args.drop, "lost_from": args.lost_from,
+                   "lost_for": args.lost_for, "stream_stop": args.stream_stop}, fh, indent=1)
     with mlock:
         for mid, iv in ((108, 50000), (30, 50000), (33, 100000), (193, 200000), (24, 200000)):
             m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
@@ -293,9 +301,11 @@ def main():
                 vN = sum(b for _, b in vel_hist) / (TICK * len(vel_hist))
                 vio_flag = vs.flag                       # GOOD / LOW_TEXTURE / LOST (string, as in run_flight)
                 vio_dbg = {"vio_dE": round(dE, 3), "vio_dN": round(dN, 3), "tracked": int(vs.tracked), "att_deg": [round(math.degrees(x), 2) for x in att_true]}
-                if k % 40 == 0:
-                    cv2.imwrite(os.path.join(out, f"raw_{k:05d}.png"), img)
-                    cv2.imwrite(os.path.join(out, f"warp_{k:05d}.png"), v.last_warped)
+                if k % 5 == 0 and v.last_warped is not None:
+                    # run evidence: north-up warped view every 5 ticks (0.5 s), small JPEG to fit the disk budget
+                    os.makedirs(os.path.join(out, "frames"), exist_ok=True)
+                    small = cv2.resize(v.last_warped, (320, 200), interpolation=cv2.INTER_AREA)
+                    cv2.imwrite(os.path.join(out, "frames", f"warp_{k:05d}.jpg"), small, [cv2.IMWRITE_JPEG_QUALITY, 80])
                 vel_acc = VEL_ACC_FLYING
                 if k % VPS_EVERY == 0:
                     vps_attempt += 1
@@ -445,7 +455,7 @@ def main():
     if bins and os.path.getmtime(bins[-1]) >= t_start_wall - 5:
         bin_copy = os.path.join(out, "dataflash.BIN")
         shutil.copy(bins[-1], bin_copy)
-    summary = {"name": args.name, "labels": ["SITL", "SYNTHETIC world", "calculated OV9281 2.8 mm profile", f"VIO attitude: {args.vio_attitude}" + (" (IMU stand-in: truth + random walk 1e-4 rad/tick)" if args.vio_attitude == "imu" else "")],
+    summary = {"name": args.name, "labels": ["SITL", "SYNTHETIC world", "calculated OV9281 2.8 mm profile", ("VIO ERROR MODEL, not image-based VIO" if args.vio == "model" else "image-based VIO (vnav_vio)"), f"VIO attitude: {args.vio_attitude}" + (" (IMU stand-in: truth + random walk 1e-4 rad/tick)" if args.vio_attitude == "imu" else "")],
                "stop_reason": end_reason, "ticks": len(recs), "route_ticks": len(route),
                "drop_share": args.drop, "lost_window_s": [args.lost_from, args.lost_for],
                "stream_stop_s": args.stream_stop,

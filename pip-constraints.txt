@@ -1,0 +1,7 @@
+# Blocks any pip OpenCV wheel, which would shadow the system cv2 that has GStreamer (see docs/status.md 5U).
+# A version that does not exist makes pip refuse to install these packages.
+opencv-python==0.0.0.blocked-use-system-opencv
+opencv-contrib-python==0.0.0.blocked-use-system-opencv
+opencv-python-headless==0.0.0.blocked-use-system-opencv
+opencv-contrib-python-headless==0.0.0.blocked-use-system-opencv
+numpy==1.26.4

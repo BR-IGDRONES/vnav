@@ -170,7 +170,7 @@ Stage p99 (latest): detect 26 ms (about 6 re-detections per run), forward-backwa
 **Record and replay with live digest:** a 5 s clip recorded while the live pass ran on the same frames. Live and replay give the same SHA-256 over 150 tracked frames. This closes the live-vs-replay item for the same code path.
 
 **Encoded recording test:**
-- Hardware H.264 encoder (`nvv4l2h264enc`): not installed. Only the hardware decoder is present. Installing it needs your approval and a JetPack 7.2.1 compatibility check.
+- Hardware H.264 encoder: **none on this board** (correction 24 Nov 2026, section 5U). `nvv4l2h264enc` is absent; only the hardware decoder is present.
 - x264 (CPU, ultrafast): about 40 fps, about 1.6 cores average, 5.1 MB per 5 s (about 8 Mbit/s). Cannot keep up with 60 fps, and would compete with tracking.
 - openh264: about 16 fps, encoder error in the log. Not used.
 - Conclusion: encoding is not viable for 60 fps logging on this board without the hardware encoder. Use raw grayscale for short clips until NVMe is installed.
@@ -207,7 +207,7 @@ Expected: page gives many features, high inlier ratio, GOOD most of the time. Po
 
 **Test set: not recorded.** The six runs (page/poly/wall, slow/fast) left no folder, frame log or summary in `~/vnav/logs/` after 15:31. The last run that reached this machine is 20261120_152923 (smoke). The table is therefore not available. To repeat: `python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --label "<label>"`, one run per label.
 
-**Encoder: none on this module.** Local check: `nvv4l2h264enc` is absent, and the Nvidia plugin set has only the hardware decoder (`nvv4l2decoder`). Third-party sources agree (RidgeRun; jetson-ffmpeg FAQ; NVIDIA forum): Orin Nano has no NVENC. The official NVIDIA Orin Nano datasheet was not reachable from this session, so this is recorded as *consistent with sources, official datasheet check open*.
+**Encoder: none on this module (confirmed 24 Nov 2026, section 5U).** Local check: `nvv4l2h264enc` is absent, and the Nvidia plugin set has only the hardware decoder (`nvv4l2decoder`). Third-party sources agree (RidgeRun; jetson-ffmpeg FAQ; NVIDIA forum): Orin Nano has no NVENC. The official NVIDIA Orin Nano datasheet was not reachable from this session, so this is recorded as *consistent with sources, official datasheet check open*.
 
 **Logging options (measured on the 300-frame clip):**
 
@@ -729,3 +729,15 @@ Run: `sitl/closed_loop.py --name nominal_model --vio model`. Labels: SITL, SYNTH
 - GPS1_DELAY_MS set to 85 (measured median 84 ms); read back after restart: 85.0. WP_SPD read back: 1000.0. ARMING_SKIPCHK 0 (checks on).
 
 Not done: failsafes (a) drop 25/50/75 %, (b) forced LOST, (c) stream stop; source switching with RC option 90 (C5); Part 5 honest simulation. Image-based VIO north fault still open (Part 3).
+
+
+## 5U. Housekeeping, 24 Nov 2026 (Part 1)
+
+**Encoder note (correction).** The Jetson Orin Nano has **no hardware video encoder**. The NVIDIA ffmpeg build lists `h264_nvenc` and `hevc_nvenc` only as compiled-in codec names. Trying them fails with "Cannot load libnvidia-encode.so.1" and "minimum required Nvidia driver for nvenc is 570.0". That message does not mean the hardware exists: the encoder library is not present for this board. No driver change is planned or allowed (configuration lock). Earlier wording in this file that said the encoder was missing "until a driver is installed" is superseded by this section. Video is written with OpenCV's built-in H.264 (avc1); the system ffmpeg has no H.264 or MPEG-4 encoder and no scale filter.
+
+**MAVProxy `mode GUIDED` bug: cause and fix.**
+- Symptom: `mode GUIDED` through MAVProxy was sent as mode 15 (AUTOTUNE on a copter; GUIDED on a Plane). Numeric `mode 4` worked.
+- Cause: pymavlink's `mavutil.mavfile_state` gives every new system a default vehicle type of `MAV_TYPE_FIXED_WING` (mavutil.py line 151). MAVProxy's active system id stays 0 until its main loop processes a heartbeat, and `--cmd` runs before that. The name lookup then uses the Plane table, where GUIDED = 15. The vehicle's own heartbeat was correct (system 1, type 2, autopilot 3).
+- Fix: `scripts/mavproxy_vnav.py` runs MAVProxy unchanged except that the default type is `MAV_TYPE_QUADROTOR`. No venv file is changed. Verified: `mode GUIDED` gives "Got COMMAND_ACK: DO_SET_MODE: ACCEPTED" and "Mode GUIDED".
+
+**Venv protection.** `requirements-lock.txt` (frozen working set, numpy 1.26.4, pymavlink 2.4.50, MAVProxy 1.8.75; OpenCV excluded). `pip-constraints.txt` makes pip refuse opencv-python, opencv-contrib-python and the headless variants (dry run: refused). `tests/test_opencv_build.py` fails if cv2 does not report GStreamer YES or is loaded from the venv.

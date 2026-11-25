@@ -797,3 +797,9 @@ Not done: failsafes (a) drop 25/50/75 %, (b) forced LOST, (c) stream stop; sourc
 - Old-filter matrix (before), full-covariance coverage on the 95 % ellipse, short routes: heading 0.5 deg 70.0 %, 1.0 deg 62.8 %, 2.0 deg 28.3 %; scale 0.5 % 10.8 %, 3 % 20.2 %. Full-length: nominal 6.7 %, drop 25 % 2.2 %, drop 50 % 1.7 % (invalid, stalls), drop 75 % 70.9 % (diverged, meaningless). None passes.
 
 **Correction (25 Nov 2026).** Low coverage on the 95 % ellipse means the filter is OVER-confident: the errors are larger than its reported spread. It does not mean the spread is too wide. My earlier explanation of the scale 0.5 % case (10.8 %) as an over-correction from a too-wide prior was wrong. For scale 0.5 % the filter's spread is too small for the actual error, the same failure as the other cases. The 2 % scale prior is wider than the 0.5 % injected error, so it does not cause the failure.
+
+## 5X. v6 heading-0.5 case and two report notes (25 Nov 2026)
+
+- **v6_h0.5_s1.5** (corrected filter, short route): coverage on the 95 % ellipse 100 %; median NEES 0.52, mean 0.58. For a calibrated 2-D filter the median NEES is about 1.39, so this filter is now too WIDE (conservative). It passes the coverage criterion but its reported uncertainty is about twice the real error. Calibration target to be kept in the v5 matrix review.
+- Frame-to-send ages above 250 ms in that case: 20 of 3,260 complete GPS_INPUT sends, maximum 389 ms. No watchdog stall was logged. The age is measured from the start of the tick that produced the state, so the tail is the slowest tick (up to 237 ms; median tick 59 ms) plus sender wait. Counted and flagged in the report.
+- The sends file of that run was cut short at the end (the runner's end-of-run write did not finish). `scripts/make_run_report_v2.py` reads it leniently and says so in the report. The v5 runs use the same runner; their reports should be regenerated with v2 after the matrix.

@@ -1,5 +1,33 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
+## RESUME HERE (25 Nov 2026, written before the session ended)
+
+**Running now (detached with setsid):**
+- `scripts/run_matrix_v5.sh` (driver log: `logs/matrix_v5_driver.log`). Waits for the running v6 case (PID 29634) to exit, then runs in this order: five short injected-error cases (heading 0.5, 1.0, 2.0 deg; scale 0.5, 1.5, 3 %, seed 0); full-length nominal; fix removal 25, 50, 75 %; then the five short cases again with seed 1. Ends with the line `MATRIX V5 DONE`.
+- The v6 case `v6_h0.5_s1.5` (log: `logs/matrix_v6_driver.log`) finishes on its own. The v6 queue itself was stopped on purpose.
+
+**How to check progress:**
+- `tail -n 5 logs/matrix_v5_driver.log` (one line per case: start, finished, report written, DONE).
+- Per case: `logs/case_<name>.out` (runner output), `logs/closed_loop/<name>/report.md` (evidence package), `logs/closed_loop/<name>/stall_log.jsonl` (stalls and GC pauses).
+- Coverage of one case: `~/vnav/.venv/bin/python -I scripts/coverage_metric.py logs/closed_loop/<name>`.
+- Processes: `ps -eo pid,etime,comm | grep -E "run_matrix|run_case|arducopter"`. Stop only by PID, never by pattern.
+
+**Expected results (from the stated design, not yet measured):**
+- Coverage on the 95 % ellipse at least 90 % in every case, and reported spread growing as fixes are removed. Not yet achieved: the old filter gives 2-70 %, all over-confident. Filter result stays NOT a pass until the v5 matrix shows at least 90 % in every case.
+- Stalls: none expected (frame writes are on a background thread). Frame-to-send ages above 250 ms: none expected; counted in every report.
+
+**Known gaps:**
+- Coast limits (5 s / 20 s, 50 m / 150 m bound, 10 m/s max speed) and the posterior floor (0.9 m per axis) are stated choices, not yet validated on a matrix.
+- Velocity accuracy 0.15 m/s is fitted from simulation logs; to be replaced by measured real-VIO values.
+- Filter prior (2 % scale, 1.5 deg heading) is fixed for this matrix; to be re-fitted from real flight logs in Phases 7-9.
+
+**Next actions after the v5 matrix:**
+1. Build the before-vs-after table (v3 old filter, v4 stall-affected cases if any, v5), update docs/test_register.md and docs/results_summary.md.
+2. Parts 3, 4 and 5 as in the last instructions (honest simulation; short-loss recovery and source switching; Gazebo closed loop and the GUI recording commands). Each run with an evidence package.
+3. Open decisions (recorded, not changed): Land vs AltHold for test flights with a safety pilot (FS_EKF_ACTION stays 1); the filter prior re-fit from real flight logs; the velocity accuracy from real VIO.
+
+---
+
 **Date:** 20 November 2026
 **Current phase:** Phase 3 – Computer Vision Pipeline (on the nominal, uncalibrated camera profile). Phase 2 deferred (see §5D)
 **Completed:** Phase 1 – Jetson and Camera Bring-up

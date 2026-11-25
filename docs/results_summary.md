@@ -1,4 +1,9 @@
-# Results summary (simulation only, 24 Nov 2026)
+# Results summary (simulation only, 24-25 Nov 2026)
+
+> **FILTER UNCERTAINTY: NOT A PASS.** Coverage of the 95 % ellipse is below the 90 % target in every run so far (MoP 9.2).
+> The accuracy fields sent to ArduPilot come from this uncertainty, so EKF3 currently trusts the position too much.
+> Status and open decisions: docs/status.md section 5V.
+
 
 **Labels for every number here:** SITL (ArduCopter 4.7.3, built-in physics), synthetic world, calculated OV9281 2.8 mm profile,
 **VIO ERROR MODEL (not image-based VIO)** for all flight runs. VPS is image-based. Nothing was sent to a real flight controller.
@@ -25,3 +30,18 @@ Full list: `docs/test_register.md`. Each run has `report.md` and `sitl_replay.mp
 - Source switching with RC option 90 (MoP 11.4 / decision C5).
 - Honest simulation: map and view differences, boresight, AGL error, timestamp jitter, look-alike map through the filter (Part 4).
 - Image-based VIO climb test (Part 5).
+
+
+## Filter coverage, corrected metric (25 Nov 2026)
+
+The old metric (error <= 2 x sqrt(trace)) is not a 2-D coverage. The honest metric is NEES = d^T P^-1 d, with coverage on
+the 95 % ellipse (NEES <= 5.991, chi-square, 2 dof). Older runs log only sqrt(trace), so their coverage is an isotropic approximation.
+
+| Run | Covariance | Old metric % | 95 % ellipse coverage % | Median NEES |
+|---|---|---|---|---|
+| nominal_landed (original filter) | isotropic approx | 58.2 | 47.1 | 6.6 |
+| tune_nominal (original filter) | isotropic approx | 44.2 | 19.7 | 12.5 |
+| m_h1.0_s1.5 (fixed filter prior 2 % / 1.5 deg, short route) | full 2x2 | 60.9 | 62.8 | 4.7 |
+
+Remaining cases (fixed filter; injected heading 0.5, 1.0, 2.0 deg and scale 0.5, 1.5, 3 %; full-length nominal and fix removal
+25/50/75 %) are filled in when they finish. See docs/test_register.md.

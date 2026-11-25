@@ -3,6 +3,9 @@
 # the case, stop of ONLY that PID, then the evidence report. Usage: run_case.sh <name> [runner args...]
 set -u
 cd /home/jetson/vnav
+source scripts/case_lock.sh
+case_lock_acquire || exit 3
+trap case_lock_release EXIT
 name=$1; shift
 cd /home/jetson/ardupilot
 setsid nohup build/sitl/bin/arducopter -S -M + -w -O 12.9716,77.5946,920,0 \

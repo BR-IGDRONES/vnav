@@ -1,30 +1,34 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (25 Nov 2026, written before the session ended)
+## RESUME HERE (26 Nov 2026)
 
 **Running now (detached with setsid):**
-- `scripts/run_matrix_v5.sh` (driver log: `logs/matrix_v5_driver.log`). Waits for the running v6 case (PID 29634) to exit, then runs in this order: five short injected-error cases (heading 0.5, 1.0, 2.0 deg; scale 0.5, 1.5, 3 %, seed 0); full-length nominal; fix removal 25, 50, 75 %; then the five short cases again with seed 1. Ends with the line `MATRIX V5 DONE`.
-- The v6 case `v6_h0.5_s1.5` (log: `logs/matrix_v6_driver.log`) finishes on its own. The v6 queue itself was stopped on purpose.
+- `scripts/run_matrix_v7.sh`, driver log `logs/matrix_v7_driver.log`. Fixed filter setting for every case: posterior floor 0.5 m per axis, per-particle scale prior 1 %, heading prior 1.5 deg, VIO error model from takeoff through landing. Order: five short injected-error cases (heading 0.5, 1.0, 2.0 deg; scale 0.5, 1.5, 3 %; seed 0); full-length nominal; fix removal 25, 50, 75 %; five short cases with seed 1. Ends with `MATRIX V7 DONE`.
+- Each case gets `logs/closed_loop/<name>/report.md` (evidence package), `sitl_replay.mp4`, `stall_log.jsonl` and `tegrastats.txt`.
+
+**Stopped on purpose (not running):** the v3 matrix (old filter, `logs/matrix_driver.log`), the v4 queue (arming refused, stall-affected runner), the v6 queue (`logs/matrix_v6_driver.log`) and the v5 queue (`logs/matrix_v5_driver.log`; cases h0.5 and h1.0 completed). The v5 results are valid evidence of the earlier setting.
 
 **How to check progress:**
-- `tail -n 5 logs/matrix_v5_driver.log` (one line per case: start, finished, report written, DONE).
-- Per case: `logs/case_<name>.out` (runner output), `logs/closed_loop/<name>/report.md` (evidence package), `logs/closed_loop/<name>/stall_log.jsonl` (stalls and GC pauses).
+- `tail -n 5 logs/matrix_v7_driver.log` (one line per case: start, finished, report written, DONE).
 - Coverage of one case: `~/vnav/.venv/bin/python -I scripts/coverage_metric.py logs/closed_loop/<name>`.
 - Processes: `ps -eo pid,etime,comm | grep -E "run_matrix|run_case|arducopter"`. Stop only by PID, never by pattern.
 
-**Expected results (from the stated design, not yet measured):**
-- Coverage on the 95 % ellipse at least 90 % in every case, and reported spread growing as fixes are removed. Not yet achieved: the old filter gives 2-70 %, all over-confident. Filter result stays NOT a pass until the v5 matrix shows at least 90 % in every case.
-- Stalls: none expected (frame writes are on a background thread). Frame-to-send ages above 250 ms: none expected; counted in every report.
+**Tuning record (26 Nov, one short case each, heading 0.5 deg, scale 1.5 %):**
+- Floor 0.5 m, scale prior 2 %: coverage 100 %, median NEES 0.99, mean 1.32.
+- Floor 0.4 m, scale prior 2 %: coverage 100 %, median 1.07, mean 1.28 (floor is not the cause of the width).
+- Floor 0.5 m, scale prior 1 %: coverage 100 %, median 1.24, mean 1.54 (chosen).
+- Remaining width: coverage 100 % is above the 99 % ceiling for this small-error case. Stated conservatism, acceptable only for the smallest injected errors.
 
-**Known gaps:**
-- Coast limits (5 s / 20 s, 50 m / 150 m bound, 10 m/s max speed) and the posterior floor (0.9 m per axis) are stated choices, not yet validated on a matrix.
-- Velocity accuracy 0.15 m/s is fitted from simulation logs; to be replaced by measured real-VIO values.
-- Filter prior (2 % scale, 1.5 deg heading) is fixed for this matrix; to be re-fitted from real flight logs in Phases 7-9.
+**Expected results (not yet measured):** coverage 90-99 % and mean NEES 1.5-3 in every case; uncertainty growing as fixes are removed; zero stalls; zero frame-to-send ages above 250 ms (counted in every report, pipeline-only and with render cost).
 
-**Next actions after the v5 matrix:**
-1. Build the before-vs-after table (v3 old filter, v4 stall-affected cases if any, v5), update docs/test_register.md and docs/results_summary.md.
-2. Parts 3, 4 and 5 as in the last instructions (honest simulation; short-loss recovery and source switching; Gazebo closed loop and the GUI recording commands). Each run with an evidence package.
-3. Open decisions (recorded, not changed): Land vs AltHold for test flights with a safety pilot (FS_EKF_ACTION stays 1); the filter prior re-fit from real flight logs; the velocity accuracy from real VIO.
+**Not done (in order):**
+1. Read the v7 matrix; build the before-vs-after table (v3, v5 h0.5 and h1.0, v6 h0.5, v7); update `docs/test_register.md` and `docs/results_summary.md`. The filter stays NOT a pass unless every case is 90-99 % coverage with mean NEES 1.5-3.
+2. Consolidate the runners (closed_loop v3-v7) and filter modules (vnav_pf, vnav_pf_v4) into one each, with options that reproduce the v7 results; archive the old versions; keep every test; re-run one short case to show the same result.
+3. Part 3: honest simulation (map vs view differences, boresight, AGL error, timestamp jitter, look-alike map), coverage re-checked there.
+4. Part 4: short-loss recovery and source switching (RC option 90).
+5. Part 5: Gazebo closed loop and the prepared GUI recording commands.
+
+**Open decisions (recorded, not changed):** Land vs AltHold for test flights with a safety pilot (FS_EKF_ACTION stays 1); the filter prior re-fitted from real flight logs in Phases 7-9; the velocity accuracy (0.15 m/s, fitted from simulation) replaced by measured real-VIO values later.
 
 ---
 

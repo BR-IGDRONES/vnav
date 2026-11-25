@@ -30,6 +30,7 @@ import vnav_vps as vp
 import vnav_pf_v4 as pf
 import vnav_health as vh
 import vnav_world as vw
+import vnav_coast as vcoast
 
 HOME = (12.9716, 77.5946, 920.0)
 ENU = vnav_geo.LocalENU(*HOME)
@@ -243,6 +244,7 @@ def main():
     ticks = open(os.path.join(out, "ticks.jsonl"), "w")
     vps_log = []
     watch = StallWatch(out)
+    coast = vcoast.CoastTracker()
     frame_q = queue.Queue(maxsize=200)
     frame_stop = threading.Event()
     threading.Thread(target=frame_writer, args=(frame_q, out, frame_stop), daemon=True).start()
@@ -351,6 +353,7 @@ def main():
                     if "vio_model" not in st:
                         st["vio_model"] = VioErrorModel(scale_frac=args.vio_scale_pct / 100.0,
                                                         heading_bias_deg=args.vio_heading_deg, seed=args.seed + 7, E0=0.0, N0=0.0)
+                        st["vio_model"].stationary_no_noise = True     # no model noise when stationary (25 Nov)
                         st["prev_true"] = (tE_t, tN_t)
                     pE_, pN_ = st["prev_true"]
                     st["last_truth_d"] = (tE_t - pE_, tN_t - pN_)
@@ -393,7 +396,8 @@ def main():
                     else:
                         vps_busy += 1
             else:
-                filt.coast_diffuse(args.vio_max_speed, TICK)     # VIO off: spread grows with the maximum possible drift
+                # VIO off: spread grows with the maximum possible drift. On the ground the vehicle cannot move: no spread.
+                filt.coast_diffuse(args.vio_max_speed if agl > 1.0 else 0.0, TICK)
                 vE = vN = 0.0
                 vel_acc = VEL_ACC_COAST
                 vel_hist = []
@@ -440,7 +444,14 @@ def main():
                         lost_forced = True; events.append({"t": round(t_loop - t_start, 2), "type": "forced_lost_on"})
                 elif lost_forced:
                     lost_forced = False; events.append({"t": round(t_loop - t_start, 2), "type": "forced_lost_off"})
-            hs = hm.evaluate(t_frame_ns, est.sigma_m, est.multimodal, vio_flag if vio_flag is not None else "OFF", fix_age, agl, input_age)   # OFF = VIO not running below VIO_MIN_AGL (not a VIO loss)
+            hs = hm.evaluate(t_frame_ns, est.sigma_m, est.multimodal, vio_flag if vio_flag is not None else "OFF", fix_age, agl, input_age)
+            # coast limits (25 Nov): no accepted fix AND no VIO GOOD for too long -> DEGRADED / LOST, independent of sigma
+            fix_now = last_fix_mono is not None and (time.monotonic() - last_fix_mono) < 2 * TICK
+            coast_s = coast.update(TICK, fix_now, vio_flag == "GOOD")
+            new_state, why = coast.limit_state(hs.state)
+            if why:
+                hs.state = new_state
+                hs.reasons = list(hs.reasons) + [why]   # OFF = VIO not running below VIO_MIN_AGL (not a VIO loss)
             sh.set(E=est.E, N=est.N, sigma=gps_h_sigma, vE=vE, vN=vN, vel_acc=vel_acc, alt=HOME[2] + agl,
                    health=hs.state, t_mono=t_loop, send=stream_stop_t is None, lost=lost_forced)
 
@@ -506,7 +517,7 @@ def main():
                    "pf_sigma": round(est.sigma_m, 3), "vio": vio_flag, "health": hs.state,
                    "fix_age": None if fix_age is None else round(fix_age, 2), "ekf_EN": ekf_EN,
                    "cov": [round(float(cov2[0, 0]), 4), round(float(cov2[0, 1]), 4), round(float(cov2[1, 1]), 4)],
-                   "gps_h_sigma": round(gps_h_sigma, 3),
+                   "gps_h_sigma": round(gps_h_sigma, 3), "coast_s": round(coast_s, 2),
                    "est": st["est"], "mode": st["mode"], "tick_ms": round((time.monotonic() - t_loop) * 1000, 1)}
             if tr is not None:
                 tE_l, tN_l = te_[0], te_[1]

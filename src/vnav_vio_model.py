@@ -32,13 +32,16 @@ class VioErrorModel:
         self.E = float(E0); self.N = float(N0)
         self.prev_t = None
         self.buffer = []
+        self.stationary_no_noise = False
 
     def process(self, truth_dE, truth_dN, t_ns, dt_s, flag="GOOD"):
         """truth_dE, truth_dN: SIM truth displacement since the previous frame (m). Returns (sample, dE, dN)."""
         d = math.hypot(truth_dE, truth_dN)
         c, s = math.cos(self.heading_bias), math.sin(self.heading_bias)
-        dE = (1 + self.scale_frac) * (c * truth_dE - s * truth_dN) + self.rng.normal(0, self.noise_m)
-        dN = (1 + self.scale_frac) * (s * truth_dE + c * truth_dN) + self.rng.normal(0, self.noise_m)
+        still = self.stationary_no_noise and d < 1e-9
+        nz = 0.0 if still else self.noise_m          # a stationary vehicle has no displacement to report (opt-in)
+        dE = (1 + self.scale_frac) * (c * truth_dE - s * truth_dN) + self.rng.normal(0, nz)
+        dN = (1 + self.scale_frac) * (s * truth_dE + c * truth_dN) + self.rng.normal(0, nz)
         self.E += dE; self.N += dN
         vE = dE / dt_s if dt_s > 0 else 0.0; vN = dN / dt_s if dt_s > 0 else 0.0
         smp = ModelSample(int(t_ns), self.E, self.N, vE, vN, flag)

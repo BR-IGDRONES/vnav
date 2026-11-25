@@ -807,3 +807,17 @@ Not done: failsafes (a) drop 25/50/75 %, (b) forced LOST, (c) stream stop; sourc
 - **v6_h0.5_s1.5** (corrected filter, short route): coverage on the 95 % ellipse 100 %; median NEES 0.52, mean 0.58. For a calibrated 2-D filter the median NEES is about 1.39, so this filter is now too WIDE (conservative). It passes the coverage criterion but its reported uncertainty is about twice the real error. Calibration target to be kept in the v5 matrix review.
 - Frame-to-send ages above 250 ms in that case: 20 of 3,260 complete GPS_INPUT sends, maximum 389 ms. No watchdog stall was logged. The age is measured from the start of the tick that produced the state, so the tail is the slowest tick (up to 237 ms; median tick 59 ms) plus sender wait. Counted and flagged in the report.
 - The sends file of that run was cut short at the end (the runner's end-of-run write did not finish). `scripts/make_run_report_v2.py` reads it leniently and says so in the report. The v5 runs use the same runner; their reports should be regenerated with v2 after the matrix.
+
+## VPS fix-error correlation and how the filter handles it (26 Nov 2026)
+
+Measured from logged VPS fixes (`scripts/vps_error_correlation.py`, truth at capture time; not used inside the filter):
+
+| run | fixes | total sd E / N (m) | lag-1 rho E / N | bias sd E / N (m) | uncorrelated sd E / N (m) |
+|---|---|---|---|---|---|
+| v5_h0.5_s1.5 | 109 | 0.506 / 0.45 | 0.948 / 0.969 | 0.493 / 0.443 | 0.116 / 0.079 |
+| tune_nominal | 204 | 0.833 / 0.929 | 0.959 / 0.983 | 0.815 / 0.921 | 0.169 / 0.12 |
+| m_h1.0_s1.5 | 110 | 0.685 / 0.592 | 0.976 / 0.962 | 0.677 / 0.58 | 0.107 / 0.116 |
+
+Consecutive VPS fixes are 95-98 % correlated: the fix error is bias-dominated (slowly varying, from the shared tilt and map offset). The uncorrelated part is about 0.1 m per axis.
+
+How the filter handles it: the posterior is floored at the BIAS part of the fix error (0.5 m per axis), not the total (0.9 m). Averaging fixes as if independent would over-shrink the spread; the floor stops that. Tuning (one short case each): floor 0.4 m and 0.5 m gave the same coverage (100 %) and similar NEES, so the floor is not the main source of width; the 2 % scale prior was (1 % gives mean NEES 1.54). The floor is one fixed setting for all v7 cases.

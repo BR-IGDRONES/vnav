@@ -47,3 +47,17 @@ Remaining cases (fixed filter; injected heading 0.5, 1.0, 2.0 deg and scale 0.5,
 25/50/75 %) are filled in when they finish. See docs/test_register.md.
 
 **Reading the coverage numbers (correction, 25 Nov 2026):** a low percentage means the filter is over-confident (errors larger than its reported spread), not too wide. The scale 0.5 % row is over-confident as well.
+
+## VPS fix-error correlation and how the filter handles it (26 Nov 2026)
+
+Measured from logged VPS fixes (`scripts/vps_error_correlation.py`, truth at capture time; not used inside the filter):
+
+| run | fixes | total sd E / N (m) | lag-1 rho E / N | bias sd E / N (m) | uncorrelated sd E / N (m) |
+|---|---|---|---|---|---|
+| v5_h0.5_s1.5 | 109 | 0.506 / 0.45 | 0.948 / 0.969 | 0.493 / 0.443 | 0.116 / 0.079 |
+| tune_nominal | 204 | 0.833 / 0.929 | 0.959 / 0.983 | 0.815 / 0.921 | 0.169 / 0.12 |
+| m_h1.0_s1.5 | 110 | 0.685 / 0.592 | 0.976 / 0.962 | 0.677 / 0.58 | 0.107 / 0.116 |
+
+Consecutive VPS fixes are 95-98 % correlated: the fix error is bias-dominated (slowly varying, from the shared tilt and map offset). The uncorrelated part is about 0.1 m per axis.
+
+How the filter handles it: the posterior is floored at the BIAS part of the fix error (0.5 m per axis), not the total (0.9 m). Averaging fixes as if independent would over-shrink the spread; the floor stops that. Tuning (one short case each): floor 0.4 m and 0.5 m gave the same coverage (100 %) and similar NEES, so the floor is not the main source of width; the 2 % scale prior was (1 % gives mean NEES 1.54). The floor is one fixed setting for all v7 cases.

@@ -113,11 +113,50 @@ def vps_worker(jobs, results, stop, prof, matcher, world_map):
             job = jobs.get(timeout=0.2)
         except queue.Empty:
             continue
-        img, t_ns, agl, prior, sig = job
+        img, t_ns, agl, prior, sig, truth = job
         t0 = time.monotonic()
         fx = vp.localize(img, t_ns, agl, prof, MAP_R, world_map, E0, N_TOP, prior, sig, matcher=matcher)
-        results.put((t_ns, fx, (time.monotonic() - t0) * 1000.0))
+        results.put((t_ns, fx, (time.monotonic() - t0) * 1000.0, truth))
 
+
+class StallWatch:
+    """Diagnostics for the 759 ms frame-to-send spike (24 Nov). Main loop calls beat() each tick.
+    A watchdog thread writes every thread's stack when the main loop has not beaten for STALL_S,
+    and a gc callback logs collections longer than 50 ms. Nothing here changes the chain."""
+    STALL_S = 0.3
+
+    def __init__(self, out):
+        import gc, traceback
+        self.out = out; self.last = time.monotonic(); self.dumped_for = None; self.n = 0
+        self.log = open(os.path.join(out, "stall_log.jsonl"), "w")
+        self._gc_t = None
+        def cb(phase, info):
+            if phase == "start":
+                self._gc_t = time.monotonic()
+            elif phase == "stop" and self._gc_t is not None:
+                d = time.monotonic() - self._gc_t
+                if d > 0.05:
+                    self.log.write(json.dumps({"event": "gc", "gen": info.get("generation"), "ms": round(d * 1000, 1)}) + "\n")
+                    self.log.flush()
+        gc.callbacks.append(cb)
+        self._tb = traceback
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def beat(self):
+        self.last = time.monotonic()
+
+    def _run(self):
+        import sys
+        while True:
+            time.sleep(0.05)
+            gap = time.monotonic() - self.last
+            if gap > self.STALL_S and self.dumped_for != self.last:
+                self.dumped_for = self.last
+                self.n += 1
+                frames = sys._current_frames()
+                stacks = {str(tid): "".join(self._tb.format_stack(f)[-6:]) for tid, f in frames.items()}
+                self.log.write(json.dumps({"event": "stall", "gap_ms": round(gap * 1000, 1), "stacks": stacks}) + "\n")
+                self.log.flush()
 
 def main():
     ap = argparse.ArgumentParser()
@@ -127,6 +166,10 @@ def main():
     ap.add_argument("--lost-for", type=float, default=0.0)
     ap.add_argument("--stream-stop", type=float, default=None, help="s after route start: stop GPS_INPUT")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--pf-scale-sd", type=float, default=0.0,
+                    help="filter prior: per-particle VIO scale spread (fraction). 0 = original filter")
+    ap.add_argument("--pf-heading-deg", type=float, default=0.0,
+                    help="filter prior: per-particle VIO heading spread (deg). 0 = original filter")
     ap.add_argument("--vio", choices=["image", "model"], default="image",
                     help="image: image-based VIO (vnav_vio). model: VIO ERROR MODEL on SIM truth displacement (labelled, not image-based)")
     ap.add_argument("--climb-only", action="store_true", help="stop once cruise AGL is reached")
@@ -150,7 +193,8 @@ def main():
     mlock = threading.Lock()
     matcher = vp.SiftMatcher()
     v = vio.InterimVio(fpx, track_scale=0.5, E0=0.0, N0=0.0)
-    filt = pf.ParticleFilter(n=600, init_EN=(0.0, 0.0), init_sigma_m=INIT_SIGMA_M, seed=args.seed + 1)
+    filt = pf.ParticleFilter(n=600, init_EN=(0.0, 0.0), init_sigma_m=INIT_SIGMA_M, seed=args.seed + 1,
+                             scale_sd=args.pf_scale_sd, heading_sd_rad=math.radians(args.pf_heading_deg))
     buf = pf.PoseBuffer(max_seconds=10.0)
     hm = vh.HealthMonitor((h_min, h_max))
     sh = Shared()
@@ -177,6 +221,8 @@ def main():
     th_send.start(); th_vps.start()
 
     ticks = open(os.path.join(out, "ticks.jsonl"), "w")
+    vps_log = []
+    watch = StallWatch(out)
     events = []
     acks = {}
     st = dict(truth=None, att=None, ekf=None, est=None, mode=None, armed=False)
@@ -251,6 +297,7 @@ def main():
     try:
         while True:
             t_loop = time.monotonic()
+            watch.beat()
             drain()
             if t_loop - t_start > MAX_RUN_S:
                 end_reason = "timeout"; break
@@ -281,6 +328,7 @@ def main():
                         st["vio_model"] = VioErrorModel(seed=args.seed + 7, E0=0.0, N0=0.0)
                         st["prev_true"] = (tE_t, tN_t)
                     pE_, pN_ = st["prev_true"]
+                    st["last_truth_d"] = (tE_t - pE_, tN_t - pN_)
                     model_out = st["vio_model"].process(tE_t - pE_, tN_t - pN_, t_frame_ns, TICK, flag="GOOD")
                     st["prev_true"] = (tE_t, tN_t)
                 if args.vio_attitude == "imu":
@@ -301,6 +349,8 @@ def main():
                 vN = sum(b for _, b in vel_hist) / (TICK * len(vel_hist))
                 vio_flag = vs.flag                       # GOOD / LOW_TEXTURE / LOST (string, as in run_flight)
                 vio_dbg = {"vio_dE": round(dE, 3), "vio_dN": round(dN, 3), "tracked": int(vs.tracked), "att_deg": [round(math.degrees(x), 2) for x in att_true]}
+                if args.vio == "model" and "last_truth_d" in st:
+                    vio_dbg["truth_dE"], vio_dbg["truth_dN"] = [round(x, 3) for x in st["last_truth_d"]]
                 if k % 5 == 0 and v.last_warped is not None:
                     # run evidence: north-up warped view every 5 ticks (0.5 s), small JPEG to fit the disk budget
                     os.makedirs(os.path.join(out, "frames"), exist_ok=True)
@@ -315,7 +365,7 @@ def main():
                         vps_reasons["outside_envelope"] = vps_reasons.get("outside_envelope", 0) + 1
                     elif jobs.empty():
                         est0 = filt.estimate(t_frame_ns)
-                        jobs.put((v.last_warped.copy(), t_frame_ns, agl, (est0.E, est0.N), max(est0.sigma_m, 5.0)))
+                        jobs.put((v.last_warped.copy(), t_frame_ns, agl, (est0.E, est0.N), max(est0.sigma_m, 5.0), (tE_t, tN_t)))
                     else:
                         vps_busy += 1
             else:
@@ -326,9 +376,16 @@ def main():
 
             # VPS results from the worker thread, applied with the delayed-fix shift
             while not results.empty():
-                t_f_ns, fx, comp_ms = results.get()
+                t_f_ns, fx, comp_ms, truth_f = results.get()
                 vps_lat.append(comp_ms)
                 vps_reasons[fx.reason] = vps_reasons.get(fx.reason, 0) + 1
+                # fix error against truth AT THE FRAME TIME (evidence for the VPS covariance; never fed back)
+                fix_err = math.hypot(fx.E - truth_f[0], fx.N - truth_f[1]) if fx.accepted else None
+                vps_log.append({"t": round(t_loop - t_start, 2), "accepted": bool(fx.accepted), "reason": fx.reason,
+                                "inliers": int(fx.inliers), "sigma_m": round(float(fx.sigma_m), 3) if fx.accepted else None,
+                                "err_m": None if fix_err is None else round(fix_err, 3),
+                                "E": round(fx.E, 3) if fx.accepted else None, "N": round(fx.N, 3) if fx.accepted else None,
+                                "truth_E": round(truth_f[0], 3), "truth_N": round(truth_f[1], 3)})
                 if fx.accepted:
                     status, _, _ = filt.apply_fix(t_frame_ns, fx.E, fx.N, fx.sigma_m, t_f_ns, buf)
                     if status == "accepted":
@@ -475,6 +532,9 @@ def main():
                "vps_applied_first": apply_log[:20]}
     json.dump(summary, open(os.path.join(out, "summary.json"), "w"), indent=1)
     json.dump(events, open(os.path.join(out, "events.json"), "w"), indent=1)
+    with open(os.path.join(out, "vps.jsonl"), "w") as fh:
+        for r_ in vps_log:
+            fh.write(json.dumps(r_) + "\n")
     json.dump([{"t_mono": round(t, 3), "age_ms": round(a, 1), "health": h} for t, a, h in sent_log],
               open(os.path.join(out, "gps_input_sends.json"), "w"))
     print(json.dumps(summary, indent=1))

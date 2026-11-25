@@ -54,20 +54,38 @@ class Estimate:
 
 
 class ParticleFilter:
-    def __init__(self, n=600, init_EN=(0.0, 0.0), init_sigma_m=5.0, seed=0, sigma_per_m=0.05, floor_m=0.05):
+    def __init__(self, n=600, init_EN=(0.0, 0.0), init_sigma_m=5.0, seed=0, sigma_per_m=0.05, floor_m=0.05,
+                 scale_sd=0.0, heading_sd_rad=0.0):
+        """scale_sd, heading_sd_rad: systematic motion-error hypotheses carried per particle (prior, not truth).
+        Each particle gets its own scale factor s ~ N(1, scale_sd) and heading offset h ~ N(0, heading_sd_rad).
+        Its displacement is s * R(h) * (dE, dN). Spread then grows with distance travelled, as a bias does.
+        Defaults (0) keep the original behaviour."""
         self.rng = np.random.default_rng(seed)
         self.n = int(n)
         self.p = self.rng.normal(0, 1, (self.n, 2)) * init_sigma_m + np.array(init_EN, float)
         self.w = np.full(self.n, 1.0 / self.n)
         self.sigma_per_m = sigma_per_m
         self.floor_m = floor_m
+        self.scale_sd = float(scale_sd); self.heading_sd = float(heading_sd_rad)
+        self._draw_hypotheses(np.arange(self.n))
         self.resamples = 0; self.injections = 0; self.gated = 0; self.accepted = 0
+
+    def _draw_hypotheses(self, idx):
+        if not hasattr(self, "s"):
+            self.s = np.ones(self.n); self.h = np.zeros(self.n)
+        self.s[idx] = 1.0 + (self.rng.normal(0, self.scale_sd, len(idx)) if self.scale_sd > 0 else 0.0)
+        self.h[idx] = self.rng.normal(0, self.heading_sd, len(idx)) if self.heading_sd > 0 else 0.0
 
     # -------- predict
     def predict(self, dE, dN):
         d = math.hypot(dE, dN)
         sd = self.sigma_per_m * d + self.floor_m
-        self.p = self.p + np.array([dE, dN]) + self.rng.normal(0, sd, self.p.shape)
+        if self.scale_sd > 0 or self.heading_sd > 0:
+            c, sn = np.cos(self.h), np.sin(self.h)
+            mE = self.s * (c * dE - sn * dN); mN = self.s * (sn * dE + c * dN)
+            self.p = self.p + np.stack([mE, mN], axis=1) + self.rng.normal(0, sd, self.p.shape)
+        else:
+            self.p = self.p + np.array([dE, dN]) + self.rng.normal(0, sd, self.p.shape)
 
     # -------- estimate
     def estimate(self, t_ns):
@@ -113,6 +131,7 @@ class ParticleFilter:
             k = int(INJECT_FRACTION * self.n)
             idx = self.rng.choice(self.n, k, replace=False)
             self.p[idx] = self.rng.normal(0, fix_sigma_m, (k, 2)) + np.array([sE, sN])
+            self._draw_hypotheses(idx)
             self.w[idx] = 1.0 / self.n
             self.w = self.w / self.w.sum()
             self.injections += 1
@@ -126,5 +145,7 @@ class ParticleFilter:
         c = np.cumsum(self.w); c[-1] = 1.0
         idx = np.searchsorted(c, positions)
         self.p = self.p[idx]
+        if hasattr(self, "s"):
+            self.s = self.s[idx]; self.h = self.h[idx]
         self.w = np.full(self.n, 1.0 / self.n)
         self.resamples += 1

@@ -741,3 +741,22 @@ Not done: failsafes (a) drop 25/50/75 %, (b) forced LOST, (c) stream stop; sourc
 - Fix: `scripts/mavproxy_vnav.py` runs MAVProxy unchanged except that the default type is `MAV_TYPE_QUADROTOR`. No venv file is changed. Verified: `mode GUIDED` gives "Got COMMAND_ACK: DO_SET_MODE: ACCEPTED" and "Mode GUIDED".
 
 **Venv protection.** `requirements-lock.txt` (frozen working set, numpy 1.26.4, pymavlink 2.4.50, MAVProxy 1.8.75; OpenCV excluded). `pip-constraints.txt` makes pip refuse opencv-python, opencv-contrib-python and the headless variants (dry run: refused). `tests/test_opencv_build.py` fails if cv2 does not report GStreamer YES or is loaded from the venv.
+
+## 5V. Filter uncertainty check, watchdog and open decisions (25 Nov 2026)
+
+**Filter uncertainty: NOT a pass.** Coverage of the 95 % ellipse (NEES <= 5.99) is 19-63 % on the runs checked so far, against the MoP 9.2 target of 90 %.
+- Metric: the old check (error <= 2 x sqrt(trace)) is not a 2-D coverage. Corrected metric: NEES from the full 2x2 covariance (runs from 25 Nov log it).
+- Measured causes (from the logged data, not tuned against truth inside the filter):
+  1. Start of the route, before any VPS fix: the filter is about 10 m off while its spread is 2-5 m. The VIO error accumulated during the climb is not represented.
+  2. After fixes: the posterior spread (about 0.4 m per axis) is smaller than the fitted VPS error (0.64 m per axis, 110 fixes, rms per axis). The filter is overconfident between and after fixes.
+- Changes made: per-particle VIO scale and heading hypotheses (optional in the filter; the case runner uses a FIXED prior of 2 % scale and 1.5 deg heading, not the injected error); VPS sigma fixed at 0.9 m per axis from the fit (the old footprint heuristic gave about 7 m, too wide); full covariance logged every tick.
+- VPS fit (tune_nominal, 204 accepted fixes): rms 0.83 m (E), 0.93 m (N); inlier count does not predict the error (correlation -0.04). Recorded in scripts/tune_from_logs.py output.
+- **GPS_INPUT horizontal accuracy:** ArduPilot 4.7.3 stores it as `state.horizontal_accuracy` (libraries/AP_GPS/AP_GPS_MAV.cpp:102). EKF3 uses it as the horizontal position measurement noise, one value for both axes, floored at `_gpsHorizPosNoise` and capped at 100 m (libraries/AP_NavEKF3/AP_NavEKF3_Measurements.cpp:621-628). We send the 1-sigma of the major axis (sqrt of the largest covariance eigenvalue).
+- Velocity accuracy: still the assumed 0.3 m/s (not yet fitted from logs). Open.
+
+**Watchdog and latency.** The 759 ms frame-to-send value in the forced-LOST run was a main-loop stall of 0.77 s at t = 261 s (AGL 41 m, no VPS activity, no events). The sender was not at fault: it kept sending the last state, so the age grew by 100 ms per send until the loop resumed. The cause is not yet established. The runner now writes a stall log (all thread stacks when the loop is silent for 300 ms) and logs garbage-collection pauses above 50 ms (stall_log.jsonl in each run folder). tegrastats is logged in every case folder.
+
+**Open decisions for you (not changed):**
+1. FS_EKF_ACTION: kept at 1 (Land). Choice for test flights with a safety pilot: Land, or AltHold (hold position and wait for the pilot). Your decision.
+2. Which filter prior to use in the real system: the scale and heading prior values come from the logged VIO error. The real VIO error will differ; the prior must be re-fitted from real flight logs.
+3. Velocity accuracy source (assumed 0.3 m/s): fit from logs or measure on real VIO.

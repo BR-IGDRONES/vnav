@@ -760,3 +760,10 @@ Not done: failsafes (a) drop 25/50/75 %, (b) forced LOST, (c) stream stop; sourc
 1. FS_EKF_ACTION: kept at 1 (Land). Choice for test flights with a safety pilot: Land, or AltHold (hold position and wait for the pilot). Your decision.
 2. Which filter prior to use in the real system: the scale and heading prior values come from the logged VIO error. The real VIO error will differ; the prior must be re-fitted from real flight logs.
 3. Velocity accuracy source (assumed 0.3 m/s): fit from logs or measure on real VIO.
+
+## 5W. Old-filter matrix results and two runner defects (25 Nov 2026)
+
+- **Stall cause (evidence: stall_log.jsonl of v3_drop50):** every main-loop stall (300-345 ms, five in that run) had the main thread inside `cv2.imwrite` of a camera frame. The frame dump ran in the tick loop; SD-card writes stalled the loop. Fixed in `sitl/closed_loop_v5.py` by a background frame writer. The v3 and v4 runs had the same defect; their latency maxima are affected by it.
+- **v3_drop50 is invalid as evidence:** the stalls made the run miss its route window (timeout at 480 s, route 3677 ticks, 10 of 404 VPS fixes accepted). Re-run as v5_drop50.
+- **v3_drop75: filter divergence during landing.** Accurate (0.5-0.9 m) until about 350 s; then coasting below the VPS band with no VIO below 60 m, with the coast spread of 0.02 m per tick. The filter's spread stayed near 1.9 m while the vehicle moved about 290 m; the EKF failsafe fired at 415 s. The coverage number of this run (70.9 %) is meaningless because the error is 447 m at the end. The corrected coast spread (max speed x dt) addresses this gap; re-run as v5_drop75.
+- Old-filter matrix (before), full-covariance coverage on the 95 % ellipse, short routes: heading 0.5 deg 70.0 %, 1.0 deg 62.8 %, 2.0 deg 28.3 %; scale 0.5 % 10.8 %, 3 % 20.2 %. Full-length: nominal 6.7 %, drop 25 % 2.2 %, drop 50 % 1.7 % (invalid, stalls), drop 75 % 70.9 % (diverged, meaningless). None passes.

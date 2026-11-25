@@ -45,3 +45,5 @@ the 95 % ellipse (NEES <= 5.991, chi-square, 2 dof). Older runs log only sqrt(tr
 
 Remaining cases (fixed filter; injected heading 0.5, 1.0, 2.0 deg and scale 0.5, 1.5, 3 %; full-length nominal and fix removal
 25/50/75 %) are filled in when they finish. See docs/test_register.md.
+
+**Reading the coverage numbers (correction, 25 Nov 2026):** a low percentage means the filter is over-confident (errors larger than its reported spread), not too wide. The scale 0.5 % row is over-confident as well.

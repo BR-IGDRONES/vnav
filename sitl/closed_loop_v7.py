@@ -142,6 +142,7 @@ class StallWatch:
         self.out = out; self.last = time.monotonic(); self.dumped_for = None; self.n = 0
         self.log = open(os.path.join(out, "stall_log.jsonl"), "w")
         self._gc_t = None
+        self.paused = False
         def cb(phase, info):
             if phase == "start":
                 self._gc_t = time.monotonic()
@@ -157,10 +158,16 @@ class StallWatch:
     def beat(self):
         self.last = time.monotonic()
 
+    def stop(self):
+        """Called when the flight loop has ended. The end-of-run file writes are not flight-loop stalls."""
+        self.paused = True
+
     def _run(self):
         import sys
         while True:
             time.sleep(0.05)
+            if self.paused:
+                continue
             gap = time.monotonic() - self.last
             if gap > self.STALL_S and self.dumped_for != self.last:
                 self.dumped_for = self.last
@@ -545,6 +552,7 @@ def main():
         return None if not len(a) else round(float(np.percentile(a, q)), 3)
     ekf_e = [r["ekf_err"] for r in route if r.get("ekf_err") is not None]
     pf_e = [r["pf_err"] for r in route if "pf_err" in r]
+    watch.stop()   # end-of-run writes (dataflash copy, sends file) are not flight-loop stalls
     cover = [1 if r["pf_err"] <= 2 * r["pf_sigma"] else 0 for r in route if "pf_err" in r]
     jumps = []
     for a, b in zip(recs[:-1], recs[1:]):

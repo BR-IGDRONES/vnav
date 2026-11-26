@@ -24,6 +24,7 @@ from pymavlink import mavutil
 import vnav_sitl as s
 import vnav_mavlink as vm
 import vnav_geo
+from vnav_truth import TruthBlend
 import vnav_profile as vpf
 import vnav_vio as vio
 import vnav_vps as vp
@@ -41,6 +42,11 @@ MAP_R = 0.5
 WORLD_PX = 3000
 E0, N_TOP = -750.0, 750.0
 GUIDED, LAND = 4, 9
+
+
+def guidance_allowed(mode):
+    """Guidance (position targets) only while the vehicle is in GUIDED (S-1b): after an EKF failsafe LAND the runner must not keep steering."""
+    return mode == GUIDED
 POS_ONLY = 3576               # position-only setpoint type mask
 TICK = 0.1
 SEND_HZ = 10.0
@@ -267,7 +273,7 @@ def main():
     threading.Thread(target=frame_writer, args=(frame_q, out, frame_stop), daemon=True).start()
     events = []
     acks = {}
-    st = dict(truth=None, att=None, ekf=None, est=None, mode=None, armed=False)
+    st = dict(truth=None, att=None, ekf=None, est=None, mode=None, armed=False, truth_blend=TruthBlend(alpha=0.3))
     t_start = time.monotonic()
     vps_attempt = vps_busy = vps_ok = 0
     vps_reasons = {}
@@ -301,9 +307,8 @@ def main():
                         # velocity is m/s (NED). Between position updates the position is propagated with it (labelled).
                         E_, N_, _ = ENU.from_geodetic(lat_d, lon_d, x.alt)
                         st["pos_key"] = key
-                        st["enu_last"] = (E_, N_, x.alt - HOME[2])
-                        st["enu_t"] = now_m
-                        st["vel"] = (x.ve, x.vn, -x.vd)
+                        # S-3: blended truth (propagated with the SIM velocity; corrected a fraction of the way to each sample)
+                        st["truth_blend"].sample((E_, N_, x.alt - HOME[2]), (x.ve, x.vn, -x.vd), now_m)
                 elif ty == "ATTITUDE":
                     st["att"] = (x.roll, x.pitch, x.yaw)
                 elif ty == "GLOBAL_POSITION_INT":
@@ -325,12 +330,7 @@ def main():
 
     def truth_enu():
         """Truth position (ENU about home), propagated from the last SIM position update with SIM velocity."""
-        if st.get("enu_last") is None:
-            return None
-        dt_ = time.monotonic() - st["enu_t"]
-        E_, N_, U_ = st["enu_last"]
-        ve_, vn_, vu_ = st["vel"]
-        return (E_ + ve_ * dt_, N_ + vn_ * dt_, U_ + vu_ * dt_)
+        return st["truth_blend"].at(time.monotonic())
 
     def send_cmd(cmd, *p):
         pp = list(p) + [0] * (7 - len(p))
@@ -534,7 +534,7 @@ def main():
                             send_cmd(mavutil.mavlink.MAV_CMD_DO_SET_MODE, 1, LAND)
                             phase, t_phase = "land", t_loop
                             events.append({"t": round(t_loop - t_start, 2), "type": "route_done_land"})
-                    if phase == "route" and t_loop - t_phase >= 1.0:
+                    if phase == "route" and t_loop - t_phase >= 1.0 and guidance_allowed(st["mode"]):
                         wE, wN = ROUTE[route_i]
                         wlat, wlon, _ = ENU.to_geodetic(wE, wN, 0.0)
                         with mlock:

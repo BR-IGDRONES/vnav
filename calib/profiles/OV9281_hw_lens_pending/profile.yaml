@@ -1,0 +1,50 @@
+profile_id: OV9281_hw_lens_pending
+version: 1
+approval_level: hardware-detected, uncalibrated
+use: bench verification of the OV9281 capture path and tracking only. Not for navigation, not for metric accuracy claims. Not the active profile (calib/ACTIVE_PROFILE unchanged).
+created: '2026-11-26'
+camera:
+  model: Arducam OV9281 (B0223, Jetson version), global shutter mono
+  device: /dev/video0
+  v4l2_driver_name: arducam-csi2 10-000c
+  i2c_bus: 10
+  i2c_address: '0x0c'
+  csi_connector: UNKNOWN (operator to report; the label was not given)
+  argus_sensor_id: null
+lens:
+  model: "PENDING (operator to report: field of view 83 or 110 deg, IR-cut filter or not)"
+  focal_mm_nominal: null
+  note: The focal length is set from the operator's answer. Until then the intrinsics are null and nothing metric may be computed.
+capture:
+  backend: v4l2
+  device: /dev/video0
+  pixel_format: GREY (GRAY8, 8-bit)
+  width: 1280
+  height: 800
+  measured_fps: 79.91
+  measured_frame_interval_ms: 12.514
+  timestamp_source: V4L2 buffer timestamp, ts-monotonic, ts-src-eof (end of frame), CLOCK_MONOTONIC
+  driver_frame_rate_control_value: 50 (reported by the control; not the delivered rate)
+config:
+  width: 1280
+  height: 800
+  fps: 79.91
+  processing: grayscale for tracking
+  exposure_control: exposure (V4L2 control, range 1-65523; default 681 at read-out)
+  gain_control: analogue_gain (100-1500; 100 at read-out)
+  trigger_mode: available, off at read-out
+calibration_status: 'NOT calibrated. No intrinsics. Labelled hardware-detected, uncalibrated.'
+intrinsics:
+  model: pinhole, not yet known
+  fx_px: null
+  fy_px: null
+  cx_px: null
+  cy_px: null
+  distortion: null
+  validated: false
+static_mask:
+  units: full-sensor pixels, 1280x800, origin top-left
+  polygons_full_res_px: []
+evidence:
+  detection: logs/ov9281_bringup/ (to be written in this session)
+  timing_60s: logs/v4l2_ts_ov9281_60s.txt

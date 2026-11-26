@@ -57,3 +57,36 @@ class GrayCapture:
 
     def stop(self):
         self.pipe.set_state(Gst.State.NULL)
+
+
+class V4L2GrayCapture:
+    """V4L2 mono capture (vnav_v4l2.V4L2Mono, kernel buffer timestamps). Same read() contract as GrayCapture:
+    (gray HxW uint8, timestamp_ns, receive_ns). For the timestamp, pts_ns is the KERNEL timestamp (CLOCK_MONOTONIC,
+    end of frame), not the arrival time. Streaming starts in __init__; start() is kept for interface parity."""
+    def __init__(self, profile, max_buffers=8):
+        from vnav_v4l2 import V4L2Mono
+        self.profile = profile
+        cap = profile["capture"]
+        self.cam = V4L2Mono(cap["device"], cap["width"], cap["height"], fourcc="GREY", nbuf=max_buffers)
+        self.last_seq = None
+
+    def start(self):
+        return None
+
+    def read(self):
+        frame, ts_ns, recv = self.cam.read()
+        self.last_seq = self.cam.last_seq
+        return frame, ts_ns, recv
+
+    def stop(self):
+        self.cam.close()
+
+
+def open_capture(profile, **kw):
+    """Selects the capture path from the profile: capture.backend = 'v4l2' or 'argus' (default argus)."""
+    backend = (profile.get("capture") or {}).get("backend", "argus")
+    if backend == "v4l2":
+        return V4L2GrayCapture(profile, max_buffers=kw.get("max_buffers", 8))
+    if backend == "argus":
+        return GrayCapture(profile, **kw)
+    raise ValueError(f"unknown capture backend {backend!r} in profile {profile.get('profile_id')}")

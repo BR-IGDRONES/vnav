@@ -10,7 +10,7 @@ import argparse, datetime as dt, json, os, statistics, subprocess, sys, threadin
 sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 import cv2
 from vnav_profile import load_profile
-from vnav_capture import GrayCapture
+from vnav_capture import GrayCapture, open_capture
 from vnav_tracker import FeatureTracker, StillWriter, draw
 from vnav_logging import check_write
 from vnav_profile import static_mask
@@ -24,9 +24,10 @@ ap.add_argument("--save-every", type=float, default=4.0)
 ap.add_argument("--max-corners", type=int, default=300)
 ap.add_argument("--label", default="")
 ap.add_argument("--redetect", type=int, default=120, help="re-detect when tracks fall below this")
+ap.add_argument("--profile", default=None, help="camera profile id (default: calib/ACTIVE_PROFILE; not switched by this tool)")
 a = ap.parse_args()
 
-prof = load_profile()
+prof = load_profile(a.profile)
 FRAME_MS = 1000.0 / prof["config"]["fps"]
 run_id = dt.datetime.now().strftime("%Y%m%d_%H%M%S") + "_track"
 run_dir = os.path.expanduser(f"~/vnav/logs/{run_id}")
@@ -68,7 +69,7 @@ def caption(res, n):
 
 
 def worker():
-    cap = GrayCapture(prof); cap.start()
+    cap = open_capture(prof); cap.start()
     _sh = (int(prof['config']['height'] * a.scale), int(prof['config']['width'] * a.scale))
     trk = FeatureTracker(max_corners=a.max_corners, redetect_below=a.redetect, static_mask=static_mask(prof, _sh))
     writer = StillWriter()
@@ -88,6 +89,8 @@ def worker():
         if last_recv is not None:
             stats["loop_gaps"].append((recv_ns - last_recv) / 1e6)
         last_pts, last_recv = pts_ns, recv_ns
+        if prof["capture"]["backend"] == "v4l2":   # kernel end-of-frame timestamp and receive time, same clock
+            stats.setdefault("kernel_to_recv_ms", []).append((recv_ns - pts_ns) / 1e6)
         if n % a.every == 0:
             small = gray if a.scale == 1.0 else cv2.resize(gray, None, fx=a.scale, fy=a.scale, interpolation=cv2.INTER_AREA)
             res = trk.update(small)
@@ -161,6 +164,7 @@ summary = {
     "frames_delivered": stats["frames"], "camera_frames_missing_est": stats["camera_missing"],
     "loop_fps": round(stats["frames"] / stats["elapsed"], 2), "track_rate_hz": round(stats["tracked_runs"] / stats["elapsed"], 2),
     "pts_gaps_over_50ms": sum(1 for g in stats["pts_gaps"] if g > 50), "pts_max_gap_ms": round(max(stats["pts_gaps"]), 1) if stats["pts_gaps"] else None,
+    "kernel_ts_base": (None if not stats.get("kernel_to_recv_ms") else {"note": "driver timestamps are on a base offset from CLOCK_MONOTONIC; only jitter is a latency measure", "base_offset_ms_median": round(statistics.median(stats["kernel_to_recv_ms"]), 3), "jitter_about_median_ms": {"min": round(min(x - statistics.median(stats["kernel_to_recv_ms"]) for x in stats["kernel_to_recv_ms"]), 3), "p50": 0.0, "p99": round(sorted(x - statistics.median(stats["kernel_to_recv_ms"]) for x in stats["kernel_to_recv_ms"])[int(0.99*len(stats["kernel_to_recv_ms"]))-1], 3), "max": round(max(x - statistics.median(stats["kernel_to_recv_ms"]) for x in stats["kernel_to_recv_ms"]), 3)}}),
     "loop_gaps_over_50ms": sum(1 for g in stats["loop_gaps"] if g > 50), "loop_gap_ms_max": round(max(stats["loop_gaps"]), 1) if stats["loop_gaps"] else None,
     "flags": stats["flags"],
     "flag_share_GOOD": round(stats["flags"]["GOOD"] / max(1, stats["tracked_runs"]), 3),

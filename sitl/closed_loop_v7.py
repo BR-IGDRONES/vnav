@@ -50,6 +50,12 @@ VEL_ACC_FLYING = 0.3          # m/s, assumed VIO velocity accuracy (not measured
 VEL_ACC_COAST = 0.1           # m/s, on the ground the vehicle is stationary (assumed velocity accuracy, stated)
 VPS_EVERY = 10
 MAX_RUN_S = 480.0
+DISARM_END_S = 5.0   # route phase ends this long after the vehicle is disarmed (failsafe landing)
+
+
+def disarmed_in_route(armed, disarm_since, now, limit=DISARM_END_S):
+    """True when the route phase must end: the vehicle has been disarmed for longer than `limit` seconds."""
+    return (not armed) and disarm_since is not None and (now - disarm_since) > limit
 
 
 def ren_att(roll, pitch, yaw):
@@ -266,6 +272,7 @@ def main():
     vel_hist = []
     rw_off = np.zeros(3)
     phase = "pre"; t_phase = t_start
+    disarm_since = None
     route_i = 0; route_t0 = None
     lost_forced = False; stream_stop_t = None
     last_fix_mono = None
@@ -493,6 +500,13 @@ def main():
                     if args.climb_only:
                         end_reason = "climb_only"; break
             elif phase == "route":
+                if st["armed"]:
+                    disarm_since = None
+                elif disarm_since is None:
+                    disarm_since = t_loop
+                if disarmed_in_route(st["armed"], disarm_since, t_loop):
+                    events.append({"t": round(t_loop - t_start, 2), "type": "disarmed_in_route"})
+                    end_reason = "disarmed_in_route"; break
                 if tr is not None:
                     tE, tN = te_[0], te_[1]
                     wE, wN = ROUTE[route_i]

@@ -28,6 +28,15 @@ Test definitions: `docs/test_catalogue.md`. Root causes: `docs/health_board_root
 | I-2 | I | Report and video generator (per run) | PASS (checked per run; all demo and sweep runs) | | |
 | I-3 | I | Launchers and locks (run_instance.sh, lib_flight.sh, launch_unit.sh) | PASS (batch test 26 Nov, one exit-134 defect) | | logs/closed_loop/dummy_par_inst0,1 |
 
+## H-0: two SITL flights in parallel are not valid for full-length cases (found 26 Nov 12:11)
+
+| run (2 instances in parallel) | stop_reason | route ticks (solo: 1826 / 1833) | pipeline p99 ms (solo: 139 / 134) | frame-to-send max ms | EKF max m | sends >250 (render / pipeline) |
+|---|---|---|---|---|---|---|
+| sw_nominal | timeout (480 s wall limit) | 3338 | 220 | 409 | 83.2 | 178 / 7 |
+| sw_drop25 | timeout | 3362 | 223 | 464 | 111.3 | 188 / 16 |
+
+Cause: the runner's tick loop runs in wall-clock time with a 480 s limit. With two flights on 6 cores (load 14) every tick is slower, so the route cannot finish in time. These runs are discarded: moved to `logs/closed_loop_invalid_parallel/`. The sweep was restarted as one serial lane on instance 0. Parallel batches are allowed only for short routes and must not be used for the full-length cases.
+
 ## Known items (from the brief)
 
 | ID | Module | Item | Result | Key numbers | Triage |

@@ -1,6 +1,6 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (26 Nov 2026, 10:20)
+## RESUME HERE (26 Nov 2026, 11:00)
 
 **Simulation: stopped (no runs active).** The v7 matrix is finished for the full-length cases. Seed-1 short cases are postponed to an overnight run. Consolidation (merge closed_loop v3-v7, merge vnav_pf and vnav_pf_v4) and Parts 3-5 move to after the camera bring-up.
 
@@ -15,12 +15,19 @@
 
 **Running:** nothing.
 
-**Part B: OV9281 bring-up (MoP v2.0, Phase 1 steps 1.9-1.17): in progress.** Read-only findings so far:
-- Kernel 6.8.12-1021-tegra: as required.
-- 67 packages on hold. `arducam-nvidia-l4t-kernel` is installed but **not on hold** (version 6.8.12-tegra-39.2.1-20260929103746; the Knowledge Base records 20260824170248). Proposed command, not run: `sudo apt-mark hold arducam-nvidia-l4t-kernel`.
-- `/boot/extlinux/extlinux.conf` changed on 25 Nov 17:40. Default `JetsonIO` (was `primary`); overlay `tegra234-p3767-camera-p3768-arducam-dual.dtbo` (Knowledge Base: `imx477-dual`). Record copy in `backup/extlinux.conf.20261126_record`. Not reverted; not changed.
+**Part B: OV9281 bring-up (MoP v2.0, steps 1.9-1.17): steps 1.13-1.17 done, awaiting operator answers.** Record: `docs/ov9281_bringup.md`. Commit `f7e0e53`.
+- Detection: `/dev/video0` (`arducam-csi2 10-000c`, I²C 10-000c). **IMX477 not detected** (no device at 10-001a; `nvarguscamerasrc sensor-id=0`: "No cameras available"). Not fixed.
+- Formats: GREY 1280x800 / 1280x720 / 640x400; controls exposure, analogue_gain, frame_rate, trigger_mode.
+- Timing: 60 s, 4800 frames, 0 missing, 79.91 fps (interval 12.514 ms). 30 min, 144000 frames, 0 missing, same interval. Timestamps `ts-monotonic, ts-src-eof`, offset about 23.69 s from CLOCK_MONOTONIC (constant): only jitter is a latency measure.
+- Temperatures (30 min): CPU median 48 °C (max 48.7), Tj max 48.7 °C.
+- Capture: `src/vnav_v4l2.py` (direct V4L2, kernel timestamps); `open_capture` selects `capture.backend`. Profile `OV9281_hw_lens_pending` (uncalibrated, lens and intrinsics pending). `calib/ACTIVE_PROFILE` NOT changed.
+- Tracking run (30 s, headless, ceiling scene, page not in view): 0 missing, GOOD 91.5 %, processing p99 24.2 ms.
+- Unit suite: 76 tests OK.
+- Config: arducam kernel package not on hold (proposed `sudo apt-mark hold arducam-nvidia-l4t-kernel`, not run). extlinux default JetsonIO with arducam-dual overlay (KB says imx477-dual); not reverted.
 
-**Next actions (Part B):** dmesg and device detection; formats and controls; one GREY 1280x800 frame; 60 s V4L2 timing with the Appendix A script; IMX477 Argus check; capture path and profile; tracker run; 30 min long test. Questions to the operator: lens (83 or 110 deg, IR-cut or not), CSI connector label used, IMX477 still connected?
+**Questions for the operator (not guessed):** (1) lens: field of view 83° or 110°, and IR-cut filter or not; (2) CSI connector label used; (3) is the IMX477 still connected?
+
+**Next (after operator answers):** set the focal length from the lens answer; KB entries (proposed, await approval); the page-in-view tracker run; the apt hold (on approval); then Part A consolidation and Parts 3-5 as planned.
 
 **Open items:** seed-1 short cases (overnight); stall cause in v7 runs; drop25 borderline; drop50/75 too wide; apt hold on arducam kernel package; extlinux overlay change (Knowledge Base says imx477-dual, now arducam-dual); Part 3-5 and consolidation.
 

@@ -36,3 +36,14 @@ Status: FINAL for 26 Nov 2026 (demo-v2 NOT tagged: the merge condition is not me
 - Blocked or open: SAFETY S-1 (EKF failsafe LAND in one nominal repeat; the vehicle stayed in LAND for about 270 s), SAFETY S-2 (EKF jumps 18 m when GPS fixes resume after a 30 s loss), the filter width (all cases too wide), exit code 134 at shutdown, lens focal length pending, IMX477 not connected, focus-check tool still Argus-only.
 - Decisions needed from you: land or AltHold for test flights; linger for overnight runs; lens answer; Gazebo time box.
 - Tomorrow: investigate S-1 and S-2 first (log sent versus EKF velocity; dataflash innovations; a re-acquisition rule); then the calibration path; then the 3-repeat filter re-run after any change. No merge to main until S-1 and S-2 are closed.
+
+## Merge decision (recorded 26 Nov 2026, operator decision)
+
+The operator decided to merge dev into the trunk and tag demo-v2, with these open items listed as known limits of demo-v2:
+- S-1: EKF failsafe LAND in one nominal repeat; the vehicle stayed in LAND for about 270 s (open).
+- S-2: EKF position jump of 18.2 m when GPS fixes resume after a 30 s loss (open).
+- Filter width: coverage 100 % and too wide in every repeated case (open; re-fit on real flight data).
+
+Reasoning given by the operator: the merge condition was not broken by today's fixes. The filter verdict changed because of the stricter repeat rule R-1 (the single-run pass was judged on one run), and S-1 and S-2 already existed in demo-v1, so they are not regressions caused by today's changes. The earlier decision (no merge) is superseded by this one.
+
+Trunk note: the repository has no branch named "main"; the trunk is "master". The merge went into master.

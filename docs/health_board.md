@@ -103,7 +103,18 @@ Under R-1 no filter case has a repeat-based PASS today. The fixes do not change 
 
 ## 10. Merge decision (demo-v2)
 
-Condition: merge and tag only if nothing that passed before now fails. **Result: not met.** The nominal filter verdict passed as a single run in the matrix; under the repeat rule it is withdrawn (repeats 0.50-2.00, not repeatable). S-1 and S-2 are open safety findings. **No merge to main, no demo-v2 tag.** demo-v1 is unchanged.
+Condition: merge and tag only if nothing that passed before now fails. First assessment: not met (see below). **Superseded by the operator decision recorded at the end of this file: merge and tag demo-v2 with S-1, S-2 and the filter width listed as known limits.** The nominal filter verdict passed as a single run in the matrix; under the repeat rule it is withdrawn (repeats 0.50-2.00, not repeatable). S-1 and S-2 are open safety findings. **No merge to main, no demo-v2 tag.** demo-v1 is unchanged.
 
 ## What remains open
 S-1 and S-2 (safety); H-3 (exit 134); H-4 label; H-5 and H-6 (filter width, re-fit on real data); H-7 (lens); B-2 (focus tool); seed-1 short cases; N-1 to N-5; operator items.
+
+## Merge decision (recorded 26 Nov 2026, operator decision)
+
+The operator decided to merge dev into the trunk and tag demo-v2, with these open items listed as known limits of demo-v2:
+- S-1: EKF failsafe LAND in one nominal repeat; the vehicle stayed in LAND for about 270 s (open).
+- S-2: EKF position jump of 18.2 m when GPS fixes resume after a 30 s loss (open).
+- Filter width: coverage 100 % and too wide in every repeated case (open; re-fit on real flight data).
+
+Reasoning given by the operator: the merge condition was not broken by today's fixes. The filter verdict changed because of the stricter repeat rule R-1 (the single-run pass was judged on one run), and S-1 and S-2 already existed in demo-v1, so they are not regressions caused by today's changes. The earlier decision (no merge) is superseded by this one.
+
+Trunk note: the repository has no branch named "main"; the trunk is "master". The merge went into master.

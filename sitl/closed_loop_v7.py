@@ -209,7 +209,7 @@ def main():
     K = np.array([[fpx, 0, cx], [0, fpx, cy], [0, 0, 1.0]])
     world_map, _ = vw.make_world(size_px=(WORLD_PX, WORLD_PX), r_m_per_px=MAP_R, seed=1)
 
-    m = s.connect()
+    m = s.connect(os.environ.get("VNAV_CONN", "tcp:127.0.0.1:5760"))   # demo: MAVProxy hub on udpin:127.0.0.1:14560
     mlock = threading.Lock()
     matcher = vp.SiftMatcher()
     v = vio.InterimVio(fpx, track_scale=0.5, E0=0.0, N0=0.0)

@@ -40,6 +40,10 @@ json.dump({"run_id": run_id, "label": a.label, "profile_id": prof["profile_id"],
 lock = threading.Lock()
 latest = {"seq": 0, "small": None, "tracks": [], "res": None, "frame": -1}
 exposure = {"exp_us": None, "gain": None}
+from collections import deque
+recent_ts = deque(maxlen=120)      # (kernel or pipeline ts ns, receive ns) for live fps and jitter
+recent_proc = deque(maxlen=120)    # processing ms of recent tracked frames
+
 stop = threading.Event()
 stats = {"camera_missing": 0, "pts_gaps": [], "loop_gaps": [], "proc": [], "flags": {"GOOD": 0, "LOW_TEXTURE": 0, "LOST": 0},
          "tracked": [], "inlier": [], "fb": [], "resid": [], "stage": {}, "stills_submitted": 0}
@@ -48,18 +52,43 @@ stats = {"camera_missing": 0, "pts_gaps": [], "loop_gaps": [], "proc": [], "flag
 def poll_exposure():
     while not stop.is_set():
         try:
-            out = subprocess.run(["v4l2-ctl", "-d", "/dev/video0", "-C", "exposure,gain"],
+            ctl = "exposure,analogue_gain" if prof["capture"]["backend"] == "v4l2" else "exposure,gain"
+            out = subprocess.run(["v4l2-ctl", "-d", "/dev/video0", "-C", ctl],
                                  capture_output=True, text=True, timeout=2).stdout
             vals = dict(l.split(":") for l in out.strip().splitlines() if ":" in l)
             with lock:
-                exposure["exp_us"] = int(vals["exposure"]); exposure["gain"] = int(vals["gain"]) / 16.0
+                if prof["capture"]["backend"] == "v4l2":
+                    exposure["exp_us"] = None; exposure["ctrl"] = int(vals["exposure"]); exposure["gain"] = None
+                    exposure["agc"] = int(vals["analogue_gain"])
+                else:
+                    exposure["exp_us"] = int(vals["exposure"]); exposure["gain"] = int(vals["gain"]) / 16.0
         except Exception:
             pass
         stop.wait(1.0)
 
 
+def live_line():
+    """fps, processing latency and kernel-timestamp jitter over the last 120 frames (V4L2 backend)."""
+    ts = list(recent_ts); pr = list(recent_proc)
+    if len(ts) < 3:
+        return "fps n/a"
+    fps = (len(ts) - 1) / ((ts[-1][0] - ts[0][0]) / 1e9)
+    proc = statistics.median(pr) if pr else float("nan")
+    d = [(r - p) / 1e6 for p, r in ts]
+    med = statistics.median(d)
+    jit = max(abs(x - med) for x in sorted(d)[int(0.02*len(d)):]) if len(d) > 5 else float("nan")
+    return f"fps {fps:.1f} | processing {proc:.1f} ms | capture jitter (p98) {jit:.1f} ms | missing {stats['camera_missing']}"
+
+
 def caption(res, n):
     e = exposure["exp_us"]; g = exposure["gain"]
+    if prof["capture"]["backend"] == "v4l2":
+        l0 = f"{prof['profile_id']} | {res['flag']} | {a.label}"
+        l1 = (f"tracked {res['tracked']} | inliers {('%.0f%%' % (100*res['inlier_ratio'])) if res['inlier_ratio'] is not None else 'n/a'}"
+              f" | FB ok {('%.0f%%' % (100*res['fb_share'])) if res['fb_share'] is not None else 'n/a'}"
+              f" | resid {('%.2f px' % res['residual_px']) if res['residual_px'] is not None else 'n/a'}")
+        l2 = (f"exposure ctrl {exposure.get('ctrl')} | analogue gain ctrl {exposure.get('agc')} | frame {n} | uncalibrated")
+        return [l0, l1, l2, live_line()]
     l0 = f"{prof['profile_id']} | {res['flag']} | {a.label}"
     l1 = (f"tracked {res['tracked']} | inliers {('%.0f%%' % (100*res['inlier_ratio'])) if res['inlier_ratio'] is not None else 'n/a'}"
           f" | FB ok {('%.0f%%' % (100*res['fb_share'])) if res['fb_share'] is not None else 'n/a'}"
@@ -89,13 +118,14 @@ def worker():
         if last_recv is not None:
             stats["loop_gaps"].append((recv_ns - last_recv) / 1e6)
         last_pts, last_recv = pts_ns, recv_ns
+        recent_ts.append((pts_ns, recv_ns))
         if prof["capture"]["backend"] == "v4l2":   # kernel end-of-frame timestamp and receive time, same clock
             stats.setdefault("kernel_to_recv_ms", []).append((recv_ns - pts_ns) / 1e6)
         if n % a.every == 0:
             small = gray if a.scale == 1.0 else cv2.resize(gray, None, fx=a.scale, fy=a.scale, interpolation=cv2.INTER_AREA)
             res = trk.update(small)
             tracked_runs += 1
-            stats["proc"].append(res["timing"]["total_ms"])
+            stats["proc"].append(res["timing"]["total_ms"]); recent_proc.append(res["timing"]["total_ms"])
             for k, v in res["timing"].items():
                 stats["stage"].setdefault(k, []).append(v)
             stats["flags"][res["flag"]] += 1

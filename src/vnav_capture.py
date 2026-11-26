@@ -90,3 +90,15 @@ def open_capture(profile, **kw):
     if backend == "argus":
         return GrayCapture(profile, **kw)
     raise ValueError(f"unknown capture backend {backend!r} in profile {profile.get('profile_id')}")
+
+
+def v4l2_set_command(device, exposure=None, analogue_gain=None):
+    """v4l2-ctl command that fixes exposure and analogue gain on a V4L2 camera (OV9281). None if nothing to set."""
+    parts = []
+    if exposure is not None:
+        parts.append(f"exposure={int(exposure)}")
+    if analogue_gain is not None:
+        parts.append(f"analogue_gain={int(analogue_gain)}")
+    if not parts:
+        return None
+    return ["v4l2-ctl", "-d", device, "--set-ctrl", ",".join(parts)]

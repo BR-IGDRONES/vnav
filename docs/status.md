@@ -23,7 +23,9 @@ Known limits of the frozen copy: the tag demo-v2 predates the camera changes acc
 
 **POSTPONED (decided):** S-2 step test; image-based VIO in simulation; OV9281 exposure option and readback.
 
-**Running:** the 3 fixed-code runs (above).
+**Results (17:00):** f1_nominal_1 and f1_nominal_2 route complete, no EKF failsafe; f1_lost_failsafe LAND and disarm at 255 s. Velocity-change branch s1v2: no reduction (not merged). Truth glitch 0.1-0.2 % (was 5 %).
+
+**Running:** nothing.
 
 ## 1. Project phase overview
 

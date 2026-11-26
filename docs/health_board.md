@@ -128,3 +128,17 @@ Trunk note: the repository has no branch named "main"; the trunk is "master". Th
 - S-3 (new): truth sampling glitch: 6 % of ticks show a truth speed of 13-16 m/s that returns on the next tick. Affects the rendered camera images and the truth-based metrics. Open.
 - H-3 (exit 134): fixed for the closed-loop runner and the camera tool (vnav_shutdown.exit_clean). Confirmed by the Part 0 run (RUNNER_EXIT 0, no abort) and by the camera SIGINT test.
 
+## Batch 2 (26 Nov 17:00): fixes and runs
+
+| ID | Item | Before | After | Evidence |
+|---|---|---|---|---|
+| S-1b-a | runner sends guidance in every mode | sent position targets after the EKF failsafe LAND | FIXED: guidance only in GUIDED (test_guidance_mode); forced-LOST run landed and disarmed (disarm 255 s) | logs/closed_loop/f1_lost_failsafe/ |
+| S-3 | truth position glitch (1.4 m jumps in ~5 % of ticks, from arrival-time reset) | 5.0-5.9 % of ticks with truth speed >13 m/s | FIXED (blend, test_truth_blend): 0.1-0.2 % | ticks of f1_nominal_2, f1_lost_failsafe |
+| S-1 | sent-velocity error (old 5-tick arithmetic, fixed truth) | median 0.34 m/s, p99 1.5-1.7 m/s | unchanged by the velocity change (branch s1v2: median 0.34, p99 1.5-1.6); velocity change NOT merged | logs/closed_loop/s1v2_nominal_1,2/ |
+| S-1 | EKF failsafe in nominal runs | 1 of 14 earlier runs (rep1, glitch-era code) | 0 of 3 fixed-code nominal runs (f1_nominal_1, f1_nominal_2 route complete, no failsafe) | logs/closed_loop/f1_nominal_*/ |
+| S-2 | 18 m EKF re-anchoring after 30 s loss | classified correct but abrupt | step test POSTPONED | |
+| Demo | frozen demo | demo-v2 tag | ~/vnav-demo (branch demo-v2-frozen) with relative paths; camera headless test OK | docs/status.md |
+| OpenVINS | apt dry-run | not done | 24 new packages, 0 removed, no locked packages; NOT installed; waiting for approval | docs/openvins_dryrun.md |
+| Imagery | licence list for India | not done | done (VERIFIED / PARTIAL / NOT CHECKED per source); not legal advice | docs/imagery_sources_india.md |
+| Footage | real-data VPS tool | not done | prototype; synthetic test: 15/15 matched, error median 0.35 m; flipped sign 4/15 | docs/footage_vps_tool.md |
+

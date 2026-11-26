@@ -1,31 +1,24 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (26 Nov 2026, 16:50)
+## RESUME HERE (26 Nov 2026, 17:45)
 
-**Frozen demo:** `~/vnav-demo` = git worktree on branch `demo-v2-frozen` (demo-v2 plus relative paths only). Commands from there:
-- Camera (window, from the Jetson desktop): `cd ~/vnav-demo && demo/run_camera_demo.sh`
-- Camera, headless test: `cd ~/vnav-demo && SECONDS_RUN=30 demo/run_camera_demo.sh --headless`
-- Nominal flight (laptop IP optional): `cd ~/vnav-demo && demo/run_sitl_demo.sh <laptop-IP>`
+**Demo:** tag `demo-v3` on dev (commit 470329a). Dry-run from a clean checkout PASSED: camera headless 30 s (0 missing), nominal flight (route complete, report and video), failsafe flight (LAND 8 s after the stream stop, disarmed_in_route). `demo-v1` and `demo-v2` unchanged. `~/vnav-demo` = frozen worktree on branch `demo-v3-frozen`.
+Demo commands (from ~/vnav-demo, the frozen copy):
+- Camera window (Jetson desktop): `cd ~/vnav-demo && demo/run_camera_demo.sh`
+- Camera headless test: `cd ~/vnav-demo && SECONDS_RUN=30 demo/run_camera_demo.sh --headless`
+- Nominal flight: `cd ~/vnav-demo && demo/run_sitl_demo.sh <laptop-IP>`
 - Failsafe flight: `cd ~/vnav-demo && demo/run_failsafe_demo.sh <laptop-IP>`
-Known limits of the frozen copy: the tag demo-v2 predates the camera changes accepted today (display detection, browser view, clean Ctrl+C); those are on dev only. The frozen copy shares the Python environment (`~/vnav-demo/.venv` links to `~/vnav/.venv`).
+Known for the demo: the nominal flight can (rarely) trigger an EKF failsafe LAND (S-1); the failsafe demo shows an 18 m EKF jump at re-acquisition after a 30 s loss (S-2).
 
-**Batch of 3 fixed-code runs (16:38):** f1_nominal_1 (queued: port 5760 was held by the operator's demo flight demo_nominal_163605; the run starts after it), f1_nominal_2, f1_lost_failsafe (forced LOST 30 s, stream on). Results pending.
+**OpenVINS (approved with conditions):** both MoP checks re-run before install (check 2 printed nothing). Installed exactly the 8 approved packages (24 dependencies pulled in) with --no-install-recommends. Holds unchanged (68, incl. arducam-nvidia-l4t-kernel); kernel 6.8.12-1021-tegra; camera still works (786 frames, 0 missing, 10 s test). OpenVINS v2.7 (commit 93adc24) cloned to ~/OpenVINS (outside the repo). Build without ROS (ENABLE_ROS=OFF, the ROS path is optional in the CMake). Build running in unit vnav-openvins-build (-j2), memory log ~/OpenVINS-mem.log, build log ~/OpenVINS-build.log. Not integrated into the pipeline.
 
-**Fixes on dev (commit 4d802c9):**
-- S-1b: runner sends guidance (position targets) only while the mode is GUIDED (guidance_allowed; test_guidance_mode).
-- S-3: truth position blended with the SIM velocity (vnav_truth.TruthBlend; test_truth_blend). Finding: the glitch is in the truth POSITION (1.4 m jumps, the autopilot's own velocity is about zero at the same moment), so rendered camera frames were affected.
+**Imagery doc:** own-drone orthomosaic recommended first; OpenDroneMap (AGPLv3; a PC, not the Jetson) with the steps from mapping flight to map package (docs/imagery_sources_india.md).
 
-**Not merged:** branch `s1-velocity` (real tick interval, 2-tick average, accuracy grows with acceleration). Its error was unchanged; merge only if the 3-run data shows a reduction.
+**Next:** (a) OpenVINS built-in simulator run: CPU, memory, time per frame, accuracy; (b) overnight soak: sweep/soak_lanes.sh (30 nominal repeats + 5 seed-1 short cases, 3 lanes, reduced rendering, VNAV_NO_VIDEO=1). Start it after the build.
 
-**Open safety items:** S-1 (root cause still open; measured velocity error was contaminated by S-3, now corrected: re-measure in the batch), S-1b (LAND did not complete in rep1; dataflash flight messages stop at 352.5 s, no logging error recorded), S-2 (EKF re-anchoring of 18 m after a 30 s loss: classified correct but abrupt; step test POSTPONED).
+**Open:** S-1 (EKF failsafe rate, to be measured by the soak), S-1b (LAND stop after 352.5 s), S-2 (step test postponed), filter width, exit code tests, lens focal length pending, IMX477 not connected, exposure option postponed, image VIO in simulation postponed.
 
-**Prepared, not merged:** `docs/openvins_dryrun.md` (apt dry-run: 24 new packages, 0 removed, no locked packages; nothing installed; waiting for approval). `docs/imagery_sources_india.md` (licence status per source; not legal advice). `scripts/footage_vps.py` and `scripts/make_dji_synthetic.py` (real-footage VPS prototype; test on synthetic data pending).
-
-**POSTPONED (decided):** S-2 step test; image-based VIO in simulation; OV9281 exposure option and readback.
-
-**Results (17:00):** f1_nominal_1 and f1_nominal_2 route complete, no EKF failsafe; f1_lost_failsafe LAND and disarm at 255 s. Velocity-change branch s1v2: no reduction (not merged). Truth glitch 0.1-0.2 % (was 5 %).
-
-**Running:** nothing.
+**Running:** the OpenVINS build (unit vnav-openvins-build).
 
 ## 1. Project phase overview
 

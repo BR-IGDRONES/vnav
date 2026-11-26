@@ -1,17 +1,20 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (26 Nov 2026, 11:00)
+## RESUME HERE (26 Nov 2026, 12:00)
 
-**Simulation: stopped (no runs active).** The v7 matrix is finished for the full-length cases. Seed-1 short cases are postponed to an overnight run. Consolidation (merge closed_loop v3-v7, merge vnav_pf and vnav_pf_v4) and Parts 3-5 move to after the camera bring-up.
+**Demo: tagged `demo-v1` (commit 8827908).** Scripts in `demo/`, plan in `docs/demo_plan.md`, fallbacks in `demo/fallback/`.
+- Nominal flight (`demo/run_sitl_demo.sh [laptop-IP]`): dry-run PASS (route, landing, report, video).
+- Failsafe (`demo/run_failsafe_demo.sh [laptop-IP]`): dry-run PASS (EKF LAND 8 s after stream stop). Label issue: stop_reason "timeout" (route phase does not end on disarm after failsafe landing; 480 s limit).
+- Camera (`SECONDS_RUN=90 demo/run_camera_demo.sh`, desktop): headless dry-run PASS (0 missing frames). On-screen window NOT yet checked (needs the desktop).
+- NOT tested: laptop telemetry forwarding (needs the laptop IP).
 
-**Filter verdict: NOT A PASS** (`docs/results_summary.md`, "v7 matrix final table and pass decision"):
-- Full-length: nominal PASS (coverage 97.2 %, mean NEES 2.42). Fix removal 25 %: FAIL borderline (mean NEES 3.01). 50 % and 75 %: FAIL, too wide (coverage 100 %, mean NEES 1.00 and 0.67).
-- Short routes (seed 0, five cases): PASS (conservative) under the operator's rule (coverage up to 100 %, mean NEES 1.3-1.7).
-- Posterior spread grows with fix removal (0.82 → 0.90 → 1.07 → 1.24 m). Error stays about 0.5-1 m, so the spread is too wide at 50-75 % removal.
-- One real main-loop stall (about 320 ms) in every v7 case except h1.0_s1.5. "Zero stalls" not met; cause not diagnosed.
-- Decision recorded: no more filter tuning; the filter is re-fitted on real flight data.
+**Parallel batch runner: prepared, tested once** (`scripts/run_instance.sh <0|1> <name> [args]`, commit 08dad3d). Two instances at once: PASS with one defect. Instance 0 aborted at interpreter exit (exit 134, native terminate after its outputs were written). Batch scripts must count a run complete from summary.json, not from the exit code, until the defect is fixed. Parallel results are labelled "not for latency claims".
 
-**Launch method (fixed):** a `setsid` job stays in our `tmux-spawn-…scope` and dies when the session scope ends (the v7 run stopped at 18:52, 25 Nov). Long jobs now use `scripts/launch_unit.sh` (transient `systemd-run --user` unit, own cgroup). Dummy job ran to completion outside the session scope. Not yet proven across a real session end. Linger is off (`loginctl` Linger=no); a session-independent run after logout would need `sudo loginctl enable-linger jetson`, which is not done (awaiting approval).
+**Gazebo closed loop (Part 5): not attempted** (the 45-minute window was not reached; demo parts took priority).
+
+**Approvals applied (26 Nov):** Arducam kernel package on hold (68 holds). KB updated (OV9281 section 11; IMX477 section 12; boot configuration 4.1). OV9281 profile: CAM0, IMX477 not connected, lens focal length pending (calibration). No field-of-view estimate was made from the distortion.
+
+**Postponed (keep):** seed-1 short cases; consolidation of the simulation code; honest simulation; recovery and switching tests; OV9281 calibration; v7 stall cause; the exit-134 teardown defect; the failsafe stop-reason label.
 
 **Running:** nothing.
 

@@ -1,3 +1,7 @@
+# OV9281 calibration procedure: FALLBACK (manual, bench, chart-based)
+
+**This is the fallback manual procedure.** The main path, decided 26 Nov 2026, is camera-agnostic automatic calibration: online estimation of intrinsics, distortion, camera-IMU extrinsics and time offset, plus boresight and scale from VPS, with a convergence check before any value is trusted. That is a separate goal, not built yet (it comes after the fixes). Use this page when the automatic path is not available, or to check it against a known board.
+
 # OV9281 calibration procedure (MoP v2.0, Phase 2 for the navigation camera)
 
 Status: NOT RUN. Written for the operator, 26 Nov 2026.

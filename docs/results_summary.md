@@ -61,3 +61,45 @@ Measured from logged VPS fixes (`scripts/vps_error_correlation.py`, truth at cap
 Consecutive VPS fixes are 95-98 % correlated: the fix error is bias-dominated (slowly varying, from the shared tilt and map offset). The uncorrelated part is about 0.1 m per axis.
 
 How the filter handles it: the posterior is floored at the BIAS part of the fix error (0.5 m per axis), not the total (0.9 m). Averaging fixes as if independent would over-shrink the spread; the floor stops that. Tuning (one short case each): floor 0.4 m and 0.5 m gave the same coverage (100 %) and similar NEES, so the floor is not the main source of width; the 2 % scale prior was (1 % gives mean NEES 1.54). The floor is one fixed setting for all v7 cases.
+
+## v7 matrix final table and pass decision (26 Nov 2026)
+
+**Filter verdict: NOT A PASS.** Full-length: nominal passes; fix removal 25 % misses the mean NEES limit by 0.01 (3.01); 50 % and 75 % are too wide. Seed-1 short cases are postponed to the overnight run.
+
+**Operator decision (26 Nov 2026):** no case may be over-confident. Short routes with coverage up to 100 % and mean NEES 1.3-1.7 are "PASS (conservative)", because most of a short route is climb and landing. Full-length runs must meet coverage 90-99 % and mean NEES 1.5-3. No more filter tuning; the filter will be re-fitted on real flight data.
+
+Columns: coverage on the 95 % ellipse (full 2x2 covariance); NEES median/mean; filter error (m); EKF error (m); VPS accepted/attempts; pipeline-only latency (ms, median/p99/max); render cost (ms); frame-to-send p99/max (ms); sends above 250 ms (with render / pipeline only); stall events / GC pauses; posterior sigma over the route (m).
+
+| case | route | cov % | NEES med | NEES mean | filter err med/p95/max | EKF err med/p95/max | VPS | pipeline med/p99/max | render med | f2s p99/max | >250 render/pipe | stalls/gc | sigma | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| v7_nominal | full 1826 | 97.2 | 2.38 | 2.42 | 0.87/1.29/1.44 | 1.06/1.50/1.78 | 195/414 | 80.9/139.3/223.4 | 31.5 | 178.9/255.7 | 1/0 | 1/2 | 0.822 | PASS |
+| v7_drop25 | full 1833 | 93.6 | 2.63 | 3.01 | 0.98/1.55/1.88 | 1.41/2.11/2.62 | 149/414 | 74.0/134.3/181.4 | 31.3 | 170.0/213.4 | 0/0 | 1/2 | 0.895 | FAIL (mean 3.01 > 3) |
+| v7_drop50 | full 1824 | 100.0 | 0.69 | 1.00 | 0.57/1.16/1.29 | 1.19/2.15/2.52 | 96/414 | 80.9/132.1/200.3 | 31.3 | 166.8/231.4 | 0/0 | 1/2 | 1.065 | FAIL (too wide) |
+| v7_drop75 | full 1825 | 100.0 | 0.43 | 0.67 | 0.53/1.13/1.25 | 1.23/2.40/2.96 | 56/414 | 70.2/131.4/189.1 | 31.1 | 163.6/220.0 | 0/0 | 1/2 | 1.244 | FAIL (too wide) |
+| v7_h0.5_s1.5 | short 964 | 100.0 | 1.17 | 1.58 | 0.59/1.03/1.15 | 0.80/1.61/2.10 | 109/328 | 82.1/136.0/174.0 | 31.7 | 174.0/222.7 | 0/0 | 1/2 | 0.891 | PASS (conservative) |
+| v7_h1.0_s1.5 | short 962 | 100.0 | 1.37 | 1.48 | 0.64/1.05/1.15 | 1.15/2.23/3.06 | 109/328 | 73.5/144.9/215.9 | 31.8 | 187.4/246.4 | 0/0 | 0/2 | 0.882 | PASS (conservative) |
+| v7_h2.0_s1.5 | short 965 | 100.0 | 1.41 | 1.60 | 0.66/1.06/1.26 | 1.28/1.58/2.51 | 109/328 | 70.5/134.3/173.2 | 32.2 | 172.5/216.6 | 0/0 | 1/2 | 0.891 | PASS (conservative) |
+| v7_h1.0_s0.5 | short 960 | 100.0 | 1.48 | 1.67 | 0.67/1.12/1.26 | 0.96/1.73/3.02 | 108/328 | 77.8/146.0/209.4 | 31.2 | 187.8/275.3 | 3/0 | 1/2 | 0.876 | PASS (conservative) |
+| v7_h1.0_s3.0 | short 965 | 100.0 | 1.26 | 1.35 | 0.63/0.88/1.01 | 0.88/2.45/3.26 | 109/328 | 76.7/136.9/187.4 | 31.7 | 177.5/225.6 | 0/0 | 1/2 | 0.886 | PASS (conservative) |
+
+Note: the `h1.0_s3.0` mean NEES (1.35) is inside the short band but is the nearest to the lower limit; `h1.0_s0.5` has 3 sends above 250 ms with render cost (0 pipeline-only).
+
+**Earlier matrices (before), same metric:**
+
+| case | version | cov % | NEES mean | verdict |
+|---|---|---|---|---|
+| v3 nominal | v3, full | 6.7 | 15.86 | FAIL (over-confident) |
+| v3 drop25 | v3, full | 2.2 | 26.94 | FAIL (over-confident) |
+| v3 drop50 | v3, full, timeout (stalls) | 1.7 | 40.12 | FAIL (invalid, stalls) |
+| v3 drop75 | v3, full, diverged | 70.9 | 6.97 | FAIL (diverged; meaningless) |
+| v3 short h0.5/h1.0/h2.0/s0.5/s3.0 | v3-short | 70.0 / 62.8 / 28.3 / 10.8 / 20.2 | 9.9 / 11.0 / 13.1 / 17.3 / 13.7 | FAIL (over-confident) |
+| v5 h0.5 | v5 short | 100.0 | 0.51 | FAIL (too wide) |
+| v5 h1.0 | v5 short | 100.0 | 0.54 | FAIL (too wide) |
+
+**Uncertainty growth with fix removal (check requested):** the posterior sigma grows with each removal step: nominal 0.82 m, drop25 0.90 m, drop50 1.07 m, drop75 1.24 m. So the reported spread does grow. But the filter error stays about 0.5-1.0 m, so at 50 % and 75 % removal the spread is wider than the error (coverage 100 %, mean NEES 1.00 and 0.67). At 25 % removal the spread is just too narrow (mean NEES 3.01). The fixed setting does not hold the NEES band across all removal levels; that is the open result, not something to tune now.
+
+**Stalls:** one real main-loop stall event (gap 316-332 ms) in every v7 case except h1.0_s1.5 (0). The criterion "zero stalls" is therefore not met. Stack evidence is in each run's stall_log.jsonl; cause not yet diagnosed.
+
+**Latency:** pipeline-only frame-to-send is at or below 250 ms in every case. With render cost, 1 send above 250 ms in nominal and 3 in h1.0_s0.5; the render cost (31 ms median) is counted in every report.
+
+**Caveats:** all results are SYNTHETIC world, VIO ERROR MODEL (not image-based VIO), calculated 2.8 mm profile, uncalibrated.

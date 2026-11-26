@@ -28,6 +28,16 @@ Test definitions: `docs/test_catalogue.md`. Root causes: `docs/health_board_root
 | I-2 | I | Report and video generator (per run) | PASS (checked per run; all demo and sweep runs) | | |
 | I-3 | I | Launchers and locks (run_instance.sh, lib_flight.sh, launch_unit.sh) | PASS (batch test 26 Nov, one exit-134 defect) | | logs/closed_loop/dummy_par_inst0,1 |
 
+## SAFETY S-1: EKF failsafe LAND in a nominal run, and no landing afterwards (found 26 Nov 12:57)
+
+- Run: rep1_nominal (reduced rendering, 3 parallel, seed 0). 1 of 11 nominal-type runs (sw_nominal, v7_nominal, demo nominal, rep2/rep3 and the drop runs: none).
+- Sequence: t = 196-208 s the EKF position lags the filter (which stays within 0.1 m of truth) and the EKF error grows 0.3 m to 12 m in 12 s, on a leg of 8-10 m/s. At 206 s "GPS Glitch or Compass error"; 208.3 s "EKF variance", "EKF Failsafe: changed to Land Mode". The failsafe cleared at 209.6 s, but the vehicle stayed in LAND mode, hovered at 16-29 m AGL for about 270 s, and the run ended as "timeout" (480 s).
+- Hypothesis (not verified): the velocity sent in GPS_INPUT lags the position on that leg (the velocity is the 5-tick mean of the VIO/model displacement), so the EKF's position and velocity disagree and its innovation variance grows. Evidence needed: sent velocity against truth velocity in the same ticks (not logged today).
+- Second question, not explained: why the vehicle does not complete LAND after the failsafe cleared. Not investigated.
+- Severity: SAFETY. Impact on the demo: the nominal demo can, rarely, trigger a failsafe LAND and then hover; the acceptance script must say so.
+- Files: sitl/closed_loop_v7.py (velocity into GPS_INPUT, vel_hist); src/vnav_mavlink.py (velocity fields).
+- Depends on: a log of sent velocity against truth (new log field), then the fix.
+
 ## H-0: two SITL flights in parallel are not valid for full-length cases (found 26 Nov 12:11)
 
 | run (2 instances in parallel) | stop_reason | route ticks (solo: 1826 / 1833) | pipeline p99 ms (solo: 139 / 134) | frame-to-send max ms | EKF max m | sends >250 (render / pipeline) |

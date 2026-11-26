@@ -124,4 +124,12 @@ Rule R-1 (docs/test_catalogue.md): a single run cannot decide the filter. Every 
 
 **Latency with reduced rendering (not for latency claims):** frame-to-send p99 about 165-206 ms with three flights in parallel; the route still completed in every repeat (1810-1822 ticks).
 
-**Regression with the fixes (reduced rendering, 3 in parallel):** {REGRESSION_PLACEHOLDER}
+**Regression with the fixes (reduced rendering, 3 in parallel, 26 Nov 13:25):**
+
+| run | stop reason | route ticks | LAND / failsafe | EKF max (m) | coverage % | mean NEES | note |
+|---|---|---|---|---|---|---|---|
+| reg_nominal | route_complete | 1814 | none | 2.7 | 100 | 1.08 | too wide (filter unchanged) |
+| reg_failsafe (stream stop 60 s) | disarmed_in_route | 1935 | LAND 167.9 s; disarm 295 s | 37.2 (after stream stop, expected) | 100 | 1.33 | H-2 works |
+| reg_forced_lost (30 s) | disarmed_in_route | 1539 | LAND 127.8 s; disarm 255 s | 18.4 | 100 | 1.35 | EKF jump 18.2 m when fixes resume at 150 s (safety S-2) |
+
+Today's fixes do not change the filter; the repeat verdicts stand. The failsafe and forced-LOST runs now end at disarm (H-2). The forced-LOST EKF jump is a SAFETY finding (S-2), open.

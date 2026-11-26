@@ -1,19 +1,19 @@
 # Today in plain language (26 Nov 2026)
 
-Status: DRAFT. Numbers marked {TBD} are filled in when the runs finish.
+Status: FINAL for 26 Nov 2026 (demo-v2 NOT tagged: the merge condition is not met, see the EOD report).
 
 ## What works
 - **Simulated flight, end to end.** A simulated copter takes off, flies a 1.8 km loop and lands. It gets its position only from our GPS_INPUT stream, computed from camera-like images matched to a map, and a particle filter. It is simulation only.
 - **Failsafe.** When the position stream stops, the autopilot's own failsafe switches to LAND by itself, about 8 seconds after the stream stops. Fixed today: the run now ends after the vehicle is on the ground.
 - **The OV9281 bench camera.** It streams grey images at about 80 frames per second with no dropped frames in 30 minutes. Our tracker runs on it, with a health flag (GOOD, LOW_TEXTURE, LOST), and it shows LOST when covered.
 - **Demo.** Three scripts (nominal flight, failsafe flight, camera window), each with reports and videos.
-- **Tests.** {TBD} unit tests pass.
+- **Tests.** 86 unit tests pass on dev (76 at the start of the day).
 
 ## Key numbers (simulation, synthetic world, VIO error model, calculated 2.8 mm camera profile)
-- Nominal route: {TBD} route ticks; filter error median {TBD} m; EKF error median {TBD} m.
-- Solo latency reference (full rendering): frame-to-send p99 {TBD} ms; pipeline-only p99 {TBD} ms.
+- Nominal route (solo reference): 1809 route ticks, landed; filter error median 0.53 m; EKF error median 0.97 m (max 2.97 m). Demo nominal re-run after the fixes: 1811 ticks, EKF max 3.0 m.
+- Solo latency reference (full rendering, nothing else running): frame-to-send p99 201 ms, max 251 ms; pipeline-only p99 150 ms (0 sends above 250 ms without render). Render median 39 ms.
 - Reduced-rendering runs (not for latency claims): frame-to-send p99 about 180 ms.
-- Filter accuracy (repeats, mean NEES, coverage): {TBD}. The filter is **not a pass** yet. It is too wide at 50 % and 75 % removal, and the single runs did not repeat (the same nominal case gave mean NEES 2.42 once and 0.95 another time).
+- Filter accuracy (3 repeats each, mean NEES and coverage): coverage 100 % in every repeat; mean NEES nominal 0.50 / 1.19 / 2.00, drop 25 % 0.90 / 0.90 / 2.01, drop 50 % 1.19 / 0.76 / 0.84, drop 75 % 0.65 / 0.58 / 0.67. The filter is **not a pass**: too wide in every case, and the nominal case is not repeatable.
 - Camera: 80 fps, 0 missing frames in 30 minutes; CPU median 48 °C, peak 48.7 °C.
 
 ## What is still open
@@ -31,8 +31,8 @@ Status: DRAFT. Numbers marked {TBD} are filled in when the runs finish.
 4. **Field data:** real flights with a safety pilot, under DGCA rules, to re-fit the filter.
 
 ## EOD report
-- Done: {TBD}
-- Numbers: {TBD}
-- Blocked or open: {TBD}
+- Done: unit suite 86 pass; camera 60 s timing and 30 s tracking (0 missing frames); sweep (18 reduced runs: nominal, drop 25/50/75 % each x3, seed-0 short cases, forced LOST); regression (failsafe, forced LOST, nominal); demo nominal and failsafe re-run with the fixes; fixes H-1 (stall watch), H-2 (end on disarm), B-1 (calibration capture); reports for 22 runs; fallback folder; health board; calibration procedure (fallback); acceptance script.
+- Numbers: see the key numbers above and docs/health_board.md (before vs after).
+- Blocked or open: SAFETY S-1 (EKF failsafe LAND in one nominal repeat; the vehicle stayed in LAND for about 270 s), SAFETY S-2 (EKF jumps 18 m when GPS fixes resume after a 30 s loss), the filter width (all cases too wide), exit code 134 at shutdown, lens focal length pending, IMX477 not connected, focus-check tool still Argus-only.
 - Decisions needed from you: land or AltHold for test flights; linger for overnight runs; lens answer; Gazebo time box.
-- Tomorrow: {TBD}
+- Tomorrow: investigate S-1 and S-2 first (log sent versus EKF velocity; dataflash innovations; a re-acquisition rule); then the calibration path; then the 3-repeat filter re-run after any change. No merge to main until S-1 and S-2 are closed.

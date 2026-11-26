@@ -84,8 +84,8 @@ Under R-1 no filter case has a repeat-based PASS today. The fixes do not change 
 
 | ID | Script | Before (demo-v1 dry-run) | After (demo-v2) |
 |---|---|---|---|
-| D-1 | demo/run_sitl_demo.sh (no IP) | PASS (route, landing, report, video) | {DEMO_NOMINAL_AFTER} |
-| D-2 | demo/run_failsafe_demo.sh (no IP) | PARTIAL (LAND, but stop_reason timeout) | {DEMO_FAILSAFE_AFTER} |
+| D-1 | demo/run_sitl_demo.sh (no IP) | PASS (route, landing, report, video) | PASS (13:38 re-run): route completed 1811 ticks, landing and disarm; EKF max 3.0 m; frame-to-send p99 197 ms, max 244 ms; report and video written (logs/closed_loop/demo_nominal_133817/) |
+| D-2 | demo/run_failsafe_demo.sh (no IP) | PARTIAL (LAND, but stop_reason timeout) | PASS (13:50 re-run): stream stop 159.8 s, EKF LAND 168.0 s (8.2 s), disarm 294.9 s, stop_reason disarmed_in_route; report and video (logs/closed_loop/demo_failsafe_135019/) |
 | D-3 | demo/run_camera_demo.sh --headless 30 s | PASS (0 missing) | PASS (0 missing, GOOD 98 %) |
 | D-4 | laptop telemetry forwarding | NEEDS OPERATOR | NEEDS OPERATOR |
 | D-5 | camera window on the desktop | NEEDS OPERATOR | NEEDS OPERATOR |

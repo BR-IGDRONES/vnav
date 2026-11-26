@@ -1,86 +1,109 @@
-# Health board (branch dev, sweep started 26 Nov 2026 11:58)
+# Health board: before vs after (26 Nov 2026, branch dev, demo-v2 candidate)
 
-Result labels: PASS · FAIL · PARTIAL · NOT IMPLEMENTED · NEEDS OPERATOR · PENDING (sweep running).
-Every simulation result is SITL, SYNTHETIC world, VIO ERROR MODEL (not image VIO), calculated 2.8 mm profile for the sims; the camera is OV9281, uncalibrated.
-Test definitions: `docs/test_catalogue.md`. Root causes: `docs/health_board_rootcause_draft.md` (on branch fix-prep).
+Result labels: PASS · FAIL · PARTIAL · NOT IMPLEMENTED · NEEDS OPERATOR.
+Every simulation result is SITL, SYNTHETIC world, VIO ERROR MODEL (not image VIO), calculated 2.8 mm profile. Reduced-rendering runs are NOT for latency claims. The camera is OV9281, uncalibrated, lens focal length pending.
 
-## Step 1 results (sweep)
+**Filter rule (R-1, docs/test_catalogue.md):** a single run does not decide the filter. Filter verdicts use 3 repeats: mean and spread of coverage and NEES. Today's fixes do not change the filter, so the repeat verdicts from the sweep stand as the filter verdict.
 
-| ID | Module | Test | Result | Key numbers | Evidence |
+## 1. Unit suite and infrastructure
+
+| ID | Module | Test | Before (26 Nov, morning) | After (dev, 13:30) | Evidence |
 |---|---|---|---|---|---|
-| U-all | A-I | Full unit suite (76 tests) | PASS | 76 OK, 20 s | logs/sweep_unit_suite.log |
-| S-1 | C D E F G | sw_nominal (full route) | PENDING | | logs/closed_loop/sw_nominal/ |
-| S-2 | F G | sw_failsafe (stream stop 60 s) | PENDING | | logs/closed_loop/sw_failsafe/ |
-| S-3 | E G | sw_forced_lost (30 s) | PENDING | | logs/closed_loop/sw_forced_lost/ |
-| S-4 | E | sw_drop25 | PENDING | | logs/closed_loop/sw_drop25/ |
-| S-5 | E | sw_drop50 | PENDING | | logs/closed_loop/sw_drop50/ |
-| S-6 | E | sw_drop75 | PENDING | | logs/closed_loop/sw_drop75/ |
-| S-7..11 | E | sw_h0.5_s1.5, sw_h1.0_s1.5, sw_h2.0_s1.5, sw_h1.0_s0.5, sw_h1.0_s3.0 (seed 0) | PENDING | | logs/closed_loop/sw_h*/ |
-| S-12..16 | E | sw_seed1_* (seed 1) | PENDING | | logs/closed_loop/sw_seed1_*/ |
-| C-1 | I, C | OV9281 60 s timing | PENDING (after the sims) | | |
-| C-2 | I, C | OV9281 30 s tracking, headless | PENDING (after the sims) | | |
-| C-3 | I | IMX477 Argus frame | FAIL (expected: IMX477 not connected) | "No cameras available" | logs/ov9281_bringup/ |
-| D-1 | demo | run_sitl_demo.sh (dry-run, 26 Nov) | PASS (earlier, demo-v1) | route completed, landing, report and video | logs/closed_loop/demo_nominal_112307/ |
-| D-2 | demo | run_failsafe_demo.sh (dry-run, 26 Nov) | PARTIAL | LAND 8 s after stream stop; stop_reason "timeout" (H-2) | logs/closed_loop/demo_failsafe_113519/ |
-| D-3 | demo | run_camera_demo.sh --headless 30 s | PASS (earlier, demo-v1) | 0 missing frames; GOOD 89 % | logs/20261126_115016_track/ |
-| N-1..5 | — | Not implemented (honest sim, look-alike map, short-loss, source switching, Gazebo) | NOT IMPLEMENTED | specs: docs/not_implemented_specs.md | |
-| O-1..21 | — | Operator items (window, laptop forwarding, calibration board, batch, decisions) | NEEDS OPERATOR | docs/operator_checklist.md | |
-| I-2 | I | Report and video generator (per run) | PASS (checked per run; all demo and sweep runs) | | |
-| I-3 | I | Launchers and locks (run_instance.sh, lib_flight.sh, launch_unit.sh) | PASS (batch test 26 Nov, one exit-134 defect) | | logs/closed_loop/dummy_par_inst0,1 |
+| U-all | A-I | full unit suite | PASS, 76 | PASS, 86 (adds stall watch, route disarm, render on demand, end at route end, calibration helper) | logs/sweep/unit_dev_after_ff.log |
+| I-1 | I | port and instance locks | PASS (by hand) | PASS (3 workers on instances 0-2, no clash) | logs/sweep/red_w*.log |
+| I-2 | I | report and video generator | PASS (per run) | PASS for the 22 runs of today (reports); videos for the 5 fallback runs | logs/sweep/reports_batch.log |
+| I-3 | I | launchers (run_instance, lib_flight, launch_unit) | PASS (batch test, one exit-134 defect) | PASS (all sweep, regression and reference runs; exit 134 still open) | logs/closed_loop/dummy_par_inst0,1 |
+| I-4 | I | logging (summary.json, stall log, ticks) | PASS | PASS; one stall-log line truncated in an earlier run (not reproduced) | |
+| I-5 | I | Argus capture of the IMX477 | FAIL (not connected) | FAIL (expected, not connected) | logs/ov9281_bringup/ |
 
-## SAFETY S-1: EKF failsafe LAND in a nominal run, and no landing afterwards (found 26 Nov 12:57)
+## 2. Camera (OV9281, V4L2, kernel timestamps)
 
-- Run: rep1_nominal (reduced rendering, 3 parallel, seed 0). 1 of 11 nominal-type runs (sw_nominal, v7_nominal, demo nominal, rep2/rep3 and the drop runs: none).
-- Sequence: t = 196-208 s the EKF position lags the filter (which stays within 0.1 m of truth) and the EKF error grows 0.3 m to 12 m in 12 s, on a leg of 8-10 m/s. At 206 s "GPS Glitch or Compass error"; 208.3 s "EKF variance", "EKF Failsafe: changed to Land Mode". The failsafe cleared at 209.6 s, but the vehicle stayed in LAND mode, hovered at 16-29 m AGL for about 270 s, and the run ended as "timeout" (480 s).
-- Checked in code (26 Nov, 12:58): the sent velocity is the 5-tick mean of the model displacement (sitl/closed_loop_v7.py lines 393-395). At 8-10 m/s it is within about 0.2 m/s of truth, so the velocity arithmetic does NOT explain a 12 m lag. Cause still open. Next step: log the sent velocity and the EKF velocity for every tick of a repeat, and look at the EKF's own innovation log (dataflash) for 196-209 s.
-- Second question, not explained: why the vehicle does not complete LAND after the failsafe cleared. Not investigated.
-- Severity: SAFETY. Impact on the demo: the nominal demo can, rarely, trigger a failsafe LAND and then hover; the acceptance script must say so.
-- Files: sitl/closed_loop_v7.py (velocity into GPS_INPUT, vel_hist); src/vnav_mavlink.py (velocity fields); the run's dataflash.BIN (EKF innovations).
-- Depends on: a log of sent velocity against truth (new log field), then the fix.
+| ID | Module | Test | Before | After | Evidence |
+|---|---|---|---|---|---|
+| C-1 | I, C | 60 s timing (4800 frames) | PASS: 0 missing, 12.514 ms, 79.91 fps | PASS: 0 missing, 12.514 ms, 79.91 fps (13:30) | logs/sweep/camera_timing_60s.txt |
+| C-2 | I, C | 30 s tracking, headless | PASS: 2385 frames, 0 missing, GOOD 89 % | PASS: 2385 frames, 0 missing, GOOD 98 %, proc p50 10.6 / p99 24.1 ms, capture jitter p99 13.4 ms | logs/20261126_132345_track/ |
+| C-4 | B | calibration capture on the profile path (B-1) | FAIL: Argus only | PASS (helper test); exposure units still unverified (partial) | tests/test_calib_controls.py |
+| C-5 | B, H | focus check tool (B-2) | FAIL: Argus only | PARTIAL: scripts/ov9281_sharpness.py replaces it; focus_check.py not yet fixed | docs/calibration_ov9281.md |
 
-## H-0: two SITL flights in parallel are not valid for full-length cases (found 26 Nov 12:11)
+## 3. Simulation: flight and failsafe
 
-| run (2 instances in parallel) | stop_reason | route ticks (solo: 1826 / 1833) | pipeline p99 ms (solo: 139 / 134) | frame-to-send max ms | EKF max m | sends >250 (render / pipeline) |
-|---|---|---|---|---|---|---|
-| sw_nominal | timeout (480 s wall limit) | 3338 | 220 | 409 | 83.2 | 178 / 7 |
-| sw_drop25 | timeout | 3362 | 223 | 464 | 111.3 | 188 / 16 |
+| ID | Module | Test | Before | After | Evidence |
+|---|---|---|---|---|---|
+| S-1 | C D E F G | nominal, full route and landing (solo, full rendering) | PASS (route 1815, landing) | PASS: solo reference ref_solo_full, route 1809, landing; frame-to-send p99 201 ms, max 251 ms | logs/closed_loop/ref_solo_full/ |
+| S-1r | E F | nominal repeats, reduced rendering (rep1, rep2, rep3) | not run before | rep2 and rep3 route complete; rep1 hit an EKF failsafe (see S-1 safety) | logs/closed_loop/rep*_nominal/ |
+| S-2 | F G | failsafe: GPS_INPUT stops at 60 s | PARTIAL: LAND 8 s after stop, stop_reason "timeout" (480 s) | PASS: LAND 8.1 s after stop, disarm on the ground, stop_reason disarmed_in_route (H-2) | logs/closed_loop/reg_failsafe/ |
+| S-3 | E G | forced LOST 30 s | FAIL: timeout after 3768 route ticks (sweep case, before H-2) | PARTIAL: EKF failsafe LAND as expected (loss > 8 s), disarm, disarmed_in_route; but EKF jumps 18.2 m in one tick when fixes resume (S-2) | logs/closed_loop/reg_forced_lost/ |
+| S-4 | F | EKF jump limit 2.5 m per tick (proposed rule) | not tested | FAIL in forced-LOST re-acquisition (18.2 m); 2.85 m in nominal and failsafe runs | ticks.jsonl of the regression runs |
 
-Cause: the runner's tick loop runs in wall-clock time with a 480 s limit. With two flights on 6 cores (load 14) every tick is slower, so the route cannot finish in time. These runs are discarded: moved to `logs/closed_loop_invalid_parallel/`. The sweep was restarted as one serial lane on instance 0. Parallel batches are allowed only for short routes and must not be used for the full-length cases.
+## 4. Simulation: filter (repeats, judged on mean and spread, R-1)
 
-## F-1: filter verdicts are not repeatable from single runs (found 26 Nov 12:25)
+Coverage is 100 % in every reduced repeat, so the spread is too wide in all cases. Mean NEES per repeat: nominal 0.50 / 1.19 / 2.00; drop 25 % 0.90 / 0.90 / 2.01; drop 50 % 1.19 / 0.76 / 0.84; drop 75 % 0.65 / 0.58 / 0.67.
 
-| run | mean NEES | coverage % | filter median m | EKF median m |
+| ID | Case | Before (single run, not repeatable) | After (3 repeats, reduced rendering) | Verdict today |
 |---|---|---|---|---|
-| v7_nominal (earlier, same flags and seed) | 2.42 | 97.2 | 0.87 | 1.06 |
-| sw_nominal (serial sweep) | 0.95 | 100.0 | 0.49 | 0.94 |
+| F-n | nominal, full length | PASS in the matrix (coverage 97.2 %, mean NEES 2.42); serial solo run: mean NEES 0.95, coverage 100 % | mean 1.23, range 0.50-2.00; regression run after fixes: mean NEES 1.08, coverage 100 % | FAIL: not repeatable, too wide in 2 of 3 |
+| F-25 | fix removal 25 % | FAIL borderline (mean NEES 3.01) | mean 1.27, range 0.90-2.01, coverage 100 % | FAIL: too wide |
+| F-50 | fix removal 50 % | FAIL: too wide (single run) | mean 0.93, range 0.76-1.19, coverage 100 % | FAIL: too wide |
+| F-75 | fix removal 75 % | FAIL: too wide (single run) | mean 0.63, range 0.58-0.67, coverage 100 % | FAIL: too wide (repeatable but over-wide) |
+| F-s0 | short routes, seed 0 (5 cases, single run each) | PASS (conservative), single runs | mean NEES 1.16 (h0.5), 1.46 (h1.0 s1.5), 1.31 (h2.0), 1.45 (h1.0 s0.5), 1.47 (h1.0 s3.0); coverage 100 % (99.8 % for s0.5); single runs, not repeated | Four PASS (conservative), not repeatable; h0.5 below 1.3 (too wide) |
+| F-s1 | short routes, seed 1 | not run (postponed) | not run | NOT RUN |
 
-Cause (hypothesis): the runner's VPS and tracker work run in threads with wall-clock timing, so the fix timing and the tick order vary between runs even with the same seed. Consequence: every filter PASS/FAIL so far is a single-run verdict. New rule R-1 (test catalogue): 3 repeats per case, judged on mean and spread.
+Under R-1 no filter case has a repeat-based PASS today. The fixes do not change the filter.
 
-## Known items (from the brief)
+## 5. Latency
 
-| ID | Module | Item | Result | Key numbers | Triage |
-|---|---|---|---|---|---|
-| H-1 | G / I | v7 main-loop stall (~300 ms) | FIXED on fix-prep (commit H-1), test passes | all 11 stall events were end-of-run file writes (dataflash copy, sends file, fsync); none in the flight loop; one in-loop 323 ms event (killed session, unexplained) | HOUSEKEEPING |
-| H-2 | F / sim | Failsafe run ends as "timeout" | FIXED on fix-prep (commit H-2), test passes | route phase did not end on disarm; ends now after 5 s disarmed | DEMO |
-| H-3 | I | Exit code 134 at shutdown | OPEN (hypothesis) | 1 of 3 runs; outputs complete; native thread destroyed while joinable | HOUSEKEEPING |
-| H-4 | D / sim | Frame-to-send above 250 ms | LABELLED (metric honesty) | with render: 0-3 sends per run; pipeline-only: 0 in all v7 runs; render up to 79 ms per tick | ACCURACY |
-| H-5 | E | Filter too wide at 50 / 75 % removal | OPEN (decided: re-fit on real data) | coverage 100 %; mean NEES 1.00 / 0.67; spread grows with fix age (0.8 → 1.5 m) | ACCURACY |
-| H-6 | E | 25 % removal, mean NEES 0.01 over the limit | OPEN (decided) | mean NEES 3.01 vs limit 3.0 | ACCURACY |
-| H-7 | A-H | Lens focal length pending | OPEN (needs calibration) | profile OV9281_hw_lens_pending, intrinsics null | ACCURACY (operator) |
-| B-1 | B | calib_capture used the Argus path only | FIXED (partial) on fix-prep, test passes; exposure units still open | | DEMO (blocks calibration) |
-| B-2 | B / H | focus_check.py is Argus-only | OPEN | replaced by scripts/ov9281_sharpness.py | DEMO (blocks focusing) |
-| H-8 | I | Stop_reason label and summary for demo runs | see H-2 | | HOUSEKEEPING |
-| H-9 | F | GPS_INPUT: 2.9 m EKF jump per tick in the nominal demo run (max) | OPEN (check against limit) | 2.9 m (nominal demo), 2.2 m (v7_nominal) | SAFETY? needs the limit from N-3 |
-| H-10 | G | Stall log: one truncated line seen in an earlier run | OPEN (not reproduced in this sweep yet) | json unterminated line in one stall_log | HOUSEKEEPING |
+| ID | Item | Before | After | Note |
+|---|---|---|---|---|
+| L-1 | frame-to-send, solo full rendering | p99 184 ms, max 257 ms (one serial sample) | p99 201 ms, max 251 ms (ref_solo_full) | solo reference is the latency number |
+| L-2 | pipeline-only (render removed), solo | p99 144 ms | p99 150 ms, max 212 ms, 0 sends above 250 ms | |
+| L-3 | reduced rendering, 3 in parallel | not run | p99 162-206 ms; route completed in all runs | NOT for latency claims |
+| L-4 | sends above 250 ms with render | 1 (nominal) | 2 (solo reference), 0 pipeline-only | |
 
-## Step 2: triage (grouped by module; severity: SAFETY, DEMO, ACCURACY, HOUSEKEEPING)
+## 6. Known items from the brief
 
-Populated after the sweep results are in. Current list (provisional):
+| ID | Item | Before | After | Triage |
+|---|---|---|---|---|
+| H-1 | v7 main-loop stall (~300 ms) | 11 stall events, all in end-of-run file writes (dataflash copy, sends file, fsync) | FIXED on dev: watchdog stopped before end-of-run writes (test_stall_watch). Solo reference still logs 1 stall event: to be re-checked | HOUSEKEEPING |
+| H-2 | failsafe runs end as "timeout" | stop_reason timeout after 480 s | FIXED: disarmed_in_route after 5 s disarmed (test_route_disarm); verified in the regression | DEMO |
+| H-3 | exit code 134 at shutdown | 1 of 3 parallel runs; outputs complete | OPEN (native thread at exit, hypothesis) | HOUSEKEEPING |
+| H-4 | frame-to-send above 250 ms | render cost inside the tick (up to 112 ms) | LABELLED: pipeline-only is the honest number | ACCURACY |
+| H-5 | filter too wide at 50 / 75 % | single runs | repeats: too wide in every case (section 4) | ACCURACY (re-fit on real data) |
+| H-6 | 25 % removal, 0.01 over | 3.01 (single run) | repeats: mean 0.90-2.01, too wide | ACCURACY |
+| H-7 | lens focal length pending | pending | pending (operator; calibration) | ACCURACY (operator) |
+| H-8 | parallel full-length flights invalid | not known before | 2 flights in parallel time out (route not complete); 3 with reduced rendering complete | HOUSEKEEPING (rule written) |
+| F-1 | filter verdicts not repeatable | not known before | same nominal case: mean NEES 2.42 and 0.95; repeats 0.50-2.00 | ACCURACY (rule R-1) |
 
-- **SAFETY:** none found so far. The EKF failsafe LAND works in sim (S-2 and D-2). Still to check: the EKF jump limit (H-9) and the forced-LOST behaviour (S-3).
-- **DEMO:** H-2 (fixed), B-1 (fixed, partial), B-2 (open: focusing tool for the OV9281).
-- **ACCURACY:** H-4 (labelled), H-5 and H-6 (filter width, decided not to tune), H-7 (lens pending).
-- **HOUSEKEEPING:** H-1 (fixed), H-3 (exit 134), H-8, H-10.
+## 7. Safety findings (open)
 
-## Operator checklist
-See docs/operator_checklist.md.
+| ID | Finding | Evidence | Status |
+|---|---|---|---|
+| S-1 | EKF failsafe LAND in a nominal repeat (rep1): the EKF lagged the filter up to 12 m in 12 s; LAND for about 270 s; the vehicle hovered at 16-29 m; run ended by timeout | logs/closed_loop/rep1_nominal/ | OPEN. The velocity arithmetic was checked and does not explain the lag. 1 of 14 nominal-type runs. Next: log sent versus EKF velocity; read the dataflash innovations |
+| S-2 | EKF position jump of 18.2 m in one tick when GPS fixes resume after a 30 s forced LOST | logs/closed_loop/reg_forced_lost/ticks.jsonl (t = 150.0 s) | OPEN. The EKF re-anchors after 30 s of dead reckoning. Needs a limit (no unannounced jumps) and a re-acquisition rule, or a shorter loss |
+
+## 8. Demo (demo-v1 scripts)
+
+| ID | Script | Before (demo-v1 dry-run) | After (demo-v2) |
+|---|---|---|---|
+| D-1 | demo/run_sitl_demo.sh (no IP) | PASS (route, landing, report, video) | {DEMO_NOMINAL_AFTER} |
+| D-2 | demo/run_failsafe_demo.sh (no IP) | PARTIAL (LAND, but stop_reason timeout) | {DEMO_FAILSAFE_AFTER} |
+| D-3 | demo/run_camera_demo.sh --headless 30 s | PASS (0 missing) | PASS (0 missing, GOOD 98 %) |
+| D-4 | laptop telemetry forwarding | NEEDS OPERATOR | NEEDS OPERATOR |
+| D-5 | camera window on the desktop | NEEDS OPERATOR | NEEDS OPERATOR |
+
+## 9. Not implemented and operator items
+
+| ID | Item | Status |
+|---|---|---|
+| N-1 | honest simulation (Part 3) | NOT IMPLEMENTED (spec: docs/not_implemented_specs.md) |
+| N-2 | look-alike map (Part 3) | NOT IMPLEMENTED |
+| N-3 | short-loss recovery (Part 4) | NOT IMPLEMENTED (needs the 2.5 m rule and the S-2 finding) |
+| N-4 | source switching, RC 90 (Part 4) | NOT IMPLEMENTED |
+| N-5 | Gazebo closed loop (Part 5) | NOT IMPLEMENTED (time box not used) |
+| O-1 | camera window, laptop forwarding, calibration board, operator batch, decisions | NEEDS OPERATOR (docs/operator_checklist.md) |
+
+## 10. Merge decision (demo-v2)
+
+Condition: merge and tag only if nothing that passed before now fails. **Result: not met.** The nominal filter verdict passed as a single run in the matrix; under the repeat rule it is withdrawn (repeats 0.50-2.00, not repeatable). S-1 and S-2 are open safety findings. **No merge to main, no demo-v2 tag.** demo-v1 is unchanged.
+
+## What remains open
+S-1 and S-2 (safety); H-3 (exit 134); H-4 label; H-5 and H-6 (filter width, re-fit on real data); H-7 (lens); B-2 (focus tool); seed-1 short cases; N-1 to N-5; operator items.

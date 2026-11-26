@@ -13,6 +13,9 @@ from vnav_profile import load_profile
 from vnav_capture import GrayCapture, open_capture
 from vnav_tracker import FeatureTracker, StillWriter, draw
 from vnav_logging import check_write
+import signal
+from vnav_shutdown import exit_clean
+from vnav_http import MjpegServer
 from vnav_profile import static_mask
 
 ap = argparse.ArgumentParser()
@@ -24,6 +27,7 @@ ap.add_argument("--save-every", type=float, default=4.0)
 ap.add_argument("--max-corners", type=int, default=300)
 ap.add_argument("--label", default="")
 ap.add_argument("--redetect", type=int, default=120, help="re-detect when tracks fall below this")
+ap.add_argument("--http-port", type=int, default=0, help="serve the annotated image as MJPEG on this port (0 = off; demo uses 8080)")
 ap.add_argument("--profile", default=None, help="camera profile id (default: calib/ACTIVE_PROFILE; not switched by this tool)")
 a = ap.parse_args()
 
@@ -164,6 +168,33 @@ def pct(xs, q):
     s = sorted(xs); return round(s[min(len(s) - 1, int(q * len(s)))], 3)
 
 
+def http_encoder(srv):
+    """Annotated JPEG (points, health flag, fps, latency) for the browser view, at most about 10 per second."""
+    seen = 0
+    while not stop.is_set():
+        with lock:
+            seq = latest["seq"]; small = latest["small"]; tracks = list(latest["tracks"]); res = latest["res"]; n = latest["frame"]
+        if seq != seen and small is not None:
+            seen = seq
+            img = draw(small, tracks, caption(res, n), res["flag"])
+            ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            if ok:
+                srv.set_frame(jpg.tobytes())
+        time.sleep(0.1)
+
+
+def on_sigint(signum, frame):
+    # Ctrl+C: ask the worker to stop; the normal end of run then writes summary.json and the files close
+    stop.set()
+
+
+signal.signal(signal.SIGINT, on_sigint)
+signal.signal(signal.SIGTERM, on_sigint)
+http_srv = None
+if a.http_port:
+    http_srv = MjpegServer(port=a.http_port).start()
+    print(f"browser view: {http_srv.url()}  (open it on the laptop; stop with Ctrl+C)", flush=True)
+    threading.Thread(target=http_encoder, args=(http_srv,), daemon=True).start()
 cap_thr = threading.Thread(target=worker, daemon=True)
 exp_thr = threading.Thread(target=poll_exposure, daemon=True)
 exp_thr.start(); cap_thr.start()
@@ -172,7 +203,7 @@ if a.show:
     # display: half-size image, ~8 Hz, reads only the latest result; never gates the worker
     cv2.namedWindow("tracks", cv2.WINDOW_NORMAL)
     seen = 0
-    while cap_thr.is_alive():
+    while cap_thr.is_alive() and not stop.is_set():
         with lock:
             seq = latest["seq"]; small = latest["small"]; tracks = list(latest["tracks"]); res = latest["res"]; n = latest["frame"]
         if seq != seen and small is not None:
@@ -180,9 +211,16 @@ if a.show:
             shown = cv2.resize(draw(small, tracks, caption(res, n), res["flag"]), None, fx=0.5, fy=0.5,
                                interpolation=cv2.INTER_AREA)
             cv2.imshow("tracks", shown)
-        cv2.waitKey(120)
+        if cv2.waitKey(120) & 0xFF == ord("q"):     # q in the window: same as Ctrl+C
+            stop.set()
+    cv2.destroyAllWindows()
 else:
-    cap_thr.join()
+    while cap_thr.is_alive() and not stop.is_set():  # Ctrl+C or SIGTERM ends the wait
+        cap_thr.join(0.5)
+cap_thr.join(10)                                    # the worker releases the camera in cap.stop()
+stop.set()
+if http_srv is not None:
+    http_srv.stop()
 cap_thr.join()
 stop.set()
 
@@ -221,3 +259,5 @@ json.dump(summary, open(os.path.join(run_dir, "summary.json"), "w"), indent=2)
 with open(os.path.expanduser("~/vnav/logs/runs.jsonl"), "a") as fh:
     fh.write(json.dumps(summary) + "\n")
 print(json.dumps(summary, indent=2)); print("stills:", still_dir)
+sys.stdout.flush()
+exit_clean(0)     # clean exit: all files are closed; no native thread is left to abort the interpreter (H-3)

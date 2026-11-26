@@ -641,3 +641,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # clean exit (H-3): every output is written; end the process before native threads are torn down
+    import vnav_shutdown
+    vnav_shutdown.exit_clean(0)

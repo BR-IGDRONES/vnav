@@ -29,7 +29,7 @@ _ov = os.path.join(run, "labels_override.json")
 if os.path.exists(_ov):
     labels = json.load(open(_ov))["labels"]          # explicit, recorded correction (see the file's note)
 vio_label = [l for l in labels if "VIO" in l]
-commit = os.popen("git -C /home/jetson/vnav rev-parse --short HEAD").read().strip()
+commit = os.popen("git -C " + os.path.dirname(os.path.abspath(__file__)) + " rev-parse --short HEAD").read().strip()
 t = np.array([r["t"] for r in T])
 has_truth = np.array([r.get("truth_E") is not None for r in T])
 route = np.array([r["phase"] == "route" for r in T])

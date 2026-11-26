@@ -1,0 +1,1501 @@
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 25
+height 35
+height 45
+height 56
+height 67
+height 77
+Flight battery 90 percent
+height 87
+height 98
+height 108
+height 118
+height 129
+height 139
+height 149
+height 160
+GPS fix lost
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 IMU0 stopped aiding
+AP: EKF3 IMU1 stopped aiding
+AP: SmartRTL deactivated: bad position
+height 150
+Flight battery 80 percent
+height 139
+height 129
+height 119
+height 109
+height 99
+height 89
+height 79
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: Field Elevation Set: 920m
+AP: EKF3 IMU1 origin set
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 25
+height 35
+height 45
+height 56
+height 67
+AP: GPS Glitch or Compass error
+height 77
+Flight battery 90 percent
+height 87
+height 97
+height 108
+AP: Glitch cleared
+height 118
+height 128
+height 139
+height 149
+height 159
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: GPS Glitch or Compass error
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: EKF3 IMU0 emergency yaw reset
+AP: EKF3 IMU1 emergency yaw reset
+AP: EKF3 IMU0 yaw aligned using GPS
+AP: EKF3 IMU1 yaw aligned using GPS
+Flight battery 80 percent
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: EKF Failsafe Cleared
+height 149
+AP: Glitch cleared
+height 139
+height 128
+height 118
+height 108
+height 98
+height 88
+Flight battery 60 percent
+height 78
+height 68
+height 57
+height 47
+height 37
+height 27
+height 17
+Flight battery 50 percent
+height 7
+AP: SIM Hit ground at 0.501920 m/s
+AP: Disarming motors
+DISARMED
+Flight battery 50 percent
+Flight battery 50 percent
+Flight battery 50 percent
+Flight battery 50 percent
+GPS fix lost
+AP: EKF variance
+AP: EKF3 IMU0 stopped aiding
+AP: EKF3 IMU1 stopped aiding
+Flight battery 50 percent
+Flight battery 50 percent
+Flight battery 50 percent
+Flight battery 50 percent
+Flight battery 50 percent
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 26
+height 36
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 108
+height 118
+height 128
+height 138
+height 149
+height 159
+Flight battery 80 percent
+Flight battery 60 percent
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+Flight battery 50 percent
+GPS fix lost
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 IMU0 stopped aiding
+AP: EKF3 IMU1 stopped aiding
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+AP: EKF3 IMU1 is using GPS
+ARMED
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+height 15
+height 25
+height 35
+height 45
+height 56
+height 66
+height 76
+Flight battery 90 percent
+height 87
+height 97
+height 107
+height 117
+height 128
+height 138
+height 148
+height 159
+Flight battery 80 percent
+Flight battery 60 percent
+Flight battery 50 percent
+EOF on TCP socket
+Attempting reconnect
+[Errno 111] Connection refused sleeping
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 26
+height 36
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 108
+height 118
+height 128
+height 138
+height 149
+height 159
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+Flight battery 80 percent
+Flight battery 60 percent
+Flight battery 50 percent
+GPS fix lost
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 IMU1 stopped aiding
+AP: EKF3 IMU0 stopped aiding
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: Field Elevation Set: 920m
+AP: EKF3 IMU1 origin set
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 26
+height 36
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 107
+height 118
+height 128
+height 138
+height 149
+height 159
+Flight battery 80 percent
+Flight battery 60 percent
+Flight battery 50 percent
+GPS fix lost
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 IMU1 stopped aiding
+AP: EKF3 IMU0 stopped aiding
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 25
+height 35
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 107
+height 118
+height 128
+height 138
+height 149
+height 159
+Flight battery 80 percent
+Flight battery 60 percent
+GPS fix lost
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 25
+height 35
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 107
+height 118
+height 128
+height 138
+height 149
+height 159
+Flight battery 80 percent
+Flight battery 60 percent
+GPS fix lost
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: Field Elevation Set: 920m
+AP: EKF3 IMU1 origin set
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 26
+height 36
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 108
+height 118
+height 128
+height 138
+height 149
+height 159
+GPS fix lost
+Flight battery 80 percent
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 IMU1 stopped aiding
+AP: EKF3 IMU0 stopped aiding
+AP: SmartRTL deactivated: bad position
+height 149
+AP: EKF3 IMU1 is using GPS
+AP: EKF3 IMU0 is using GPS
+height 139
+GPS OK
+AP: EKF Failsafe Cleared
+height 128
+height 118
+height 108
+height 98
+height 88
+Flight battery 60 percent
+height 78
+height 68
+height 58
+height 47
+height 37
+height 27
+height 17
+Flight battery 50 percent
+AP: SIM Hit ground at 0.498925 m/s
+AP: Disarming motors
+AP: EKF primary changed:0
+DISARMED
+GPS fix lost
+AP: EKF3 lane switch 1
+AP: EKF variance
+EOF on TCP socket
+Attempting reconnect
+[Errno 111] Connection refused sleeping
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 25
+height 35
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 107
+height 118
+height 128
+height 138
+height 149
+height 159
+AP: GPS Glitch or Compass error
+Flight battery 80 percent
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: Glitch cleared
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: GPS Glitch or Compass error
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: Glitch cleared
+AP: GPS Glitch or Compass error
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+Flight battery 60 percent
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: Glitch cleared
+AP: GPS Glitch or Compass error
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: Glitch cleared
+AP: GPS Glitch or Compass error
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+Flight battery 50 percent
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: Glitch cleared
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+AP: GPS Glitch or Compass error
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+AP: EKF3 lane switch 0
+AP: EKF primary changed:0
+GPS fix lost
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 IMU0 stopped aiding
+AP: EKF3 IMU1 stopped aiding
+AP: Glitch cleared
+AP: SmartRTL deactivated: bad position
+Flight battery 30 percent
+height 148
+height 138
+height 128
+height 118
+height 108
+height 98
+height 88
+height 78
+height 67
+Flight battery 20 percent
+Flight battery warning
+height 57
+height 47
+height 37
+height 27
+height 17
+height 7
+AP: SIM Hit ground at 0.497466 m/s
+AP: Disarming motors
+AP: EKF primary changed:0
+DISARMED
+Flight battery 10 percent
+Flight battery warning
+Flight battery 10 percent
+Flight battery warning
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 25
+height 35
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 107
+height 118
+height 128
+height 138
+height 149
+height 159
+Flight battery 80 percent
+Flight battery 60 percent
+Flight battery 50 percent
+GPS fix lost
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 IMU1 stopped aiding
+AP: EKF3 IMU0 stopped aiding
+Flight battery 30 percent
+AP: SmartRTL deactivated: bad position
+height 148
+height 138
+height 128
+height 118
+height 108
+height 98
+height 88
+height 78
+height 67
+Flight battery 20 percent
+Flight battery warning
+height 57
+height 47
+height 37
+height 27
+height 17
+height 7
+AP: SIM Hit ground at 0.497060 m/s
+AP: Disarming motors
+DISARMED
+Flight battery 10 percent
+Flight battery warning
+Flight battery 10 percent
+Flight battery warning
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect tcp:127.0.0.1:5770 source_system=255
+Log Directory: 
+Telemetry log: mav.tlog
+Waiting for heartbeat from tcp:127.0.0.1:5770
+AP: Calibrating barometer
+Detected vehicle 1:1 on link 0
+online system 1
+STABILIZE> Mode STABILIZE
+AP: ArduCopter V4.7.3 (d9c5097c)
+AP: 866ecb29b2594b318270ec0a46252d19
+AP: Frame: QUAD/PLUS
+Received 1347 parameters (ftp)
+Saved 1347 parameters to mav.parm
+AP: Barometer 1 calibration complete
+AP: Barometer 2 calibration complete
+Init Gyro**
+AP: ArduPilot Ready
+AP: AHRS: DCM active
+AP: GPS 1: specified as MAV
+AP: RC7: SaveWaypoint LOW
+AP: EKF3 IMU0 initialised
+AP: EKF3 IMU1 initialised
+AP: AHRS: EKF3 active
+AP: EKF3 IMU0 tilt alignment complete
+AP: EKF3 IMU1 tilt alignment complete
+AP: EKF3 IMU0 MAG0 initial yaw alignment complete
+AP: EKF3 IMU1 MAG0 initial yaw alignment complete
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+Got COMMAND_ACK: SET_MESSAGE_INTERVAL: ACCEPTED
+AP: GPS 1: detected MAV
+GPS lock at 920 meters
+fence present
+Flight battery 100 percent
+AP: EKF3 IMU0 origin set
+AP: EKF3 IMU1 origin set
+AP: Field Elevation Set: 920m
+Got COMMAND_ACK: DO_SET_MODE: ACCEPTED
+GUIDED> Mode GUIDED
+AP: PreArm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: FAILED
+AP: Arm: Need Position Estimate
+AP: EKF3 IMU0 is using GPS
+AP: EKF3 IMU1 is using GPS
+Got COMMAND_ACK: COMPONENT_ARM_DISARM: ACCEPTED
+AP: Arming motors
+Got COMMAND_ACK: NAV_TAKEOFF: ACCEPTED
+ARMED
+AP: EKF3 IMU0 MAG0 in-flight yaw alignment complete
+AP: EKF3 IMU1 MAG0 in-flight yaw alignment complete
+height 15
+height 26
+height 36
+height 46
+height 56
+height 66
+Flight battery 90 percent
+height 77
+height 87
+height 97
+height 107
+height 118
+height 128
+height 138
+height 149
+height 159
+Flight battery 80 percent
+Flight battery 60 percent
+AP: GPS Glitch or Compass error
+AP: Glitch cleared
+Flight battery 50 percent
+GPS fix lost
+AP: EKF3 lane switch 1
+AP: EKF primary changed:1
+LAND> Mode LAND
+AP: EKF variance
+AP: EKF Failsafe: changed to Land Mode
+AP: EKF3 IMU0 stopped aiding
+AP: EKF3 IMU1 stopped aiding
+AP: SmartRTL deactivated: bad position
+Flight battery 30 percent
+height 148
+height 138
+height 128
+height 118
+height 108
+height 98
+height 88
+height 77
+height 67
+Flight battery 20 percent
+Flight battery warning
+height 57
+height 47
+height 37
+height 27
+height 17
+height 7
+AP: SIM Hit ground at 0.496867 m/s
+AP: Disarming motors
+AP: EKF primary changed:0
+DISARMED
+Flight battery 10 percent
+Flight battery warning
+Flight battery 10 percent
+Flight battery warning
+Unloading module link
+Unloading module signing
+Unloading module log
+Unloading module wp
+Unloading module rally
+Unloading module fence
+Unloading module ftp
+Unloading module param
+Unloading module relay
+Unloading module tuneopt
+Unloading module arm
+Unloading module mode
+Unloading module calibration
+Unloading module rc
+Unloading module auxopt
+Unloading module misc
+Unloading module cmdlong
+Unloading module battery
+Unloading module terrain
+Unloading module output
+Unloading module adsb
+Unloading module layout

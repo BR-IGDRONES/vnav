@@ -7,7 +7,8 @@ can never slow tracking. Camera frame drops are counted from frame timestamps.
   python3 -I scripts/track_view.py --seconds 30 --scale 0.5 --show     # desktop session only
 """
 import argparse, datetime as dt, json, os, statistics, subprocess, sys, threading, time
-sys.path.insert(0, os.path.expanduser("~/vnav/src"))
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(ROOT_DIR, "src"))
 import cv2
 from vnav_profile import load_profile
 from vnav_capture import GrayCapture, open_capture
@@ -34,8 +35,8 @@ a = ap.parse_args()
 prof = load_profile(a.profile)
 FRAME_MS = 1000.0 / prof["config"]["fps"]
 run_id = dt.datetime.now().strftime("%Y%m%d_%H%M%S") + "_track"
-run_dir = os.path.expanduser(f"~/vnav/logs/{run_id}")
-still_dir = os.path.expanduser(f"~/vnav/stills/{run_id}")
+run_dir = os.path.join(ROOT_DIR, "logs", run_id)
+still_dir = os.path.join(ROOT_DIR, "stills", run_id)
 os.makedirs(run_dir, exist_ok=True); os.makedirs(still_dir, exist_ok=True)
 check_write(200e6)
 json.dump({"run_id": run_id, "label": a.label, "profile_id": prof["profile_id"],
@@ -256,7 +257,7 @@ summary = {
     "uncalibrated": True,
 }
 json.dump(summary, open(os.path.join(run_dir, "summary.json"), "w"), indent=2)
-with open(os.path.expanduser("~/vnav/logs/runs.jsonl"), "a") as fh:
+with open(os.path.join(ROOT_DIR, "logs", "runs.jsonl"), "a") as fh:
     fh.write(json.dumps(summary) + "\n")
 print(json.dumps(summary, indent=2)); print("stills:", still_dir)
 sys.stdout.flush()

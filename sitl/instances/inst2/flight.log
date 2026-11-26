@@ -1,0 +1,1826 @@
+{
+ "name": "rep3_nominal",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 2803,
+ "route_ticks": 1812,
+ "drop_share": 0.0,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 280,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 182,
+ "vps_reasons": {
+  "outside_envelope": 97,
+  "accepted": 182
+ },
+ "vps_compute_ms_median": 257.603,
+ "pf_err_m": {
+  "median": 0.743,
+  "p95": 1.135,
+  "max": 1.243
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 0.899,
+  "p95": 2.048,
+  "max": 3.222
+ },
+ "ekf_jump_max_m_per_tick": 2.877,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 67.383,
+  "p95": 151.418,
+  "p99": 183.632,
+  "max": 250.7
+ },
+ "pipeline_only_ms": {
+  "median": 60.476,
+  "p95": 151.286,
+  "p99": 183.465,
+  "max": 249.559
+ },
+ "render_ms": {
+  "median": 0.158,
+  "max": 95.012
+ },
+ "sends_above_250ms_with_render": 1,
+ "sends_above_250ms_pipeline_only": 0,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.078,
+  "pos_h_var": 0.17,
+  "pos_v_var": 0.002
+ },
+ "ekf_pos_h_var_max": 0.644,
+ "ekf_vel_var_max": 1.871,
+ "ekf_flags_seen": [
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 98.99,
+   "E": -0.61,
+   "N": -0.17
+  },
+  {
+   "t": 99.96,
+   "E": -0.46,
+   "N": -0.26
+  },
+  {
+   "t": 101.09,
+   "E": -0.49,
+   "N": -0.01
+  },
+  {
+   "t": 102.0,
+   "E": -0.04,
+   "N": -0.21
+  },
+  {
+   "t": 103.15,
+   "E": 3.18,
+   "N": -0.13
+  },
+  {
+   "t": 104.18,
+   "E": 9.34,
+   "N": -0.2
+  },
+  {
+   "t": 105.1,
+   "E": 17.36,
+   "N": -0.13
+  },
+  {
+   "t": 106.16,
+   "E": 26.5,
+   "N": -0.17
+  },
+  {
+   "t": 107.22,
+   "E": 36.32,
+   "N": -0.54
+  },
+  {
+   "t": 108.23,
+   "E": 46.71,
+   "N": -0.77
+  },
+  {
+   "t": 109.27,
+   "E": 56.78,
+   "N": -0.92
+  },
+  {
+   "t": 110.31,
+   "E": 67.66,
+   "N": -0.69
+  },
+  {
+   "t": 111.32,
+   "E": 78.43,
+   "N": -0.85
+  },
+  {
+   "t": 112.33,
+   "E": 88.93,
+   "N": -0.64
+  },
+  {
+   "t": 113.35,
+   "E": 100.01,
+   "N": -0.65
+  },
+  {
+   "t": 114.36,
+   "E": 110.43,
+   "N": -0.68
+  },
+  {
+   "t": 115.38,
+   "E": 120.75,
+   "N": -0.84
+  },
+  {
+   "t": 116.39,
+   "E": 131.72,
+   "N": -0.84
+  },
+  {
+   "t": 117.39,
+   "E": 142.28,
+   "N": -0.77
+  },
+  {
+   "t": 118.43,
+   "E": 152.59,
+   "N": -0.75
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "rep3_drop25",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 2766,
+ "route_ticks": 1810,
+ "drop_share": 0.25,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 276,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 140,
+ "vps_reasons": {
+  "outside_envelope": 63,
+  "removed_by_test": 73,
+  "accepted": 140
+ },
+ "vps_compute_ms_median": 231.466,
+ "pf_err_m": {
+  "median": 0.757,
+  "p95": 1.216,
+  "max": 1.386
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 0.919,
+  "p95": 2.204,
+  "max": 3.257
+ },
+ "ekf_jump_max_m_per_tick": 2.867,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 65.498,
+  "p95": 149.512,
+  "p99": 177.144,
+  "max": 244.679
+ },
+ "pipeline_only_ms": {
+  "median": 58.348,
+  "p95": 149.377,
+  "p99": 176.993,
+  "max": 244.498
+ },
+ "render_ms": {
+  "median": 0.162,
+  "max": 75.682
+ },
+ "sends_above_250ms_with_render": 0,
+ "sends_above_250ms_pipeline_only": 0,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.184,
+  "pos_h_var": 0.124,
+  "pos_v_var": 0.001
+ },
+ "ekf_pos_h_var_max": 0.405,
+ "ekf_vel_var_max": 0.63,
+ "ekf_flags_seen": [
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 94.6,
+   "E": -0.27,
+   "N": -0.34
+  },
+  {
+   "t": 95.61,
+   "E": -0.68,
+   "N": -0.29
+  },
+  {
+   "t": 97.72,
+   "E": -0.52,
+   "N": -0.09
+  },
+  {
+   "t": 100.74,
+   "E": 14.2,
+   "N": -0.06
+  },
+  {
+   "t": 101.88,
+   "E": 22.91,
+   "N": -0.14
+  },
+  {
+   "t": 102.79,
+   "E": 32.94,
+   "N": -0.25
+  },
+  {
+   "t": 103.8,
+   "E": 42.64,
+   "N": -0.6
+  },
+  {
+   "t": 104.82,
+   "E": 52.95,
+   "N": -0.54
+  },
+  {
+   "t": 105.82,
+   "E": 63.33,
+   "N": -0.51
+  },
+  {
+   "t": 107.83,
+   "E": 83.99,
+   "N": -0.78
+  },
+  {
+   "t": 108.84,
+   "E": 94.87,
+   "N": -0.77
+  },
+  {
+   "t": 109.85,
+   "E": 105.46,
+   "N": -0.68
+  },
+  {
+   "t": 110.85,
+   "E": 115.79,
+   "N": -0.85
+  },
+  {
+   "t": 111.97,
+   "E": 126.38,
+   "N": -0.48
+  },
+  {
+   "t": 114.88,
+   "E": 158.3,
+   "N": -0.43
+  },
+  {
+   "t": 115.9,
+   "E": 168.72,
+   "N": -0.78
+  },
+  {
+   "t": 116.91,
+   "E": 179.25,
+   "N": -0.77
+  },
+  {
+   "t": 117.91,
+   "E": 189.6,
+   "N": -0.71
+  },
+  {
+   "t": 119.92,
+   "E": 210.75,
+   "N": -0.05
+  },
+  {
+   "t": 120.83,
+   "E": 221.36,
+   "N": -0.31
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "rep3_drop50",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 2787,
+ "route_ticks": 1811,
+ "drop_share": 0.5,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 278,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 88,
+ "vps_reasons": {
+  "removed_by_test": 142,
+  "outside_envelope": 48,
+  "accepted": 88
+ },
+ "vps_compute_ms_median": 242.272,
+ "pf_err_m": {
+  "median": 0.428,
+  "p95": 1.078,
+  "max": 1.33
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 1.004,
+  "p95": 2.094,
+  "max": 3.813
+ },
+ "ekf_jump_max_m_per_tick": 2.876,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 68.593,
+  "p95": 153.981,
+  "p99": 196.394,
+  "max": 422.045
+ },
+ "pipeline_only_ms": {
+  "median": 60.813,
+  "p95": 153.306,
+  "p99": 193.624,
+  "max": 421.933
+ },
+ "render_ms": {
+  "median": 0.163,
+  "max": 123.94
+ },
+ "sends_above_250ms_with_render": 8,
+ "sends_above_250ms_pipeline_only": 8,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.198,
+  "pos_h_var": 0.113,
+  "pos_v_var": 0.001
+ },
+ "ekf_pos_h_var_max": 0.373,
+ "ekf_vel_var_max": 0.944,
+ "ekf_flags_seen": [
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 99.73,
+   "E": -0.08,
+   "N": 0.48
+  },
+  {
+   "t": 102.03,
+   "E": -0.29,
+   "N": 0.61
+  },
+  {
+   "t": 104.47,
+   "E": 7.33,
+   "N": -0.04
+  },
+  {
+   "t": 105.8,
+   "E": 15.27,
+   "N": 0.3
+  },
+  {
+   "t": 107.63,
+   "E": 35.69,
+   "N": -0.03
+  },
+  {
+   "t": 108.54,
+   "E": 45.76,
+   "N": -0.63
+  },
+  {
+   "t": 109.55,
+   "E": 55.8,
+   "N": -1.05
+  },
+  {
+   "t": 110.74,
+   "E": 66.62,
+   "N": -0.79
+  },
+  {
+   "t": 111.65,
+   "E": 77.72,
+   "N": -0.45
+  },
+  {
+   "t": 113.78,
+   "E": 98.92,
+   "N": -0.69
+  },
+  {
+   "t": 116.7,
+   "E": 131.03,
+   "N": -0.89
+  },
+  {
+   "t": 118.75,
+   "E": 152.09,
+   "N": -0.95
+  },
+  {
+   "t": 119.86,
+   "E": 163.16,
+   "N": -0.85
+  },
+  {
+   "t": 120.87,
+   "E": 173.51,
+   "N": -0.63
+  },
+  {
+   "t": 121.78,
+   "E": 184.14,
+   "N": -0.65
+  },
+  {
+   "t": 124.69,
+   "E": 215.41,
+   "N": -1.03
+  },
+  {
+   "t": 127.81,
+   "E": 247.21,
+   "N": -0.91
+  },
+  {
+   "t": 128.82,
+   "E": 257.84,
+   "N": -0.79
+  },
+  {
+   "t": 130.73,
+   "E": 278.66,
+   "N": -0.84
+  },
+  {
+   "t": 131.75,
+   "E": 289.29,
+   "N": -0.79
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "rep3_drop75",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 2768,
+ "route_ticks": 1813,
+ "drop_share": 0.75,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 276,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 49,
+ "vps_reasons": {
+  "removed_by_test": 201,
+  "outside_envelope": 26,
+  "accepted": 49
+ },
+ "vps_compute_ms_median": 207.357,
+ "pf_err_m": {
+  "median": 0.444,
+  "p95": 1.63,
+  "max": 2.601
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 1.137,
+  "p95": 2.628,
+  "max": 3.957
+ },
+ "ekf_jump_max_m_per_tick": 2.932,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 65.52,
+  "p95": 139.662,
+  "p99": 165.646,
+  "max": 209.28
+ },
+ "pipeline_only_ms": {
+  "median": 57.336,
+  "p95": 139.372,
+  "p99": 165.467,
+  "max": 209.014
+ },
+ "render_ms": {
+  "median": 0.192,
+  "max": 88.624
+ },
+ "sends_above_250ms_with_render": 0,
+ "sends_above_250ms_pipeline_only": 0,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.023,
+  "pos_h_var": 0.139,
+  "pos_v_var": 0.0
+ },
+ "ekf_pos_h_var_max": 0.32,
+ "ekf_vel_var_max": 0.661,
+ "ekf_flags_seen": [
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 96.59,
+   "E": -0.49,
+   "N": 0.92
+  },
+  {
+   "t": 99.61,
+   "E": 6.7,
+   "N": 0.46
+  },
+  {
+   "t": 102.63,
+   "E": 33.95,
+   "N": -0.2
+  },
+  {
+   "t": 104.64,
+   "E": 54.1,
+   "N": -0.43
+  },
+  {
+   "t": 105.65,
+   "E": 64.32,
+   "N": -0.59
+  },
+  {
+   "t": 106.66,
+   "E": 74.75,
+   "N": -0.62
+  },
+  {
+   "t": 107.8,
+   "E": 85.19,
+   "N": -0.86
+  },
+  {
+   "t": 108.71,
+   "E": 96.24,
+   "N": -0.46
+  },
+  {
+   "t": 110.73,
+   "E": 117.67,
+   "N": -0.4
+  },
+  {
+   "t": 113.74,
+   "E": 149.08,
+   "N": -0.83
+  },
+  {
+   "t": 115.88,
+   "E": 170.05,
+   "N": -0.78
+  },
+  {
+   "t": 117.79,
+   "E": 191.54,
+   "N": -0.69
+  },
+  {
+   "t": 132.97,
+   "E": 349.78,
+   "N": -1.69
+  },
+  {
+   "t": 140.0,
+   "E": 423.59,
+   "N": -1.09
+  },
+  {
+   "t": 143.02,
+   "E": 454.9,
+   "N": -1.29
+  },
+  {
+   "t": 144.03,
+   "E": 465.34,
+   "N": -1.02
+  },
+  {
+   "t": 145.04,
+   "E": 476.6,
+   "N": -0.66
+  },
+  {
+   "t": 148.07,
+   "E": 507.81,
+   "N": -0.58
+  },
+  {
+   "t": 150.08,
+   "E": 528.64,
+   "N": -0.4
+  },
+  {
+   "t": 153.08,
+   "E": 559.95,
+   "N": -0.37
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "sw_reduced_h1.0_s0.5",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 1957,
+ "route_ticks": 964,
+ "drop_share": 0.0,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 195,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 98,
+ "vps_reasons": {
+  "outside_envelope": 97,
+  "accepted": 98
+ },
+ "vps_compute_ms_median": 229.504,
+ "pf_err_m": {
+  "median": 0.641,
+  "p95": 1.131,
+  "max": 1.273
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 0.986,
+  "p95": 2.262,
+  "max": 3.27
+ },
+ "ekf_jump_max_m_per_tick": 2.856,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 76.623,
+  "p95": 141.293,
+  "p99": 174.392,
+  "max": 198.504
+ },
+ "pipeline_only_ms": {
+  "median": 65.897,
+  "p95": 141.044,
+  "p99": 174.216,
+  "max": 198.265
+ },
+ "render_ms": {
+  "median": 0.194,
+  "max": 81.297
+ },
+ "sends_above_250ms_with_render": 0,
+ "sends_above_250ms_pipeline_only": 0,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.158,
+  "pos_h_var": 0.172,
+  "pos_v_var": 0.001
+ },
+ "ekf_pos_h_var_max": 0.384,
+ "ekf_vel_var_max": 0.646,
+ "ekf_flags_seen": [
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 98.72,
+   "E": -0.63,
+   "N": -0.36
+  },
+  {
+   "t": 99.73,
+   "E": -0.36,
+   "N": -0.24
+  },
+  {
+   "t": 100.74,
+   "E": -0.4,
+   "N": -0.23
+  },
+  {
+   "t": 101.76,
+   "E": -0.31,
+   "N": -0.16
+  },
+  {
+   "t": 102.77,
+   "E": 2.26,
+   "N": -0.12
+  },
+  {
+   "t": 103.78,
+   "E": 7.79,
+   "N": -0.21
+  },
+  {
+   "t": 104.78,
+   "E": 15.62,
+   "N": -0.04
+  },
+  {
+   "t": 105.79,
+   "E": 24.25,
+   "N": -0.1
+  },
+  {
+   "t": 106.8,
+   "E": 33.56,
+   "N": -0.49
+  },
+  {
+   "t": 107.8,
+   "E": 43.2,
+   "N": -0.59
+  },
+  {
+   "t": 108.8,
+   "E": 53.34,
+   "N": -0.59
+  },
+  {
+   "t": 109.8,
+   "E": 63.86,
+   "N": -0.69
+  },
+  {
+   "t": 110.81,
+   "E": 74.16,
+   "N": -0.88
+  },
+  {
+   "t": 111.81,
+   "E": 84.77,
+   "N": -0.65
+  },
+  {
+   "t": 112.81,
+   "E": 95.41,
+   "N": -0.63
+  },
+  {
+   "t": 113.82,
+   "E": 105.87,
+   "N": -0.65
+  },
+  {
+   "t": 114.83,
+   "E": 116.26,
+   "N": -0.79
+  },
+  {
+   "t": 115.94,
+   "E": 127.21,
+   "N": -0.77
+  },
+  {
+   "t": 116.94,
+   "E": 137.77,
+   "N": -0.68
+  },
+  {
+   "t": 117.94,
+   "E": 148.02,
+   "N": -0.65
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "sw_reduced_h1.0_s3.0",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 1958,
+ "route_ticks": 965,
+ "drop_share": 0.0,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 195,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 98,
+ "vps_reasons": {
+  "outside_envelope": 97,
+  "accepted": 98
+ },
+ "vps_compute_ms_median": 252.956,
+ "pf_err_m": {
+  "median": 0.502,
+  "p95": 1.228,
+  "max": 1.497
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 1.005,
+  "p95": 2.418,
+  "max": 2.995
+ },
+ "ekf_jump_max_m_per_tick": 2.854,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 64.326,
+  "p95": 140.365,
+  "p99": 163.424,
+  "max": 197.969
+ },
+ "pipeline_only_ms": {
+  "median": 56.252,
+  "p95": 139.931,
+  "p99": 163.282,
+  "max": 197.789
+ },
+ "render_ms": {
+  "median": 0.178,
+  "max": 99.933
+ },
+ "sends_above_250ms_with_render": 0,
+ "sends_above_250ms_pipeline_only": 0,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.13,
+  "pos_h_var": 0.232,
+  "pos_v_var": 0.0
+ },
+ "ekf_pos_h_var_max": 0.453,
+ "ekf_vel_var_max": 0.668,
+ "ekf_flags_seen": [
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 98.71,
+   "E": -0.24,
+   "N": 0.58
+  },
+  {
+   "t": 99.71,
+   "E": -0.28,
+   "N": 0.59
+  },
+  {
+   "t": 100.72,
+   "E": -0.39,
+   "N": 0.65
+  },
+  {
+   "t": 101.83,
+   "E": -0.02,
+   "N": 0.53
+  },
+  {
+   "t": 102.83,
+   "E": 2.34,
+   "N": 0.27
+  },
+  {
+   "t": 103.74,
+   "E": 7.75,
+   "N": 0.36
+  },
+  {
+   "t": 104.74,
+   "E": 15.12,
+   "N": 0.36
+  },
+  {
+   "t": 105.85,
+   "E": 23.93,
+   "N": -0.04
+  },
+  {
+   "t": 106.75,
+   "E": 33.18,
+   "N": -0.45
+  },
+  {
+   "t": 107.75,
+   "E": 42.93,
+   "N": -0.38
+  },
+  {
+   "t": 108.76,
+   "E": 53.23,
+   "N": -0.28
+  },
+  {
+   "t": 109.76,
+   "E": 63.69,
+   "N": -0.38
+  },
+  {
+   "t": 110.76,
+   "E": 73.95,
+   "N": -0.3
+  },
+  {
+   "t": 111.78,
+   "E": 84.32,
+   "N": -0.59
+  },
+  {
+   "t": 112.78,
+   "E": 95.44,
+   "N": -0.69
+  },
+  {
+   "t": 113.78,
+   "E": 105.76,
+   "N": -0.63
+  },
+  {
+   "t": 114.8,
+   "E": 116.15,
+   "N": -0.55
+  },
+  {
+   "t": 115.91,
+   "E": 126.53,
+   "N": -0.45
+  },
+  {
+   "t": 116.91,
+   "E": 136.82,
+   "N": -0.57
+  },
+  {
+   "t": 117.93,
+   "E": 147.44,
+   "N": -0.42
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "reg_nominal",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 2808,
+ "route_ticks": 1814,
+ "drop_share": 0.0,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 280,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 183,
+ "vps_reasons": {
+  "outside_envelope": 97,
+  "accepted": 183
+ },
+ "vps_compute_ms_median": 232.861,
+ "pf_err_m": {
+  "median": 0.504,
+  "p95": 0.996,
+  "max": 1.168
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 0.927,
+  "p95": 2.008,
+  "max": 2.728
+ },
+ "ekf_jump_max_m_per_tick": 2.854,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 66.986,
+  "p95": 139.116,
+  "p99": 162.981,
+  "max": 220.594
+ },
+ "pipeline_only_ms": {
+  "median": 58.904,
+  "p95": 138.8,
+  "p99": 161.37,
+  "max": 220.395
+ },
+ "render_ms": {
+  "median": 0.197,
+  "max": 88.205
+ },
+ "sends_above_250ms_with_render": 0,
+ "sends_above_250ms_pipeline_only": 0,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.168,
+  "pos_h_var": 0.251,
+  "pos_v_var": 0.0
+ },
+ "ekf_pos_h_var_max": 0.373,
+ "ekf_vel_var_max": 0.904,
+ "ekf_flags_seen": [
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 98.76,
+   "E": -0.22,
+   "N": 0.56
+  },
+  {
+   "t": 99.78,
+   "E": -0.46,
+   "N": 0.57
+  },
+  {
+   "t": 100.79,
+   "E": -0.17,
+   "N": 0.67
+  },
+  {
+   "t": 101.82,
+   "E": -0.16,
+   "N": 0.62
+  },
+  {
+   "t": 102.84,
+   "E": 1.94,
+   "N": 0.35
+  },
+  {
+   "t": 103.86,
+   "E": 7.19,
+   "N": 0.37
+  },
+  {
+   "t": 104.89,
+   "E": 14.97,
+   "N": 0.33
+  },
+  {
+   "t": 105.89,
+   "E": 23.86,
+   "N": -0.06
+  },
+  {
+   "t": 106.8,
+   "E": 33.13,
+   "N": -0.17
+  },
+  {
+   "t": 107.91,
+   "E": 42.9,
+   "N": -0.39
+  },
+  {
+   "t": 108.82,
+   "E": 53.21,
+   "N": -0.31
+  },
+  {
+   "t": 109.83,
+   "E": 63.74,
+   "N": -0.47
+  },
+  {
+   "t": 110.83,
+   "E": 74.56,
+   "N": -0.43
+  },
+  {
+   "t": 111.86,
+   "E": 84.86,
+   "N": -0.47
+  },
+  {
+   "t": 112.86,
+   "E": 95.2,
+   "N": -0.69
+  },
+  {
+   "t": 113.87,
+   "E": 105.85,
+   "N": -0.64
+  },
+  {
+   "t": 114.98,
+   "E": 116.29,
+   "N": -0.58
+  },
+  {
+   "t": 115.9,
+   "E": 127.29,
+   "N": -0.49
+  },
+  {
+   "t": 117.05,
+   "E": 138.05,
+   "N": -0.63
+  },
+  {
+   "t": 117.97,
+   "E": 148.62,
+   "N": -0.51
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "s1fix_nominal_3",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 2803,
+ "route_ticks": 1810,
+ "drop_share": 0.0,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 280,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 182,
+ "vps_reasons": {
+  "outside_envelope": 97,
+  "accepted": 182
+ },
+ "vps_compute_ms_median": 245.527,
+ "pf_err_m": {
+  "median": 0.54,
+  "p95": 0.942,
+  "max": 1.113
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 0.765,
+  "p95": 1.938,
+  "max": 2.548
+ },
+ "ekf_jump_max_m_per_tick": 2.788,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 65.803,
+  "p95": 144.044,
+  "p99": 178.688,
+  "max": 245.523
+ },
+ "pipeline_only_ms": {
+  "median": 57.443,
+  "p95": 143.904,
+  "p99": 178.064,
+  "max": 245.345
+ },
+ "render_ms": {
+  "median": 0.17,
+  "max": 91.48
+ },
+ "sends_above_250ms_with_render": 0,
+ "sends_above_250ms_pipeline_only": 0,
+ "est_status_last": {
+  "flags": 33599,
+  "vel_var": 0.109,
+  "pos_h_var": 0.064,
+  "pos_v_var": 0.001
+ },
+ "ekf_pos_h_var_max": 0.205,
+ "ekf_vel_var_max": 1.389,
+ "ekf_flags_seen": [
+  831,
+  33599
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 98.85,
+   "E": -0.48,
+   "N": 0.66
+  },
+  {
+   "t": 99.96,
+   "E": -0.52,
+   "N": 0.58
+  },
+  {
+   "t": 100.97,
+   "E": -0.27,
+   "N": 0.6
+  },
+  {
+   "t": 101.98,
+   "E": 0.01,
+   "N": 0.55
+  },
+  {
+   "t": 102.99,
+   "E": 2.06,
+   "N": 0.44
+  },
+  {
+   "t": 103.99,
+   "E": 6.73,
+   "N": 0.24
+  },
+  {
+   "t": 104.99,
+   "E": 13.38,
+   "N": 0.09
+  },
+  {
+   "t": 105.9,
+   "E": 21.96,
+   "N": -0.13
+  },
+  {
+   "t": 106.91,
+   "E": 31.08,
+   "N": -0.46
+  },
+  {
+   "t": 107.92,
+   "E": 40.78,
+   "N": -0.24
+  },
+  {
+   "t": 108.93,
+   "E": 51.62,
+   "N": -0.11
+  },
+  {
+   "t": 110.04,
+   "E": 62.17,
+   "N": -0.22
+  },
+  {
+   "t": 110.95,
+   "E": 72.53,
+   "N": -0.15
+  },
+  {
+   "t": 112.07,
+   "E": 83.01,
+   "N": -0.15
+  },
+  {
+   "t": 112.97,
+   "E": 93.38,
+   "N": -0.29
+  },
+  {
+   "t": 114.11,
+   "E": 104.61,
+   "N": -0.15
+  },
+  {
+   "t": 115.12,
+   "E": 115.08,
+   "N": 0.02
+  },
+  {
+   "t": 116.04,
+   "E": 126.14,
+   "N": 0.16
+  },
+  {
+   "t": 117.05,
+   "E": 136.45,
+   "N": 0.08
+  },
+  {
+   "t": 118.07,
+   "E": 147.1,
+   "N": 0.16
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "f1_lost_failsafe",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "disarmed_in_route",
+ "ticks": 2486,
+ "route_ticks": 1526,
+ "drop_share": 0.0,
+ "lost_window_s": [
+  20.0,
+  30.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 248,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 43,
+ "vps_reasons": {
+  "outside_envelope": 205,
+  "accepted": 43
+ },
+ "vps_compute_ms_median": 251.425,
+ "pf_err_m": {
+  "median": 0.726,
+  "p95": 0.988,
+  "max": 1.068
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 0.806,
+  "p95": 26.595,
+  "max": 33.155
+ },
+ "ekf_jump_max_m_per_tick": 32.967,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 68.938,
+  "p95": 171.977,
+  "p99": 212.234,
+  "max": 291.122
+ },
+ "pipeline_only_ms": {
+  "median": 63.736,
+  "p95": 171.003,
+  "p99": 211.701,
+  "max": 290.96
+ },
+ "render_ms": {
+  "median": 0.131,
+  "max": 184.288
+ },
+ "sends_above_250ms_with_render": 7,
+ "sends_above_250ms_pipeline_only": 6,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.04,
+  "pos_h_var": 0.001,
+  "pos_v_var": 0.001
+ },
+ "ekf_pos_h_var_max": 0.263,
+ "ekf_vel_var_max": 0.582,
+ "ekf_flags_seen": [
+  37,
+  167,
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": "/home/jetson/vnav/logs/closed_loop/f1_lost_failsafe/dataflash.BIN",
+ "vps_applied_first": [
+  {
+   "t": 99.23,
+   "E": -0.48,
+   "N": 1.05
+  },
+  {
+   "t": 100.31,
+   "E": -0.36,
+   "N": 0.85
+  },
+  {
+   "t": 101.62,
+   "E": -0.29,
+   "N": 0.52
+  },
+  {
+   "t": 102.43,
+   "E": -0.18,
+   "N": 0.65
+  },
+  {
+   "t": 103.49,
+   "E": 2.82,
+   "N": 0.39
+  },
+  {
+   "t": 104.53,
+   "E": 9.64,
+   "N": 0.07
+  },
+  {
+   "t": 105.63,
+   "E": 18.66,
+   "N": -0.28
+  },
+  {
+   "t": 106.65,
+   "E": 28.43,
+   "N": -0.54
+  },
+  {
+   "t": 107.79,
+   "E": 38.92,
+   "N": -0.3
+  },
+  {
+   "t": 108.74,
+   "E": 49.4,
+   "N": -0.09
+  },
+  {
+   "t": 109.65,
+   "E": 60.12,
+   "N": -0.46
+  },
+  {
+   "t": 110.76,
+   "E": 70.12,
+   "N": -0.92
+  },
+  {
+   "t": 111.87,
+   "E": 80.42,
+   "N": -0.94
+  },
+  {
+   "t": 112.78,
+   "E": 90.93,
+   "N": -0.46
+  },
+  {
+   "t": 113.68,
+   "E": 101.66,
+   "N": -0.45
+  },
+  {
+   "t": 114.8,
+   "E": 112.46,
+   "N": -0.36
+  },
+  {
+   "t": 115.82,
+   "E": 123.14,
+   "N": -0.65
+  },
+  {
+   "t": 116.82,
+   "E": 133.84,
+   "N": -0.73
+  },
+  {
+   "t": 117.73,
+   "E": 144.24,
+   "N": -0.71
+  },
+  {
+   "t": 118.74,
+   "E": 154.96,
+   "N": -0.67
+  }
+ ]
+}
+RUNNER_EXIT 0
+{
+ "name": "s1v2_nominal_2",
+ "labels": [
+  "SITL",
+  "SYNTHETIC world",
+  "calculated OV9281 2.8 mm profile",
+  "VIO ERROR MODEL, not image-based VIO",
+  "VIO attitude: imu (IMU stand-in: truth + random walk 1e-4 rad/tick)",
+  "REDUCED RENDERING (render on demand): not for latency claims"
+ ],
+ "render_on_demand": true,
+ "stop_reason": "route_complete",
+ "ticks": 2814,
+ "route_ticks": 1823,
+ "drop_share": 0.0,
+ "lost_window_s": [
+  null,
+  0.0
+ ],
+ "stream_stop_s": null,
+ "vps_attempts": 281,
+ "vps_busy_skipped": 0,
+ "vps_accepted": 184,
+ "vps_reasons": {
+  "outside_envelope": 97,
+  "accepted": 184
+ },
+ "vps_compute_ms_median": 271.445,
+ "pf_err_m": {
+  "median": 0.645,
+  "p95": 0.989,
+  "max": 1.14
+ },
+ "pf_2sigma_coverage": 1.0,
+ "ekf_err_m": {
+  "median": 0.812,
+  "p95": 1.741,
+  "max": 2.641
+ },
+ "ekf_jump_max_m_per_tick": 2.749,
+ "gps_input_rate_hz": 10.0,
+ "frame_to_send_ms": {
+  "median": 70.975,
+  "p95": 148.702,
+  "p99": 178.639,
+  "max": 219.512
+ },
+ "pipeline_only_ms": {
+  "median": 63.075,
+  "p95": 148.556,
+  "p99": 178.504,
+  "max": 219.388
+ },
+ "render_ms": {
+  "median": 0.15,
+  "max": 84.808
+ },
+ "sends_above_250ms_with_render": 0,
+ "sends_above_250ms_pipeline_only": 0,
+ "est_status_last": {
+  "flags": 831,
+  "vel_var": 0.589,
+  "pos_h_var": 0.053,
+  "pos_v_var": 0.001
+ },
+ "ekf_pos_h_var_max": 0.13,
+ "ekf_vel_var_max": 0.884,
+ "ekf_flags_seen": [
+  831
+ ],
+ "acks": {
+  "511": 0,
+  "410": 4,
+  "176": 0,
+  "400": 0,
+  "22": 0
+ },
+ "dataflash_copy": null,
+ "vps_applied_first": [
+  {
+   "t": 99.08,
+   "E": -0.46,
+   "N": 0.82
+  },
+  {
+   "t": 100.0,
+   "E": -0.4,
+   "N": 0.66
+  },
+  {
+   "t": 101.11,
+   "E": -0.15,
+   "N": 0.68
+  },
+  {
+   "t": 102.12,
+   "E": 0.03,
+   "N": 0.47
+  },
+  {
+   "t": 103.09,
+   "E": 3.08,
+   "N": 0.48
+  },
+  {
+   "t": 103.99,
+   "E": 8.57,
+   "N": 0.3
+  },
+  {
+   "t": 105.0,
+   "E": 15.98,
+   "N": 0.14
+  },
+  {
+   "t": 106.01,
+   "E": 25.01,
+   "N": -0.11
+  },
+  {
+   "t": 107.11,
+   "E": 34.16,
+   "N": -0.21
+  },
+  {
+   "t": 108.12,
+   "E": 44.15,
+   "N": -0.18
+  },
+  {
+   "t": 109.02,
+   "E": 54.52,
+   "N": -0.06
+  },
+  {
+   "t": 110.12,
+   "E": 65.28,
+   "N": -0.19
+  },
+  {
+   "t": 111.13,
+   "E": 75.56,
+   "N": -0.12
+  },
+  {
+   "t": 112.13,
+   "E": 86.0,
+   "N": -0.1
+  },
+  {
+   "t": 113.15,
+   "E": 96.72,
+   "N": -0.27
+  },
+  {
+   "t": 114.15,
+   "E": 107.41,
+   "N": -0.09
+  },
+  {
+   "t": 115.17,
+   "E": 117.85,
+   "N": 0.03
+  },
+  {
+   "t": 116.09,
+   "E": 128.31,
+   "N": 0.12
+  },
+  {
+   "t": 117.19,
+   "E": 139.14,
+   "N": -0.05
+  },
+  {
+   "t": 118.19,
+   "E": 149.78,
+   "N": 0.02
+  }
+ ]
+}
+RUNNER_EXIT 0

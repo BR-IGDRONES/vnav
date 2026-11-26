@@ -2,7 +2,7 @@
 import os
 import yaml
 
-ROOT = os.path.expanduser("~/vnav")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 PROFILES = os.path.join(ROOT, "calib", "profiles")
 
 

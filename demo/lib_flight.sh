@@ -5,7 +5,8 @@
 # vnav-demo-flight (closed_loop_v7.py). Only these units are stopped at the end. Nothing is sent to hardware.
 # Usage (called by the run_*_demo.sh wrappers): lib_flight.sh <case-name> <laptop-ip|-> [runner extra args...]
 set -u
-VNAV=/home/jetson/vnav
+VNAV=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+ARDU=$(readlink -f "$VNAV/../ardupilot")
 # the user bus address is needed by systemd-run when this script itself runs inside a unit
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}
@@ -22,12 +23,12 @@ if (exec 3<>/dev/tcp/127.0.0.1/5760) 2>/dev/null; then fail "port 5760 is busy (
 for u in vnav-demo-sitl vnav-demo-mavproxy vnav-demo-flight; do
   if systemctl --user is-active --quiet $u; then fail "unit $u is already running"; fi
 done
-FREE_GB=$(df -BG --output=avail /home/jetson | tail -1 | tr -dc 0-9)
+FREE_GB=$(df -BG --output=avail "$VNAV" | tail -1 | tr -dc 0-9)
 [ "$FREE_GB" -ge 8 ] || fail "only ${FREE_GB} GB free (need 8)"
 say "run $RUN; outputs in $OUTD and logs/closed_loop/$RUN"
 
 # 2. SITL (same command as run_case_v7.sh: default copter parameters + vnav SITL parameters)
-systemd-run --user --unit=vnav-demo-sitl --collect --working-directory=/home/jetson/ardupilot \
+systemd-run --user --unit=vnav-demo-sitl --collect --working-directory=$ARDU \
   --property=StandardOutput=append:$OUTD/sitl.log --property=StandardError=append:$OUTD/sitl.log \
   /bin/bash -c "exec build/sitl/bin/arducopter -S -M + -w -O 12.9716,77.5946,920,0 --defaults $VNAV/sitl/copter_sitl_defaults.parm,$VNAV/sitl/vnav_sitl.parm" >/dev/null || fail "could not start SITL unit"
 for i in $(seq 1 60); do (exec 3<>/dev/tcp/127.0.0.1/5760) 2>/dev/null && break; sleep 1; done

@@ -50,6 +50,7 @@ fi
 
 EXTRA=""
 [ "$MODE" = show ] && EXTRA="--show"
-cd /home/jetson/vnav || exit 2
-exec ~/vnav/.venv/bin/python -I scripts/track_view.py --seconds "$SECONDS_RUN" --scale 0.5 \
+ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+cd "$ROOT" || exit 2
+exec "$ROOT/.venv/bin/python" -I scripts/track_view.py --seconds "$SECONDS_RUN" --scale 0.5 \
     --profile OV9281_hw_lens_pending --http-port "$HTTP_PORT" $EXTRA --label "OV9281 demo"

@@ -137,7 +137,9 @@ im = axc.imshow(np.zeros((200, 320), np.uint8), cmap="gray", vmin=0, vmax=255)
 trace, = axm.plot([], [], "k-", lw=1); pft, = axm.plot([], [], "b-", lw=1); ekt, = axm.plot([], [], "r-", lw=1)
 dot, = axm.plot([], [], "ko", ms=4)
 STEP = 3
-frames_idx = list(range(0, len(T), STEP))
+# VNAV_NO_VIDEO=1: report only, no video (the video is the expensive part; demo fallback runs get videos)
+NO_VIDEO = bool(os.environ.get("VNAV_NO_VIDEO"))
+frames_idx = [] if NO_VIDEO else list(range(0, len(T), STEP))
 vw_ = cv2.VideoWriter(os.path.join(run, "sitl_replay.mp4"), cv2.VideoWriter_fourcc(*"avc1"), 10, (W, H))
 if not vw_.isOpened():
     raise SystemExit("OpenCV H.264 writer not available")
@@ -169,6 +171,8 @@ for i in frames_idx:
         bgr = cv2.resize(bgr, (W, H))
     vw_.write(bgr)
 vw_.release(); plt.close(fig)
+if NO_VIDEO and os.path.exists(os.path.join(run, "sitl_replay.mp4")):
+    os.remove(os.path.join(run, "sitl_replay.mp4"))
 
 # ---------- report.md
 files = sorted(os.path.relpath(os.path.join(dp, f), run) for dp, _, fs in os.walk(run) for f in fs)

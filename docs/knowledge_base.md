@@ -1,7 +1,7 @@
 # Visual Navigation System – Knowledge Base
 
 **Project:** GPS-denied visual navigation for UAV
-**Last updated:** 19 November 2026
+**Last updated:** 26 November 2026 (OV9281 navigation camera added; IMX477 now bench camera)
 **Covers:** Jetson + camera platform (verified in Phase 1)
 
 ---
@@ -13,8 +13,8 @@
 | Companion computer | Jetson Orin Nano Super Developer Kit, 8 GB |
 | Software | JetPack 7.2.1 · L4T R39.2.1 · Ubuntu 24.04.5 · kernel 6.8.12-tegra |
 | Power mode | 25W |
-| Camera | Arducam IMX477 HQ (12.3 MP, rolling shutter, CS mount) |
-| Camera device | `/dev/video0` · Argus `sensor-id=0` |
+| Navigation camera | **Arducam OV9281 (B0223, Jetson version)**, global shutter mono 1280×800, `/dev/video0`, V4L2 path (§11). Uncalibrated |
+| Bench camera | Arducam IMX477 HQ (12.3 MP, rolling shutter, CS mount). **Not detected in the current boot configuration** (§2.2, §4.1) |
 | Working mode | **Mode 2: 1920×1080 @ 60 fps** |
 | Frame delivery | 60.00 fps, 0 dropped frames, 16.666 ms interval |
 | Peak temperature (camera load) | 52.3 °C |
@@ -87,7 +87,7 @@ Final confirmation in Phase 6: carrier board and connectors on hand, free UART f
 | Jetson Linux (L4T) | R39.2.1 (GCID 46758480) |
 | Ubuntu | 24.04.5 LTS (noble) |
 | Kernel | 6.8.12-1021-tegra (OOT modules) |
-| Camera driver | `arducam-nvidia-l4t-kernel` 6.8.12-tegra-39.2.1-20260824170248 |
+| Camera driver | `arducam-nvidia-l4t-kernel` 6.8.12-tegra-39.2.1-20260929103746 (installed 25 Nov 2026; held 26 Nov 2026). Earlier IMX477 package 6.8.12-tegra-39.2.1-20260824170248 is no longer the installed version |
 | Camera stack | libargus (`nvarguscamerasrc`), V4L2, GStreamer |
 | Tools | v4l-utils 1.26.1 |
 | Installed scope | Base system (BSP). CUDA toolkit / TensorRT / cuDNN to be installed when needed |
@@ -101,15 +101,15 @@ Final confirmation in Phase 6: carrier board and connectors on hand, free UART f
 | Setting | Value |
 |---|---|
 | Default entry | `JetsonIO` |
-| Header config | CSI Camera IMX477 Dual |
+| Header config | CSI Camera ARDUCAM Dual (`Custom Header Config: <CSI Camera ARDUCAM Dual>`) |
 | Device tree | `/boot/arducam/dts/dtb/tegra234-p3768-0000+p3767-0005-nv-super.dtb` |
-| Overlay | `/boot/arducam/dts/tegra234-p3767-camera-p3768-imx477-dual.dtbo` |
+| Overlay | `/boot/arducam/dts/tegra234-p3767-camera-p3768-arducam-dual.dtbo` |
 
-Both CSI ports are configured for IMX477.
+This is the current, approved configuration for the OV9281 (operator, 26 Nov 2026). It changed on 25 Nov 2026 17:40 during the Arducam driver install; the stock backup had default `primary`. The IMX477 overlay (`…imx477-dual.dtbo`) is still present in `/boot/arducam/dts/`, but the IMX477 is not detected in this configuration (bench camera, not detected).
 
 ### 4.2 Configuration lock
 
-All `nvidia-l4t-*` packages and `arducam-nvidia-l4t-kernel` are on hold. This keeps the camera driver matched to the kernel.
+All `nvidia-l4t-*` packages and `arducam-nvidia-l4t-kernel` are on hold (68 packages in total, held 26 Nov 2026 by the operator's approved command `sudo apt-mark hold arducam-nvidia-l4t-kernel`). This keeps the camera driver matched to the kernel.
 
 ```bash
 apt-mark showhold                  # list held packages
@@ -271,3 +271,35 @@ sudo systemctl restart nvargus-daemon
 |---|---|
 | `~/vnav/logs/` | Run logs (one folder per run). Phase 1 raw logs not retained; results in §6 remain verified |
 | `~/vnav/stills/` | Reference and check images. Phase 1 stills not retained; recreate as needed |
+
+---
+
+## 11. OV9281 navigation camera (verified 26 Nov 2026, MoP Phase 1 steps 1.13-1.17)
+
+Evidence: `docs/ov9281_bringup.md`, `logs/ov9281_bringup/`, `stills/ov9281_grey_1280x800.png`.
+
+| Property | Value |
+|---|---|
+| Product | Arducam OV9281, Jetson version (B0223), global shutter mono |
+| Device | `/dev/video0`, V4L2 name `arducam-csi2 10-000c` (I²C bus 10, address 0x0c) |
+| Media entity | linked to nvcsi and vi-output (`/dev/media0`) |
+| Formats | GREY (8-bit) 1280×800, 1280×720, 640×400; Y10 and Y16 at the same sizes |
+| Controls | exposure (1-65523, default 681), analogue_gain (100-1500, default 100), frame_rate (5-240, control default 50), trigger_mode (off), horizontal_flip, vertical_flip, frame_timeout |
+| Delivered rate (GREY 1280×800) | 79.91 fps, interval 12.513-12.514 ms (the frame_rate control reads 50 and is not the delivered rate) |
+| Frame loss | 0 missing sequence numbers in 60 s (4800 frames) and 30 min (144,000 frames) |
+| Timestamps | `ts-monotonic`, `ts-src-eof` (CLOCK_MONOTONIC flag, end of frame) |
+| Timestamp base | Driver timestamps run a constant ≈23.69 s ahead of CLOCK_MONOTONIC and CLOCK_BOOTTIME (spread ≈0.03 ms). Absolute capture latency therefore cannot be read from them. Frame-to-frame jitter (30-min run, tracking run): p99 ≈3 ms |
+| Lens | Field of view 83° or 110° and IR-cut filter: **operator answer pending (not yet recorded in writing)**. Image shows strong barrel distortion at the edges |
+| Calibration | Not calibrated. Profile `OV9281_hw_lens_pending` (hardware-detected, uncalibrated). `calib/ACTIVE_PROFILE` is unchanged |
+| Temperature (30 min run) | CPU median 48.0 °C (max 48.7), Tj max 48.7 °C, board power median 4.9 W |
+| Driver | `arducam-nvidia-l4t-kernel` 6.8.12-tegra-39.2.1-20260929103746, held |
+
+**Use in software:** `src/vnav_v4l2.py` (direct V4L2 with kernel timestamps), selected by `capture.backend: v4l2` in the profile (`src/vnav_capture.py: open_capture`). The IMX477 keeps the Argus path.
+
+## 12. IMX477 bench camera (status 26 Nov 2026)
+
+| Item | Status |
+|---|---|
+| Role | Bench camera only. Not the navigation camera |
+| Detection | **Not detected** in the current boot configuration (no device at I²C 10-001a; `nvarguscamerasrc sensor-id=0` returns "No cameras available") |
+| Earlier results | §5 and §6 (mode 2 verified) were measured before the configuration change on 25 Nov 2026 and are not re-verified in the current configuration |

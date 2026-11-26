@@ -5,6 +5,12 @@ Labels: SYNTHETIC / SITL / VIO ERROR MODEL / uncalibrated apply to every simulat
 
 Modules: A map package · B calibration tools · C VIO · D VPS · E particle filter · F MAVLink / GPS_INPUT · G health monitor and coast limits · H camera profiles and envelope · I infrastructure (capture, logging, reports, launchers, locks).
 
+## R. Rule for every filter verdict (new, 26 Nov 2026)
+
+- **R-1 Repeatability.** A single simulation run cannot decide PASS or FAIL for the filter. The same nominal case (seed 0, same flags) gave mean NEES 2.42 (coverage 97.2 %) in one run and 0.95 (coverage 100 %) in another. Every filter verdict made from one run is labelled "single run, not repeatable".
+- **Judging a filter case:** 3 repeats of each case (nominal, drop 25 %, drop 50 %, drop 75 %). The verdict uses the mean and the spread (min to max) of coverage and mean NEES across the repeats. Coverage 90-99 % and mean NEES 1.5-3 must hold for the mean; a spread of the mean NEES wider than about 1.0 is reported as "not repeatable" even if the mean passes.
+- **Reports:** during the sweep only summary.json and raw logs are kept (`~/vnav/sweep/SKIP_REPORTS` present); reports and videos are generated afterwards in one batch.
+
 ## U. Unit tests (`python3 -I -m unittest discover -s tests -t .`)
 
 | ID | Module | File | Checks | Pass criterion |

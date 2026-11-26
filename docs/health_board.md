@@ -37,6 +37,15 @@ Test definitions: `docs/test_catalogue.md`. Root causes: `docs/health_board_root
 
 Cause: the runner's tick loop runs in wall-clock time with a 480 s limit. With two flights on 6 cores (load 14) every tick is slower, so the route cannot finish in time. These runs are discarded: moved to `logs/closed_loop_invalid_parallel/`. The sweep was restarted as one serial lane on instance 0. Parallel batches are allowed only for short routes and must not be used for the full-length cases.
 
+## F-1: filter verdicts are not repeatable from single runs (found 26 Nov 12:25)
+
+| run | mean NEES | coverage % | filter median m | EKF median m |
+|---|---|---|---|---|
+| v7_nominal (earlier, same flags and seed) | 2.42 | 97.2 | 0.87 | 1.06 |
+| sw_nominal (serial sweep) | 0.95 | 100.0 | 0.49 | 0.94 |
+
+Cause (hypothesis): the runner's VPS and tracker work run in threads with wall-clock timing, so the fix timing and the tick order vary between runs even with the same seed. Consequence: every filter PASS/FAIL so far is a single-run verdict. New rule R-1 (test catalogue): 3 repeats per case, judged on mean and spread.
+
 ## Known items (from the brief)
 
 | ID | Module | Item | Result | Key numbers | Triage |

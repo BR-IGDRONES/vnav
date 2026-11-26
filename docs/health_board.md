@@ -118,3 +118,13 @@ The operator decided to merge dev into the trunk and tag demo-v2, with these ope
 Reasoning given by the operator: the merge condition was not broken by today's fixes. The filter verdict changed because of the stricter repeat rule R-1 (the single-run pass was judged on one run), and S-1 and S-2 already existed in demo-v1, so they are not regressions caused by today's changes. The earlier decision (no merge) is superseded by this one.
 
 Trunk note: the repository has no branch named "main"; the trunk is "master". The merge went into master.
+
+## Part 1 result (26 Nov 16:30, after the operator's go-ahead)
+
+- S-1 velocity hypothesis: NOT CONFIRMED. Old and new velocity arithmetic give the same error (median 0.35 m/s; p99 about 5.4 m/s). The error metric is contaminated by S-3 below. Branch s1-velocity not merged.
+- S-1 three nominal repeats with the velocity change: route complete 3 of 3; no EKF failsafe 3 of 3 (1 of 14 runs before had one, rep1).
+- S-1b: EKF tracked the truth within about 1 m; LAND did not descend after 340 s and rose slowly to 27 m by 460 s; dataflash flight messages stop at 352.5 s. Cause open.
+- S-2: CLASSIFIED as a correct but abrupt re-anchoring (EKF 18.4 m off and frozen during the loss, then 1.1 m off). Open: step size safety.
+- S-3 (new): truth sampling glitch: 6 % of ticks show a truth speed of 13-16 m/s that returns on the next tick. Affects the rendered camera images and the truth-based metrics. Open.
+- H-3 (exit 134): fixed for the closed-loop runner and the camera tool (vnav_shutdown.exit_clean). Confirmed by the Part 0 run (RUNNER_EXIT 0, no abort) and by the camera SIGINT test.
+

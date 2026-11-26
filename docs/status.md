@@ -1,6 +1,27 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (26 Nov 2026, 14:00)
+## RESUME HERE (26 Nov 2026, 16:30)
+
+**Network:** the Jetson's LAN address is 192.168.1.81 (DHCP; it is not fixed). The browser view prints the current address.
+
+**Camera demo:** accepted by the operator (window, browser view, clean Ctrl+C exit, LOST on flat paper).
+**Acceptance walk-through:** finished (nominal and failsafe seen live).
+
+**Part 0 (clean exit H-3, closed-loop runner):** PASS. One short climb-only SITL run (p0_clean_exit) ends with RUNNER_EXIT 0 and no abort message.
+
+**Part 1 (safety), state at 16:30:**
+- S-1 (velocity lag hypothesis): NOT CONFIRMED. Sent velocity error is about the same with the old and the new arithmetic (median 0.35 m/s, p99 about 5.4 m/s). The error metric is contaminated: in 6 % of ticks the truth speed jumps to 13-16 m/s and returns on the next tick (new finding S-3, truth sampling). The branch s1-velocity (real tick interval, 2-tick average, accuracy that grows with acceleration; tests/test_velocity.py) is NOT merged. Three nominal repeats with it: all route complete, no EKF failsafe.
+- S-1b (hover in LAND): PARTLY EXPLAINED. The EKF tracked the truth within about 1 m; the vehicle did not descend after 340 s and rose slowly (14.5 to 27 m, 340-460 s). The dataflash flight messages (IMU, CTUN, XKF, RC outputs) stop at 352.5 s; only errors and parameters continue. Cause not found. Open.
+- S-2 (18 m jump after 30 s loss): CLASSIFIED: the EKF was 18.4 m off and its reported position was frozen during the loss; after the jump it was 1.1 m off, so the reset moved the estimate toward the truth. It is a correct but abrupt re-anchoring. Open: whether an 18 m step is safe for the position controller.
+
+**Part 2 (image VIO) and Part 3 (real-data tool): NOT STARTED.** Decision needed: priority, and whether the OpenVINS dependency list may be prepared (no install yet).
+
+**Housekeeping done:** worktree ~/vnav-fix removed; stray mav.* files removed from the root.
+
+**Open items:** S-1 (root cause), S-1b (LAND stops at 352 s; logs stop), S-2 (step size), S-3 (truth sampling glitch in 6 % of ticks, also affects the rendered camera images), filter width, exit 134 (fixed for both entry points, Part 0 confirms), lens focal length pending, IMX477 not connected.
+
+**Running:** nothing.
+
 
 **State:** branch `dev` (demo-v1 untouched at 8827908; demo-v2 NOT tagged). Merge condition NOT met: the nominal filter verdict passed as a single run and is withdrawn under the repeat rule (R-1), and SAFETY S-1 and S-2 are open. No merge to main.
 

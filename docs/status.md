@@ -1,34 +1,28 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (26 Nov 2026)
+## RESUME HERE (26 Nov 2026, 10:20)
 
-**Running now (detached with setsid):**
-- `scripts/run_matrix_v7.sh`, driver log `logs/matrix_v7_driver.log`. Fixed filter setting for every case: posterior floor 0.5 m per axis, per-particle scale prior 1 %, heading prior 1.5 deg, VIO error model from takeoff through landing. Order: five short injected-error cases (heading 0.5, 1.0, 2.0 deg; scale 0.5, 1.5, 3 %; seed 0); full-length nominal; fix removal 25, 50, 75 %; five short cases with seed 1. Ends with `MATRIX V7 DONE`.
-- Each case gets `logs/closed_loop/<name>/report.md` (evidence package), `sitl_replay.mp4`, `stall_log.jsonl` and `tegrastats.txt`.
+**Simulation: stopped (no runs active).** The v7 matrix is finished for the full-length cases. Seed-1 short cases are postponed to an overnight run. Consolidation (merge closed_loop v3-v7, merge vnav_pf and vnav_pf_v4) and Parts 3-5 move to after the camera bring-up.
 
-**Stopped on purpose (not running):** the v3 matrix (old filter, `logs/matrix_driver.log`), the v4 queue (arming refused, stall-affected runner), the v6 queue (`logs/matrix_v6_driver.log`) and the v5 queue (`logs/matrix_v5_driver.log`; cases h0.5 and h1.0 completed). The v5 results are valid evidence of the earlier setting.
+**Filter verdict: NOT A PASS** (`docs/results_summary.md`, "v7 matrix final table and pass decision"):
+- Full-length: nominal PASS (coverage 97.2 %, mean NEES 2.42). Fix removal 25 %: FAIL borderline (mean NEES 3.01). 50 % and 75 %: FAIL, too wide (coverage 100 %, mean NEES 1.00 and 0.67).
+- Short routes (seed 0, five cases): PASS (conservative) under the operator's rule (coverage up to 100 %, mean NEES 1.3-1.7).
+- Posterior spread grows with fix removal (0.82 → 0.90 → 1.07 → 1.24 m). Error stays about 0.5-1 m, so the spread is too wide at 50-75 % removal.
+- One real main-loop stall (about 320 ms) in every v7 case except h1.0_s1.5. "Zero stalls" not met; cause not diagnosed.
+- Decision recorded: no more filter tuning; the filter is re-fitted on real flight data.
 
-**How to check progress:**
-- `tail -n 5 logs/matrix_v7_driver.log` (one line per case: start, finished, report written, DONE).
-- Coverage of one case: `~/vnav/.venv/bin/python -I scripts/coverage_metric.py logs/closed_loop/<name>`.
-- Processes: `ps -eo pid,etime,comm | grep -E "run_matrix|run_case|arducopter"`. Stop only by PID, never by pattern.
+**Launch method (fixed):** a `setsid` job stays in our `tmux-spawn-…scope` and dies when the session scope ends (the v7 run stopped at 18:52, 25 Nov). Long jobs now use `scripts/launch_unit.sh` (transient `systemd-run --user` unit, own cgroup). Dummy job ran to completion outside the session scope. Not yet proven across a real session end. Linger is off (`loginctl` Linger=no); a session-independent run after logout would need `sudo loginctl enable-linger jetson`, which is not done (awaiting approval).
 
-**Tuning record (26 Nov, one short case each, heading 0.5 deg, scale 1.5 %):**
-- Floor 0.5 m, scale prior 2 %: coverage 100 %, median NEES 0.99, mean 1.32.
-- Floor 0.4 m, scale prior 2 %: coverage 100 %, median 1.07, mean 1.28 (floor is not the cause of the width).
-- Floor 0.5 m, scale prior 1 %: coverage 100 %, median 1.24, mean 1.54 (chosen).
-- Remaining width: coverage 100 % is above the 99 % ceiling for this small-error case. Stated conservatism, acceptable only for the smallest injected errors.
+**Running:** nothing.
 
-**Expected results (not yet measured):** coverage 90-99 % and mean NEES 1.5-3 in every case; uncertainty growing as fixes are removed; zero stalls; zero frame-to-send ages above 250 ms (counted in every report, pipeline-only and with render cost).
+**Part B: OV9281 bring-up (MoP v2.0, Phase 1 steps 1.9-1.17): in progress.** Read-only findings so far:
+- Kernel 6.8.12-1021-tegra: as required.
+- 67 packages on hold. `arducam-nvidia-l4t-kernel` is installed but **not on hold** (version 6.8.12-tegra-39.2.1-20260929103746; the Knowledge Base records 20260824170248). Proposed command, not run: `sudo apt-mark hold arducam-nvidia-l4t-kernel`.
+- `/boot/extlinux/extlinux.conf` changed on 25 Nov 17:40. Default `JetsonIO` (was `primary`); overlay `tegra234-p3767-camera-p3768-arducam-dual.dtbo` (Knowledge Base: `imx477-dual`). Record copy in `backup/extlinux.conf.20261126_record`. Not reverted; not changed.
 
-**Not done (in order):**
-1. Read the v7 matrix; build the before-vs-after table (v3, v5 h0.5 and h1.0, v6 h0.5, v7); update `docs/test_register.md` and `docs/results_summary.md`. The filter stays NOT a pass unless every case is 90-99 % coverage with mean NEES 1.5-3.
-2. Consolidate the runners (closed_loop v3-v7) and filter modules (vnav_pf, vnav_pf_v4) into one each, with options that reproduce the v7 results; archive the old versions; keep every test; re-run one short case to show the same result.
-3. Part 3: honest simulation (map vs view differences, boresight, AGL error, timestamp jitter, look-alike map), coverage re-checked there.
-4. Part 4: short-loss recovery and source switching (RC option 90).
-5. Part 5: Gazebo closed loop and the prepared GUI recording commands.
+**Next actions (Part B):** dmesg and device detection; formats and controls; one GREY 1280x800 frame; 60 s V4L2 timing with the Appendix A script; IMX477 Argus check; capture path and profile; tracker run; 30 min long test. Questions to the operator: lens (83 or 110 deg, IR-cut or not), CSI connector label used, IMX477 still connected?
 
-**Open decisions (recorded, not changed):** Land vs AltHold for test flights with a safety pilot (FS_EKF_ACTION stays 1); the filter prior re-fitted from real flight logs in Phases 7-9; the velocity accuracy (0.15 m/s, fitted from simulation) replaced by measured real-VIO values later.
+**Open items:** seed-1 short cases (overnight); stall cause in v7 runs; drop25 borderline; drop50/75 too wide; apt hold on arducam kernel package; extlinux overlay change (Knowledge Base says imx477-dual, now arducam-dual); Part 3-5 and consolidation.
 
 ---
 

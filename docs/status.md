@@ -1,40 +1,29 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (26 Nov 2026, 16:30)
+## RESUME HERE (26 Nov 2026, 16:50)
 
-**Network:** the Jetson's LAN address is 192.168.1.81 (DHCP; it is not fixed). The browser view prints the current address.
+**Frozen demo:** `~/vnav-demo` = git worktree on branch `demo-v2-frozen` (demo-v2 plus relative paths only). Commands from there:
+- Camera (window, from the Jetson desktop): `cd ~/vnav-demo && demo/run_camera_demo.sh`
+- Camera, headless test: `cd ~/vnav-demo && SECONDS_RUN=30 demo/run_camera_demo.sh --headless`
+- Nominal flight (laptop IP optional): `cd ~/vnav-demo && demo/run_sitl_demo.sh <laptop-IP>`
+- Failsafe flight: `cd ~/vnav-demo && demo/run_failsafe_demo.sh <laptop-IP>`
+Known limits of the frozen copy: the tag demo-v2 predates the camera changes accepted today (display detection, browser view, clean Ctrl+C); those are on dev only. The frozen copy shares the Python environment (`~/vnav-demo/.venv` links to `~/vnav/.venv`).
 
-**Camera demo:** accepted by the operator (window, browser view, clean Ctrl+C exit, LOST on flat paper).
-**Acceptance walk-through:** finished (nominal and failsafe seen live).
+**Batch of 3 fixed-code runs (16:38):** f1_nominal_1 (queued: port 5760 was held by the operator's demo flight demo_nominal_163605; the run starts after it), f1_nominal_2, f1_lost_failsafe (forced LOST 30 s, stream on). Results pending.
 
-**Part 0 (clean exit H-3, closed-loop runner):** PASS. One short climb-only SITL run (p0_clean_exit) ends with RUNNER_EXIT 0 and no abort message.
+**Fixes on dev (commit 4d802c9):**
+- S-1b: runner sends guidance (position targets) only while the mode is GUIDED (guidance_allowed; test_guidance_mode).
+- S-3: truth position blended with the SIM velocity (vnav_truth.TruthBlend; test_truth_blend). Finding: the glitch is in the truth POSITION (1.4 m jumps, the autopilot's own velocity is about zero at the same moment), so rendered camera frames were affected.
 
-**Part 1 (safety), state at 16:30:**
-- S-1 (velocity lag hypothesis): NOT CONFIRMED. Sent velocity error is about the same with the old and the new arithmetic (median 0.35 m/s, p99 about 5.4 m/s). The error metric is contaminated: in 6 % of ticks the truth speed jumps to 13-16 m/s and returns on the next tick (new finding S-3, truth sampling). The branch s1-velocity (real tick interval, 2-tick average, accuracy that grows with acceleration; tests/test_velocity.py) is NOT merged. Three nominal repeats with it: all route complete, no EKF failsafe.
-- S-1b (hover in LAND): PARTLY EXPLAINED. The EKF tracked the truth within about 1 m; the vehicle did not descend after 340 s and rose slowly (14.5 to 27 m, 340-460 s). The dataflash flight messages (IMU, CTUN, XKF, RC outputs) stop at 352.5 s; only errors and parameters continue. Cause not found. Open.
-- S-2 (18 m jump after 30 s loss): CLASSIFIED: the EKF was 18.4 m off and its reported position was frozen during the loss; after the jump it was 1.1 m off, so the reset moved the estimate toward the truth. It is a correct but abrupt re-anchoring. Open: whether an 18 m step is safe for the position controller.
+**Not merged:** branch `s1-velocity` (real tick interval, 2-tick average, accuracy grows with acceleration). Its error was unchanged; merge only if the 3-run data shows a reduction.
 
-**Part 2 (image VIO) and Part 3 (real-data tool): NOT STARTED.** Decision needed: priority, and whether the OpenVINS dependency list may be prepared (no install yet).
+**Open safety items:** S-1 (root cause still open; measured velocity error was contaminated by S-3, now corrected: re-measure in the batch), S-1b (LAND did not complete in rep1; dataflash flight messages stop at 352.5 s, no logging error recorded), S-2 (EKF re-anchoring of 18 m after a 30 s loss: classified correct but abrupt; step test POSTPONED).
 
-**Housekeeping done:** worktree ~/vnav-fix removed; stray mav.* files removed from the root.
+**Prepared, not merged:** `docs/openvins_dryrun.md` (apt dry-run: 24 new packages, 0 removed, no locked packages; nothing installed; waiting for approval). `docs/imagery_sources_india.md` (licence status per source; not legal advice). `scripts/footage_vps.py` and `scripts/make_dji_synthetic.py` (real-footage VPS prototype; test on synthetic data pending).
 
-**Open items:** S-1 (root cause), S-1b (LAND stops at 352 s; logs stop), S-2 (step size), S-3 (truth sampling glitch in 6 % of ticks, also affects the rendered camera images), filter width, exit 134 (fixed for both entry points, Part 0 confirms), lens focal length pending, IMX477 not connected.
+**POSTPONED (decided):** S-2 step test; image-based VIO in simulation; OV9281 exposure option and readback.
 
-**Running:** nothing.
-
-
-**State:** branch `dev` (demo-v1 untouched at 8827908; demo-v2 NOT tagged). Merge condition NOT met: the nominal filter verdict passed as a single run and is withdrawn under the repeat rule (R-1), and SAFETY S-1 and S-2 are open. No merge to main.
-
-**Read first:** `docs/today_summary.md` (plain language, EOD report), `docs/health_board.md` (before vs after), `docs/results_summary.md` (repeat verdicts, solo latency), `demo/final_acceptance.md` (10-minute walk-through), `docs/operator_checklist.md`.
-
-**Open safety items:** S-1 (EKF failsafe LAND in one nominal repeat; stayed in LAND about 270 s), S-2 (EKF jump 18.2 m when fixes resume after a 30 s loss).
-
-**Open others:** exit 134 at shutdown; filter width (all cases too wide, not repeatable); lens focal length pending; IMX477 not connected; focus tool Argus-only (B-2); seed-1 short cases; not-implemented tests N-1..N-5; operator items.
-
-**Running:** nothing.
-
-**Worktree:** `~/vnav-fix` on branch `fix-prep` (merged into dev by fast-forward; can be removed).
-
+**Running:** the 3 fixed-code runs (above).
 
 ## 1. Project phase overview
 

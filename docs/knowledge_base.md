@@ -289,7 +289,8 @@ Evidence: `docs/ov9281_bringup.md`, `logs/ov9281_bringup/`, `stills/ov9281_grey_
 | Frame loss | 0 missing sequence numbers in 60 s (4800 frames) and 30 min (144,000 frames) |
 | Timestamps | `ts-monotonic`, `ts-src-eof` (CLOCK_MONOTONIC flag, end of frame) |
 | Timestamp base | Driver timestamps run a constant ≈23.69 s ahead of CLOCK_MONOTONIC and CLOCK_BOOTTIME (spread ≈0.03 ms). Absolute capture latency therefore cannot be read from them. Frame-to-frame jitter (30-min run, tracking run): p99 ≈3 ms |
-| Lens | Field of view 83° or 110° and IR-cut filter: **operator answer pending (not yet recorded in writing)**. Image shows strong barrel distortion at the edges |
+| CSI connector | **CAM0** (operator, 26 Nov 2026); matches the driver on I²C bus 10 |
+| Lens | Not confirmed. Field of view (83° or 110°) and IR-cut filter **pending**; focal length to be measured by calibration. Image shows strong barrel distortion at the edges |
 | Calibration | Not calibrated. Profile `OV9281_hw_lens_pending` (hardware-detected, uncalibrated). `calib/ACTIVE_PROFILE` is unchanged |
 | Temperature (30 min run) | CPU median 48.0 °C (max 48.7), Tj max 48.7 °C, board power median 4.9 W |
 | Driver | `arducam-nvidia-l4t-kernel` 6.8.12-tegra-39.2.1-20260929103746, held |
@@ -301,5 +302,6 @@ Evidence: `docs/ov9281_bringup.md`, `logs/ov9281_bringup/`, `stills/ov9281_grey_
 | Item | Status |
 |---|---|
 | Role | Bench camera only. Not the navigation camera |
+| Connection | **Not connected** (operator, 26 Nov 2026) |
 | Detection | **Not detected** in the current boot configuration (no device at I²C 10-001a; `nvarguscamerasrc sensor-id=0` returns "No cameras available") |
 | Earlier results | §5 and §6 (mode 2 verified) were measured before the configuration change on 25 Nov 2026 and are not re-verified in the current configuration |

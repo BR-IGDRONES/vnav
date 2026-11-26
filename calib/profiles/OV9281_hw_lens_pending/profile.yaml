@@ -9,12 +9,15 @@ camera:
   v4l2_driver_name: arducam-csi2 10-000c
   i2c_bus: 10
   i2c_address: '0x0c'
-  csi_connector: UNKNOWN (operator to report; the label was not given)
+  csi_connector: CAM0 (operator, 26 Nov 2026; matches the driver on I2C bus 10)
   argus_sensor_id: null
+  imx477_connected: no (operator, 26 Nov 2026)
 lens:
-  model: "PENDING (operator to report: field of view 83 or 110 deg, IR-cut filter or not)"
+  model: Arducam OV9281 lens, not confirmed (pending)
+  field_of_view_deg: pending, to be measured by calibration (83 or 110 deg not confirmed; do not assume)
+  ir_cut_filter: unknown (pending)
   focal_mm_nominal: null
-  note: The focal length is set from the operator's answer. Until then the intrinsics are null and nothing metric may be computed.
+  focal_length_status: pending, to be measured by calibration. Intrinsics are null and nothing metric may be computed.
 capture:
   backend: v4l2
   device: /dev/video0

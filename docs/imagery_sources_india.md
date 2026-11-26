@@ -15,6 +15,23 @@ Requirements (from the navigation design): offline use on board, allowed to be c
 | **Commercial very high resolution** (Airbus, Maxar, and Indian providers) | 0.3-0.5 m | licence per contract: offline, onboard and redistribution rights must be negotiated | the only route to 0.5 m satellite imagery with clear offline rights; needs a contract | NOT CHECKED (no search done); next step if needed |
 | **Copernicus DEM** (30 m terrain) | 30 m | Copernicus DEM licence (free, attribution) | terrain only (for the rangefinder-free height estimate), not for matching | NOT CHECKED in detail |
 
+
+## RECOMMENDED FIRST MAP SOURCE: own-drone orthomosaic of the test site (added 26 Nov 2026)
+
+The operator's own mapping flight over the test site, processed into an orthomosaic, is the first choice: the licence question is only the operator's own, the resolution fits (a 60-100 m AGL flight with a 1-inch sensor gives 1-3 cm per pixel, much finer than the 0.5 m needed), and the date is known.
+
+Tool: **OpenDroneMap (ODM)**. Licence VERIFIED (search result from the project's own FAQ and repository): AGPLv3. Using it internally to make a map is allowed; if the modified ODM is ever offered over a network, AGPLv3 requires its source. Hardware (official docs, VERIFIED): minimum 64-bit CPU (2010 or later), 20 GB disk, 4 GB RAM; recommended 16 GB RAM and 100 GB disk for a few hundred images. Docker is the simplest route on Linux and Windows. **ODM runs on a PC, not on the Jetson** (8 GB RAM and an arm64 CPU are too small for photogrammetry of a flight; not tested here). The Windows installer is a paid product; the Docker route is free.
+
+Steps, mapping flight to map package:
+1. **Plan the mapping flight** (operator, DGCA rules, visual line of sight): grid at a fixed height (for example 80-100 m AGL) with 70-80 % forward and 60-70 % side overlap; a fixed-focus camera with a known focal length and a short exposure (the OV9281 or any camera with a calibration). Record GPS for each image (EXIF or a log).
+2. **Calibrate the camera** before the flight (chart procedure, docs/calibration_ov9281.md) so the orthomosaic geometry is correct.
+3. **Process on a PC:** `docker run -ti --rm -v <project>:/datasets/project opendronemap/odm --project-path /datasets project` (check the current ODM docs for the exact command and flags).
+4. **Export** the orthomosaic (GeoTIFF, with its CRS and resolution in metres per pixel).
+5. **Build the package:** reproject to the map projection used by `src/vnav_map.py`, cut into tiles, compute the search descriptors, and write metadata (source = own flight, date, GSD, checksum). `vnav_map.build_package` does the tiling and checksums.
+6. **Check it:** run `scripts/footage_vps.py` on a short flight over the same site with its SRT log (the map must match the flight it was built from; the error against the logged GPS is the test).
+
+Sources (search results): [OpenDroneMap FAQ](https://docs.opendronemap.org/faq), [ODM installation](https://docs.opendronemap.org/installation/), [ODM repository](https://github.com/OpenDroneMap/ODM), [ODM Docker Hub](https://hub.docker.com/r/opendronemap/odm).
+
 ## Recommendation for today
 1. For the first real flights: build the map from your own footage (orthomosaic from the flight). The licence question disappears and the resolution fits. The tool in `scripts/footage_vps.py` is written for this.
 2. For satellite imagery: the commercial route (contract with offline and onboard rights) is the only one that gives 0.5 m with clear terms. Start the contract conversation before the first test area is chosen.

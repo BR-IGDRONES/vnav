@@ -25,6 +25,7 @@ import vnav_sitl as s
 import vnav_mavlink as vm
 import vnav_geo
 from vnav_truth import TruthBlend
+from vnav_velocity import ground_velocity, velocity_accuracy
 import vnav_profile as vpf
 import vnav_vio as vio
 import vnav_vps as vp
@@ -280,6 +281,7 @@ def main():
     vps_lat = []
     apply_log = []
     vel_hist = []
+    v_prev = (0.0, 0.0); t_prev_tick = None     # S-1: velocity over the real tick interval
     rw_off = np.zeros(3)
     phase = "pre"; t_phase = t_start
     disarm_since = None
@@ -404,9 +406,10 @@ def main():
                         vs.E, vs.N = smp.E, smp.N
                 filt.predict(dE, dN)
                 buf.add(t_frame_ns, vs.E, vs.N)
-                vel_hist.append((dE, dN)); vel_hist = vel_hist[-5:]
-                vE = sum(a for a, _ in vel_hist) / (TICK * len(vel_hist))
-                vN = sum(b for _, b in vel_hist) / (TICK * len(vel_hist))
+                dt_tick = (t_loop - t_prev_tick) if t_prev_tick is not None else TICK
+                t_prev_tick = t_loop
+                vel_hist.append((dE, dN, dt_tick)); vel_hist = vel_hist[-2:]
+                vE, vN = ground_velocity(vel_hist)
                 vio_flag = vs.flag                       # GOOD / LOW_TEXTURE / LOST (string, as in run_flight)
                 vio_dbg = {"vio_dE": round(dE, 3), "vio_dN": round(dN, 3), "tracked": int(vs.tracked), "att_deg": [round(math.degrees(x), 2) for x in att_true]}
                 if args.vio == "model" and "last_truth_d" in st:
@@ -415,7 +418,8 @@ def main():
                     # run evidence: north-up warped view every 5 ticks; written by a background thread, because
                     # the disk write in the main loop stalled it for 300 ms or more (stall_log.jsonl, 25 Nov)
                     frame_q.put((k, v.last_warped.copy()))
-                vel_acc = args.vel_acc
+                vel_acc = velocity_accuracy(args.vel_acc, (vE, vN), v_prev, dt_tick)   # S-1: honest, grows with acceleration
+                v_prev = (vE, vN)
                 if k % VPS_EVERY == 0:
                     vps_attempt += 1
                     if rng.random() < args.drop:
@@ -433,6 +437,7 @@ def main():
                 vE = vN = 0.0
                 vel_acc = VEL_ACC_COAST
                 vel_hist = []
+                t_prev_tick = None; v_prev = (0.0, 0.0)
 
             # VPS results from the worker thread, applied with the delayed-fix shift
             while not results.empty():

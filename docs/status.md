@@ -1,47 +1,19 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (26 Nov 2026, 12:00)
+## RESUME HERE (26 Nov 2026, 14:00)
 
-**Demo: tagged `demo-v1` (commit 8827908).** Scripts in `demo/`, plan in `docs/demo_plan.md`, fallbacks in `demo/fallback/`.
-- Nominal flight (`demo/run_sitl_demo.sh [laptop-IP]`): dry-run PASS (route, landing, report, video).
-- Failsafe (`demo/run_failsafe_demo.sh [laptop-IP]`): dry-run PASS (EKF LAND 8 s after stream stop). Label issue: stop_reason "timeout" (route phase does not end on disarm after failsafe landing; 480 s limit).
-- Camera (`SECONDS_RUN=90 demo/run_camera_demo.sh`, desktop): headless dry-run PASS (0 missing frames). On-screen window NOT yet checked (needs the desktop).
-- NOT tested: laptop telemetry forwarding (needs the laptop IP).
+**State:** branch `dev` (demo-v1 untouched at 8827908; demo-v2 NOT tagged). Merge condition NOT met: the nominal filter verdict passed as a single run and is withdrawn under the repeat rule (R-1), and SAFETY S-1 and S-2 are open. No merge to main.
 
-**Parallel batch runner: prepared, tested once** (`scripts/run_instance.sh <0|1> <name> [args]`, commit 08dad3d). Two instances at once: PASS with one defect. Instance 0 aborted at interpreter exit (exit 134, native terminate after its outputs were written). Batch scripts must count a run complete from summary.json, not from the exit code, until the defect is fixed. Parallel results are labelled "not for latency claims".
+**Read first:** `docs/today_summary.md` (plain language, EOD report), `docs/health_board.md` (before vs after), `docs/results_summary.md` (repeat verdicts, solo latency), `demo/final_acceptance.md` (10-minute walk-through), `docs/operator_checklist.md`.
 
-**Gazebo closed loop (Part 5): not attempted** (the 45-minute window was not reached; demo parts took priority).
+**Open safety items:** S-1 (EKF failsafe LAND in one nominal repeat; stayed in LAND about 270 s), S-2 (EKF jump 18.2 m when fixes resume after a 30 s loss).
 
-**Approvals applied (26 Nov):** Arducam kernel package on hold (68 holds). KB updated (OV9281 section 11; IMX477 section 12; boot configuration 4.1). OV9281 profile: CAM0, IMX477 not connected, lens focal length pending (calibration). No field-of-view estimate was made from the distortion.
-
-**Postponed (keep):** seed-1 short cases; consolidation of the simulation code; honest simulation; recovery and switching tests; OV9281 calibration; v7 stall cause; the exit-134 teardown defect; the failsafe stop-reason label.
+**Open others:** exit 134 at shutdown; filter width (all cases too wide, not repeatable); lens focal length pending; IMX477 not connected; focus tool Argus-only (B-2); seed-1 short cases; not-implemented tests N-1..N-5; operator items.
 
 **Running:** nothing.
 
-**Part B: OV9281 bring-up (MoP v2.0, steps 1.9-1.17): steps 1.13-1.17 done, awaiting operator answers.** Record: `docs/ov9281_bringup.md`. Commit `f7e0e53`.
-- Detection: `/dev/video0` (`arducam-csi2 10-000c`, I²C 10-000c). **IMX477 not detected** (no device at 10-001a; `nvarguscamerasrc sensor-id=0`: "No cameras available"). Not fixed.
-- Formats: GREY 1280x800 / 1280x720 / 640x400; controls exposure, analogue_gain, frame_rate, trigger_mode.
-- Timing: 60 s, 4800 frames, 0 missing, 79.91 fps (interval 12.514 ms). 30 min, 144000 frames, 0 missing, same interval. Timestamps `ts-monotonic, ts-src-eof`, offset about 23.69 s from CLOCK_MONOTONIC (constant): only jitter is a latency measure.
-- Temperatures (30 min): CPU median 48 °C (max 48.7), Tj max 48.7 °C.
-- Capture: `src/vnav_v4l2.py` (direct V4L2, kernel timestamps); `open_capture` selects `capture.backend`. Profile `OV9281_hw_lens_pending` (uncalibrated, lens and intrinsics pending). `calib/ACTIVE_PROFILE` NOT changed.
-- Tracking run (30 s, headless, ceiling scene, page not in view): 0 missing, GOOD 91.5 %, processing p99 24.2 ms.
-- Unit suite: 76 tests OK.
-- Config: arducam kernel package not on hold (proposed `sudo apt-mark hold arducam-nvidia-l4t-kernel`, not run). extlinux default JetsonIO with arducam-dual overlay (KB says imx477-dual); not reverted.
+**Worktree:** `~/vnav-fix` on branch `fix-prep` (merged into dev by fast-forward; can be removed).
 
-**Questions for the operator (not guessed):** (1) lens: field of view 83° or 110°, and IR-cut filter or not; (2) CSI connector label used; (3) is the IMX477 still connected?
-
-**Next (after operator answers):** set the focal length from the lens answer; KB entries (proposed, await approval); the page-in-view tracker run; the apt hold (on approval); then Part A consolidation and Parts 3-5 as planned.
-
-**Open items:** seed-1 short cases (overnight); stall cause in v7 runs; drop25 borderline; drop50/75 too wide; apt hold on arducam kernel package; extlinux overlay change (Knowledge Base says imx477-dual, now arducam-dual); Part 3-5 and consolidation.
-
----
-
-**Date:** 20 November 2026
-**Current phase:** Phase 3 – Computer Vision Pipeline (on the nominal, uncalibrated camera profile). Phase 2 deferred (see §5D)
-**Completed:** Phase 1 – Jetson and Camera Bring-up
-**Plan:** 13-phase plan from the Master Guide (Section 8)
-
----
 
 ## 1. Project phase overview
 

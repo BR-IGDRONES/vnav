@@ -103,3 +103,33 @@ Note: the `h1.0_s3.0` mean NEES (1.35) is inside the short band but is the neare
 **Latency:** pipeline-only frame-to-send is at or below 250 ms in every case. With render cost, 1 send above 250 ms in nominal and 3 in h1.0_s0.5; the render cost (31 ms median) is counted in every report.
 
 **Caveats:** all results are SYNTHETIC world, VIO ERROR MODEL (not image-based VIO), calculated 2.8 mm profile, uncalibrated.
+
+
+## Repeat-based filter verdict and solo latency (26 Nov 2026)
+
+Rule R-1 (docs/test_catalogue.md): a single run cannot decide the filter. Every verdict before today is "single run, not repeatable".
+
+**Repeats (3 per case, reduced rendering, route ends at route completion, seed 0, VIO error model).** Coverage is the 95 % ellipse with the full 2x2 covariance.
+
+| case | coverage % (3 repeats) | mean NEES per repeat | mean of means | spread of mean NEES | verdict |
+|---|---|---|---|---|---|
+| nominal | 100 / 100 / 100 | 0.50 / 1.19 / 2.00 | 1.23 | 0.50 to 2.00 (not repeatable) | FAIL (too wide in 2 of 3; not repeatable) |
+| drop 25 % | 100 / 100 / 100 | 0.90 / 0.90 / 2.01 | 1.27 | 0.90 to 2.01 | FAIL (too wide; mean below 1.5) |
+| drop 50 % | 100 / 100 / 100 | 1.19 / 0.76 / 0.84 | 0.93 | 0.76 to 1.19 | FAIL (too wide) |
+| drop 75 % | 100 / 100 / 100 | 0.65 / 0.58 / 0.67 | 0.63 | 0.58 to 0.67 | FAIL (too wide; repeatable but over-wide) |
+
+**Reading:** coverage is 100 % in every repeat, so the reported spread is too wide in every case. The nominal case is not repeatable (mean NEES from 0.50 to 2.00 between runs with the same settings). The single full-length run of 26 Nov (mean NEES 2.42, coverage 97.2 %) is one sample of that spread, not a pass. **Filter verdict today: not a pass.** No filter tuning (decided). Re-fit on real flight data.
+
+**Solo latency reference (full rendering, nothing else running; run ref_solo_full):** route completed at 1809 ticks, landing and disarm. Frame-to-send median 124 ms, p95 171 ms, p99 201 ms, max 251 ms (2 sends above 250 ms, with render cost). Pipeline-only (render removed): median 84 ms, p95 128 ms, p99 150 ms, max 212 ms (0 sends above 250 ms). Render median 39 ms, max 112 ms. Filter error median 0.53 m; EKF error median 0.97 m, max 2.97 m. VPS accepted 193 of 404. One main-loop stall event in the log (see health board, H-1: most end-of-run I/O).
+
+**Latency with reduced rendering (not for latency claims):** frame-to-send p99 about 165-206 ms with three flights in parallel; the route still completed in every repeat (1810-1822 ticks).
+
+**Regression with the fixes (reduced rendering, 3 in parallel, 26 Nov 13:25):**
+
+| run | stop reason | route ticks | LAND / failsafe | EKF max (m) | coverage % | mean NEES | note |
+|---|---|---|---|---|---|---|---|
+| reg_nominal | route_complete | 1814 | none | 2.7 | 100 | 1.08 | too wide (filter unchanged) |
+| reg_failsafe (stream stop 60 s) | disarmed_in_route | 1935 | LAND 167.9 s; disarm 295 s | 37.2 (after stream stop, expected) | 100 | 1.33 | H-2 works |
+| reg_forced_lost (30 s) | disarmed_in_route | 1539 | LAND 127.8 s; disarm 255 s | 18.4 | 100 | 1.35 | EKF jump 18.2 m when fixes resume at 150 s (safety S-2) |
+
+Today's fixes do not change the filter; the repeat verdicts stand. The failsafe and forced-LOST runs now end at disarm (H-2). The forced-LOST EKF jump is a SAFETY finding (S-2), open.

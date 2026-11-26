@@ -9,7 +9,7 @@
 set -u
 VNAV=/home/jetson/vnav
 N=$1; NAME=$2; shift 2
-case "$N" in 0|1) ;; *) echo "instance must be 0 or 1"; exit 2;; esac
+case "$N" in 0|1|2) ;; *) echo "instance must be 0, 1 or 2"; exit 2;; esac
 P=$((5760 + 10*N)); HUB=$((14560 + 10*N))
 LOCK=$VNAV/sitl/instance$N.lock
 U=vnav-inst$N

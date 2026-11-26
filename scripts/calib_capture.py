@@ -8,7 +8,9 @@ import argparse, datetime as dt, json, os, sys, time
 sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 import cv2
 from vnav_profile import load_profile
-from vnav_capture import GrayCapture
+from vnav_capture import open_capture, v4l2_set_command
+
+
 from vnav_logging import check_write
 
 ap = argparse.ArgumentParser()
@@ -23,7 +25,11 @@ W, H = prof["config"]["width"], prof["config"]["height"]
 check_write(a.frames * W * H)                       # PNG is smaller than raw; this is a conservative check
 out = os.path.expanduser(f"~/vnav/logs/calib/{a.session}")
 os.makedirs(out, exist_ok=True)
-cap = GrayCapture(prof, exposure_ns=int(a.exposure_ms * 1e6), gain=a.gain)
+if prof["capture"]["backend"] == "v4l2":
+    import subprocess
+    cmd = v4l2_set_command(prof["capture"]["device"], exposure=None, analogue_gain=None)  # OV9281: control values are set by the operator; see docs/calibration_ov9281.md
+    if cmd: subprocess.run(cmd, check=True)
+cap = open_capture(prof, exposure_ns=int(a.exposure_ms * 1e6), gain=a.gain)
 cap.start()
 index = []; kept = 0; n = 0
 while kept < a.frames:

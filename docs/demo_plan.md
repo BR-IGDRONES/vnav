@@ -62,3 +62,15 @@ Run on 26 Nov 2026, headless, nothing else running. Commit 95502a7 + demo script
 
 Not run live in this dry-run: the on-screen window (`--show`), which needs the Jetson desktop. Run it from the desktop terminal before the demo and check the window once.
 Laptop forwarding (`run_sitl_demo.sh <laptop-IP>`) was not tested: no laptop IP was given. Test it once with the laptop on the same network before the demo (the MAVProxy log in the run folder shows the output lines).
+
+
+## Demo-v2 re-run (26 Nov 2026, after the fixes, nothing else running)
+
+| Script | Result | Evidence |
+|---|---|---|
+| `demo/run_sitl_demo.sh` (no IP) | PASS: route 1811 ticks, landing and disarm; EKF max 3.0 m; frame-to-send p99 197 ms, max 244 ms; report and video | logs/closed_loop/demo_nominal_133817/; demo/fallback/01_nominal_flight_*_final.* |
+| `demo/run_failsafe_demo.sh` (no IP) | PASS: stream stop 159.8 s; EKF LAND 168.0 s (8.2 s later); disarm 294.9 s; stop_reason disarmed_in_route (no timeout); report and video | logs/closed_loop/demo_failsafe_135019/; demo/fallback/03_stream_stop_failsafe_*_final.* |
+| `demo/run_camera_demo.sh --headless` (30 s) | PASS: 2385 frames, 0 missing, GOOD 98 % | logs/20261126_132345_track/ |
+
+Known for the demo: a nominal flight can, rarely, trigger an EKF failsafe LAND and then hover in LAND (SAFETY S-1, 1 in 14 nominal-type runs). The forced-LOST demo shows an 18 m EKF jump when fixes resume (SAFETY S-2). Say these openly if they happen.
+Fallback set (demo/fallback): 00 solo reference (full rendering), 01 nominal, 02 forced LOST (new run), 03 failsafe (new run), 04 50 % fix removal, results_summary.md, test_register.md.

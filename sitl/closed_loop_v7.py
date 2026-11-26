@@ -50,6 +50,12 @@ VEL_ACC_FLYING = 0.3          # m/s, assumed VIO velocity accuracy (not measured
 VEL_ACC_COAST = 0.1           # m/s, on the ground the vehicle is stationary (assumed velocity accuracy, stated)
 VPS_EVERY = 10
 MAX_RUN_S = 480.0
+DISARM_END_S = 5.0   # route phase ends this long after the vehicle is disarmed (failsafe landing)
+
+
+def disarmed_in_route(armed, disarm_since, now, limit=DISARM_END_S):
+    """True when the route phase must end: the vehicle has been disarmed for longer than `limit` seconds."""
+    return (not armed) and disarm_since is not None and (now - disarm_since) > limit
 
 
 def ren_att(roll, pitch, yaw):
@@ -142,6 +148,7 @@ class StallWatch:
         self.out = out; self.last = time.monotonic(); self.dumped_for = None; self.n = 0
         self.log = open(os.path.join(out, "stall_log.jsonl"), "w")
         self._gc_t = None
+        self.paused = False
         def cb(phase, info):
             if phase == "start":
                 self._gc_t = time.monotonic()
@@ -157,10 +164,16 @@ class StallWatch:
     def beat(self):
         self.last = time.monotonic()
 
+    def stop(self):
+        """Called when the flight loop has ended. The end-of-run file writes are not flight-loop stalls."""
+        self.paused = True
+
     def _run(self):
         import sys
         while True:
             time.sleep(0.05)
+            if self.paused:
+                continue
             gap = time.monotonic() - self.last
             if gap > self.STALL_S and self.dumped_for != self.last:
                 self.dumped_for = self.last
@@ -178,6 +191,10 @@ def main():
     ap.add_argument("--lost-for", type=float, default=0.0)
     ap.add_argument("--stream-stop", type=float, default=None, help="s after route start: stop GPS_INPUT")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--end-at-route-end", action="store_true",
+                    help="filter-accuracy cases: end the run when the route is complete, without commanding LAND")
+    ap.add_argument("--render-on-demand", action="store_true",
+                    help="model VIO only: render and warp only on VPS ticks and every 5th tick (video); no image tracking. REDUCED RENDERING, not for latency claims")
     ap.add_argument("--vio-scale-pct", type=float, default=1.5, help="INJECTED VIO scale error (percent)")
     ap.add_argument("--vio-heading-deg", type=float, default=1.0, help="INJECTED VIO heading bias (deg)")
     ap.add_argument("--vps-sigma-m", type=float, default=0.9, help="VPS fix 1-sigma per axis, fitted from logs (24-25 Nov)")
@@ -259,6 +276,7 @@ def main():
     vel_hist = []
     rw_off = np.zeros(3)
     phase = "pre"; t_phase = t_start
+    disarm_since = None
     route_i = 0; route_t0 = None
     lost_forced = False; stream_stop_t = None
     last_fix_mono = None
@@ -344,9 +362,13 @@ def main():
                 tE_t, tN_t = te_[0], te_[1]
                 ra = ren_att(*att_true)
                 t_r0 = time.monotonic()
-                img = vw.render_view(world_map, E0, N_TOP, MAP_R, K, (W, H), (tE_t, tN_t, tU_true),
-                                     roll=ra[0], pitch=ra[1], yaw=ra[2], ground_speed=(0.0, 0.0),
-                                     exposure_s=0.002, noise_sd=2.0, seed=args.seed * 100000 + k)
+                reduced = bool(args.render_on_demand) and args.vio == "model"
+                need_img = (not reduced) or (k % VPS_EVERY == 0) or (k % 5 == 0)
+                img = None
+                if need_img:
+                    img = vw.render_view(world_map, E0, N_TOP, MAP_R, K, (W, H), (tE_t, tN_t, tU_true),
+                                         roll=ra[0], pitch=ra[1], yaw=ra[2], ground_speed=(0.0, 0.0),
+                                         exposure_s=0.002, noise_sd=2.0, seed=args.seed * 100000 + k)
                 model_out = None
                 if args.vio == "model":
                     # VIO ERROR MODEL (labelled): SIM truth displacement + stated scale/heading/noise errors.
@@ -367,12 +389,19 @@ def main():
                 else:
                     att_vio = ren_att(*st["att"])
                 render_ms = (time.monotonic() - t_r0) * 1000.0      # simulator render cost (not part of the vehicle pipeline)
-                vs, dE, dN = v.process_attitude(img, t_frame_ns, agl, att_vio, cx=cx, cy=cy)
-                if model_out is not None:
+                if reduced:
+                    # render on demand: the model supplies the motion; only the north-up warp is needed (VPS, video)
+                    if need_img:
+                        v.last_warped = vio.warp_north_up(img, v.f_px, att_vio, cx=cx, cy=cy)
                     smp, dE, dN = model_out
-                    vs.flag = "GOOD"
-                    vs.tracked = -1
-                    vs.E, vs.N = smp.E, smp.N
+                    vs = type("VS", (), {"E": smp.E, "N": smp.N, "flag": "GOOD", "tracked": -1})()
+                else:
+                    vs, dE, dN = v.process_attitude(img, t_frame_ns, agl, att_vio, cx=cx, cy=cy)
+                    if model_out is not None:
+                        smp, dE, dN = model_out
+                        vs.flag = "GOOD"
+                        vs.tracked = -1
+                        vs.E, vs.N = smp.E, smp.N
                 filt.predict(dE, dN)
                 buf.add(t_frame_ns, vs.E, vs.N)
                 vel_hist.append((dE, dN)); vel_hist = vel_hist[-5:]
@@ -486,11 +515,21 @@ def main():
                     if args.climb_only:
                         end_reason = "climb_only"; break
             elif phase == "route":
+                if st["armed"]:
+                    disarm_since = None
+                elif disarm_since is None:
+                    disarm_since = t_loop
+                if disarmed_in_route(st["armed"], disarm_since, t_loop):
+                    events.append({"t": round(t_loop - t_start, 2), "type": "disarmed_in_route"})
+                    end_reason = "disarmed_in_route"; break
                 if tr is not None:
                     tE, tN = te_[0], te_[1]
                     wE, wN = ROUTE[route_i]
                     if math.hypot(wE - tE, wN - tN) < 10.0:
                         route_i += 1
+                        if route_i >= len(ROUTE) and args.end_at_route_end:
+                            events.append({"t": round(t_loop - t_start, 2), "type": "route_done_end"})
+                            end_reason = "route_complete"; break
                         if route_i >= len(ROUTE):
                             send_cmd(mavutil.mavlink.MAV_CMD_DO_SET_MODE, 1, LAND)
                             phase, t_phase = "land", t_loop
@@ -545,6 +584,7 @@ def main():
         return None if not len(a) else round(float(np.percentile(a, q)), 3)
     ekf_e = [r["ekf_err"] for r in route if r.get("ekf_err") is not None]
     pf_e = [r["pf_err"] for r in route if "pf_err" in r]
+    watch.stop()   # end-of-run writes (dataflash copy, sends file) are not flight-loop stalls
     cover = [1 if r["pf_err"] <= 2 * r["pf_sigma"] else 0 for r in route if "pf_err" in r]
     jumps = []
     for a, b in zip(recs[:-1], recs[1:]):
@@ -561,7 +601,8 @@ def main():
     if bins and os.path.getmtime(bins[-1]) >= t_start_wall - 5:
         bin_copy = os.path.join(out, "dataflash.BIN")
         shutil.copy(bins[-1], bin_copy)
-    summary = {"name": args.name, "labels": ["SITL", "SYNTHETIC world", "calculated OV9281 2.8 mm profile", ("VIO ERROR MODEL, not image-based VIO" if args.vio == "model" else "image-based VIO (vnav_vio)"), f"VIO attitude: {args.vio_attitude}" + (" (IMU stand-in: truth + random walk 1e-4 rad/tick)" if args.vio_attitude == "imu" else "")],
+    summary = {"name": args.name, "labels": ["SITL", "SYNTHETIC world", "calculated OV9281 2.8 mm profile", ("VIO ERROR MODEL, not image-based VIO" if args.vio == "model" else "image-based VIO (vnav_vio)"), f"VIO attitude: {args.vio_attitude}" + (" (IMU stand-in: truth + random walk 1e-4 rad/tick)" if args.vio_attitude == "imu" else "")] + (["REDUCED RENDERING (render on demand): not for latency claims"] if (args.render_on_demand and args.vio == "model") else []),
+               "render_on_demand": bool(args.render_on_demand and args.vio == "model"),
                "stop_reason": end_reason, "ticks": len(recs), "route_ticks": len(route),
                "drop_share": args.drop, "lost_window_s": [args.lost_from, args.lost_for],
                "stream_stop_s": args.stream_stop,

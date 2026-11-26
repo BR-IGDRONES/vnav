@@ -34,6 +34,27 @@ t = np.array([r["t"] for r in T])
 has_truth = np.array([r.get("truth_E") is not None for r in T])
 route = np.array([r["phase"] == "route" for r in T])
 
+# ---------- tegrastats (CPU, RAM, temperature) if the run has it
+import re
+TEG = []
+tp = os.path.join(run, "tegrastats.txt")
+if os.path.exists(tp):
+    for line in open(tp, errors="replace"):
+        m_ram = re.search(r"RAM (\d+)/(\d+)MB", line)
+        m_cpu = re.findall(r"(\d+)%@\d+", line.split("CPU")[1].split("]")[0]) if "CPU [" in line else []
+        m_t = re.search(r"tj@([\d.]+)C", line)
+        if m_ram and m_cpu and m_t:
+            TEG.append((int(m_ram.group(1)), int(m_ram.group(2)), np.mean([int(c) for c in m_cpu]), float(m_t.group(1))))
+if TEG:
+    tt = np.arange(len(TEG))
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(9, 5), sharex=True)
+    a1.plot(tt, [x[2] for x in TEG], "k-", label="CPU mean over cores (%)"); a1.plot(tt, [100 * x[0] / x[1] for x in TEG], "b-", label="RAM used (%)")
+    a1.legend(fontsize=7); a1.set_ylabel("%")
+    a2.plot(tt, [x[3] for x in TEG], "r-"); a2.set_ylabel("tj (C)"); a2.set_xlabel("seconds from tegrastats start")
+    fig.suptitle(f"tegrastats (CPU, RAM, temperature): peak RAM {max(x[0] for x in TEG)} MB of {TEG[0][1]} MB; peak tj {max(x[3] for x in TEG):.1f} C", fontsize=8)
+    savefig(fig, "06_cpu_ram_temp.png") if False else None
+    fig.tight_layout(); fig.savefig(os.path.join(run, "plots", "06_cpu_ram_temp.png"), dpi=110); plt.close(fig)
+
 # ---------- plots
 def savefig(fig, fname):
     fig.tight_layout(); fig.savefig(os.path.join(run, "plots", fname), dpi=110); plt.close(fig)
@@ -166,6 +187,15 @@ md.append(f"- Frame-to-send latency (ms): median {lat.get('median')}, p95 {lat.g
 md.append(f"- GPS_INPUT rate: {rate} Hz; largest EKF jump per tick: {S.get('ekf_jump_max_m_per_tick')} m")
 md.append(f"- EKF flags seen: {S.get('ekf_flags_seen')}; max position variance {S.get('ekf_pos_h_var_max')}")
 md.append(f"- Mode/ack results: {S.get('acks')}\n")
+over = [x for x in SENDS if x.get("age_ms", 0) > 250]
+md.append(f"- **Frame-to-send ages above 250 ms: {len(over)} of {len(SENDS)} sends**" + (
+    "" if not over else "; first at t = %.1f s (age %.0f ms)" % (over[0]["t"] if "t" in over[0] else -1, over[0]["age_ms"])))
+md.append("  (SENDS are GPS_INPUT sends; their ages are staleness of the state at send time. See stall_log.jsonl if present.)")
+if os.path.exists(os.path.join(run, "stall_log.jsonl")):
+    st_ = [json.loads(l) for l in open(os.path.join(run, "stall_log.jsonl"))]
+    md.append(f"- Watchdog: {sum(1 for x in st_ if x['event']=='stall')} main-loop stalls over 300 ms; "
+              f"{sum(1 for x in st_ if x['event']=='gc')} garbage-collection pauses over 50 ms")
+md.append("")
 md.append("## MoP pass checks\n")
 md.append("| Check | Result |\n|---|---|")
 for c, v in checks:
@@ -189,6 +219,8 @@ md.append("")
 md.append("## Plots\n")
 for f in ["01_topdown.png", "02_error_2sigma.png", "03_altitude.png", "04_health.png", "05_latency_hist.png"]:
     md.append(f"![{f}](plots/{f})")
+if TEG:
+    md.append("![cpu ram temp](plots/06_cpu_ram_temp.png)")
 md.append("")
 md.append(f"## Video\n\n`sitl_replay.mp4` (H.264, side by side: camera north-up view and top-down map; labels on every frame). "
           f"The camera panel shows the most recent saved frame (one every 0.5 s when frames were saved).\n")

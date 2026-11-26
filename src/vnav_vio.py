@@ -114,3 +114,16 @@ class InterimVio:
         s = VioSample(int(t_ns), self.E, self.N, vE, vN, self.yaw, res["flag"], res["tracked"])
         self.buffer.append(s)
         return s, dE, dN
+
+
+def warp_north_up(gray, f_px, att, cx=639.5, cy=399.5):
+    """North-up nadir warp of one frame, the same homography as InterimVio.process_attitude (K R_ref R^T K^-1).
+    Used by render-on-demand: VPS and the run evidence need only this warped frame, not the tracker."""
+    import vnav_world as vw
+    R = vw.camera_rotation(*att)
+    K = np.array([[f_px, 0.0, cx], [0.0, f_px, cy], [0.0, 0.0, 1.0]])
+    R_ref = vw.camera_rotation(0.0, 0.0, 0.0)
+    M = K @ R_ref @ R.T @ np.linalg.inv(K)
+    h, w = gray.shape[:2]
+    return cv2.warpPerspective(gray, M, (w, h), flags=cv2.INTER_LINEAR, borderValue=0)
+

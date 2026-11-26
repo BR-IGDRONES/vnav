@@ -16,7 +16,7 @@ the estimator otherwise.
 Labels: SITL, SYNTHETIC world, calculated OV9281 2.8 mm profile.
 """
 import argparse, glob, json, math, os, queue, shutil, sys, threading, time
-sys.path.insert(0, "/home/jetson/vnav/src")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 import cv2
 import numpy as np
 from pymavlink import mavutil
@@ -216,7 +216,7 @@ def main():
     ROUTE = [(e * args.route_scale, n * args.route_scale) for e, n in ROUTE]   # short runs: same path, shorter loop
     t_start_wall = time.time()
     rng = np.random.default_rng(args.seed)
-    out = os.path.expanduser(f"~/vnav/logs/closed_loop/{args.name}")
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "logs", "closed_loop", args.name)
     os.makedirs(out, exist_ok=True)
 
     prof = vpf.load_profile("OV9281_2p8mm_calculated")

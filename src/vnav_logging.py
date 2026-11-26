@@ -2,7 +2,7 @@
 or if our own logs/stills folders exceed their size cap. Temporary until NVMe is installed."""
 import os, shutil
 
-ROOT = os.path.expanduser("~/vnav")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 MIN_FREE_GB = 8.0          # never let the system disk fall below this free space
 OWN_CAP_GB = 6.0           # total size cap for ~/vnav/logs + ~/vnav/stills (raised 20 Nov for the 3-minute logging pass)
 

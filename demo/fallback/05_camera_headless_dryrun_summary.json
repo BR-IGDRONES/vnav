@@ -1,0 +1,70 @@
+{
+  "run_id": "20261126_115016_track",
+  "label": "OV9281 demo (desktop)",
+  "profile_id": "OV9281_hw_lens_pending",
+  "approval_level": "hardware-detected, uncalibrated",
+  "scale": 0.5,
+  "show": false,
+  "frames_delivered": 2385,
+  "camera_frames_missing_est": 0,
+  "loop_fps": 79.44,
+  "track_rate_hz": 39.74,
+  "pts_gaps_over_50ms": 0,
+  "pts_max_gap_ms": 12.5,
+  "kernel_ts_base": {
+    "note": "driver timestamps are on a base offset from CLOCK_MONOTONIC; only jitter is a latency measure",
+    "base_offset_ms_median": -23553.099,
+    "jitter_about_median_ms": {
+      "min": -0.472,
+      "p50": 0.0,
+      "p99": 13.915,
+      "max": 17.501
+    }
+  },
+  "loop_gaps_over_50ms": 0,
+  "loop_gap_ms_max": 28.3,
+  "flags": {
+    "GOOD": 1063,
+    "LOW_TEXTURE": 127,
+    "LOST": 3
+  },
+  "flag_share_GOOD": 0.891,
+  "tracked_median": 178,
+  "persistent_median": 148,
+  "removed_static_total": 0,
+  "removed_consistency_total": 2541,
+  "contamination_share_median": 0.0,
+  "persistent_min": 0,
+  "tracked_min": 16,
+  "inlier_ratio_median": 1.0,
+  "fb_share_median": 1.0,
+  "residual_px_median": 0.325,
+  "residual_px_p90": 0.444,
+  "track_lifetime_frames_median": 10,
+  "finished_tracks": 28517,
+  "finished_share_le2_steps": 0.33,
+  "alive_age_steps_median_at_end": 7.0,
+  "track_lifetime_frames_p90": 15,
+  "track_lifetime_frames_max": 16,
+  "proc_ms_p50": 10.329,
+  "proc_ms_p99": 24.899,
+  "stage_p50_ms": {
+    "detect_ms": 14.285,
+    "total_ms": 10.329,
+    "lk_ms": 3.127,
+    "fb_ms": 5.825,
+    "ransac_ms": 0.981
+  },
+  "stage_p99_ms": {
+    "detect_ms": 15.22,
+    "total_ms": 24.899,
+    "lk_ms": 6.207,
+    "fb_ms": 8.252,
+    "ransac_ms": 1.276
+  },
+  "exposure_us_last": null,
+  "gain_last": null,
+  "redetects": 151,
+  "stills_submitted": 8,
+  "uncalibrated": true
+}

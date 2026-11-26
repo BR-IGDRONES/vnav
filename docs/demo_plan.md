@@ -46,9 +46,19 @@ Each flight script writes `logs/closed_loop/<name>_<time>/report.md` and `sitl_r
 ## Fallback files (copies in `demo/fallback/`)
 - `01_nominal_flight_sitl_replay.mp4`, `01_nominal_flight_report.md`
 - `02_forced_lost_30s_OLDER_RUNNER_*` (older runner; has a 759 ms latency anomaly documented in its report)
-- `03_stream_stop_*` (new failsafe run from the dry-run; `03_stream_stop_OLDER_RUNNER_*` is the older run)
+- `03_stream_stop_failsafe_*` (new failsafe run from the dry-run); `03_stream_stop_OLDER_RUNNER_*` is the older run
+- `05_camera_headless_dryrun_summary.json`
 - `04_fix_removal_50pct_*`
 - `results_summary.md`, `test_register.md`
 
 ## Dry-run results
-(to be filled in from the dry-runs; see the bottom of this file once complete)
+Run on 26 Nov 2026, headless, nothing else running. Commit 95502a7 + demo scripts (this commit set).
+
+| Script | Result | Evidence |
+|---|---|---|
+| `demo/run_sitl_demo.sh` (no IP) | PASS. Route completed (1811 route ticks), landing, disarm; 193 of 405 VPS fixes accepted; filter error median 0.75 m (p95 1.15 m); EKF error median 0.89 m (p95 2.21 m); frame-to-send p99 185 ms, max 261 ms (1 send above 250 ms); 1 stall over 300 ms. Report and video produced in about 4.5 min after landing | `logs/closed_loop/demo_nominal_112307/`; `demo/fallback/01_*` |
+| `demo/run_failsafe_demo.sh` (no IP) | PASS for the failsafe. GPS_INPUT stream stopped at 159.8 s (60 s after route start at 99.7 s); EKF "Failsafe: changed to Land Mode" at 167.8 s (8 s after the stop); disarm on the ground at 289 s. Report and video produced. Known issue: the runner's stop reason is `timeout` (its 480 s wall-clock limit): after a failsafe landing it stays in the route phase and does not end on disarm. The EKF error grows to a median of 27 m after the stream stops (no position aiding), while the filter stays at 0.75 m median (its own estimate, not the EKF's) | `logs/closed_loop/demo_failsafe_113519/`; `demo/fallback/03_stream_stop_failsafe_*` |
+| `demo/run_camera_demo.sh --headless` (30 s) | PASS. 2385 frames, 0 estimated missing, loop 79.4 fps, 39.7 Hz tracking, GOOD 89 %, processing p50 10.3 ms and p99 24.9 ms, capture jitter p99 13.9 ms (max 17.5 ms) in this run; the earlier 30 s run had p99 about 3 ms. Jitter is measured against the kernel timestamp; absolute latency is not available (driver time base offset) | `demo/fallback/05_camera_headless_dryrun_summary.json` |
+
+Not run live in this dry-run: the on-screen window (`--show`), which needs the Jetson desktop. Run it from the desktop terminal before the demo and check the window once.
+Laptop forwarding (`run_sitl_demo.sh <laptop-IP>`) was not tested: no laptop IP was given. Test it once with the laptop on the same network before the demo (the MAVProxy log in the run folder shows the output lines).

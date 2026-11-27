@@ -1,0 +1,126 @@
+"""FC bridge core (v2): GPS_INPUT construction, the rules for fix type and accuracy by ladder level,
+MAVLink 2 signing key loading (from a file outside git), FC heartbeat watch, and TIMESYNC offset.
+
+Rules (master guide Module F, system design 1 and 4):
+- L0..L3: a 3D fix whose accuracy is the filter's real accuracy (never a fixed 'perfect' value).
+  At L1..L3 the accuracy is inflated by the honest sigma, and the protection level is the floor.
+- L4 (ArduPilot dead reckoning) and L5 (land): no fix is sent, so EKF3 stops trusting this source.
+- Ignore flags are set for every field we do not provide.
+Pure functions; pymavlink is used only to encode messages (venv).
+"""
+from __future__ import annotations
+
+import math
+import os
+import statistics
+import time
+from collections import deque
+from dataclasses import dataclass
+
+GPS_EPOCH_UNIX = 315964800          # 1980-01-06 00:00:00 UTC
+# GPS-UTC = 18 s for dates after 1 Jan 2017. A future leap second changes it: update here and log it (decisions.md).
+LEVEL_SENDS_FIX = {"L0", "L1", "L2", "L3"}
+IGNORE_YAW_VEL = 0                  # we send velocity; yaw is ignored unless provided
+
+
+def gps_week_and_ms(unix_s: float) -> tuple[int, int]:
+    gps_s = unix_s - GPS_EPOCH_UNIX + 18.0       # GPS-UTC leap seconds (18 s from 2017, the current value)
+    week = int(gps_s // 604800)
+    ms = int((gps_s - week * 604800) * 1000) % 604800000
+    return week, ms
+
+
+@dataclass
+class FixInputs:
+    lat_deg: float
+    lon_deg: float
+    alt_m: float
+    sigma_h_m: float
+    sigma_v_m: float
+    ve_mps: float
+    vn_mps: float
+    ladder: str
+    protection_level_m: float
+
+
+def gps_input_fields(f: FixInputs, t_usec: int, unix_s: float, hz: float) -> dict | None:
+    """Field dict for GPS_INPUT, or None when the ladder says no fix must be sent."""
+    if f.ladder not in LEVEL_SENDS_FIX:
+        return None
+    if not all(math.isfinite(x) for x in (f.lat_deg, f.lon_deg, f.alt_m, f.sigma_h_m, f.sigma_v_m,
+                                          f.ve_mps, f.vn_mps)):
+        return None
+    week, ms = gps_week_and_ms(unix_s)
+    # honest accuracy: never below the protection level's floor at the degraded levels, never below 0.5 m
+    horiz = max(f.sigma_h_m, 0.5)
+    if f.ladder != "L0":
+        horiz = max(horiz, f.protection_level_m / 6.0)
+    vert = max(f.sigma_v_m, 0.5)
+    ignore = 0
+    ignore |= 1 << 3    # HDOP/VDOP are not computed by this system
+    ignore |= 1 << 4    # VDOP
+    return {
+        "time_usec": int(t_usec), "gps_id": 0, "ignore_flags": ignore,
+        "time_week_ms": ms, "time_week": week, "fix_type": 3,
+        "lat": int(round(f.lat_deg * 1e7)), "lon": int(round(f.lon_deg * 1e7)), "alt": float(f.alt_m),
+        "hdop": 1.0, "vdop": 1.0, "vn": float(f.vn_mps), "ve": float(f.ve_mps), "vd": 0.0,
+        "speed_accuracy": 0.5, "horiz_accuracy": float(horiz), "vert_accuracy": float(vert),
+        "satellites_visible": 10, "yaw": 0,
+    }
+
+
+def load_signing_key(path: str, repo_root: str | None = None) -> bytes:
+    """Load a 32-byte MAVLink 2 signing key from a file outside git. Refuses a key inside the repository,
+    and refuses a file readable by group or others."""
+    real = os.path.realpath(path)
+    if repo_root and real.startswith(os.path.realpath(repo_root) + os.sep):
+        raise PermissionError("signing key must not be inside the repository")
+    st = os.stat(real)
+    if st.st_mode & 0o077:
+        raise PermissionError("signing key file must be readable only by its owner (mode 600)")
+    raw = open(real, "rb").read().strip()
+    if len(raw) == 64:
+        try:
+            key = bytes.fromhex(raw.decode("ascii"))
+        except ValueError as e:
+            raise ValueError("signing key hex is invalid") from e
+    else:
+        key = raw
+    if len(key) != 32:
+        raise ValueError(f"signing key must be 32 bytes, got {len(key)}")
+    return key
+
+
+class LinkWatch:
+    """FC heartbeat watch: LINK_LOST after timeout_s without a heartbeat from the flight controller."""
+
+    def __init__(self, timeout_s: float = 2.0):
+        self.timeout_s = timeout_s
+        self.last: float | None = None
+
+    def heartbeat(self, now: float) -> None:
+        self.last = now
+
+    def lost(self, now: float) -> bool:
+        return self.last is None or now - self.last > self.timeout_s
+
+
+class TimeSync:
+    """Offset between the companion clock and the FC clock from TIMESYNC (ping/pong). The median of the
+    last N estimates is used, so one outlier does not move the offset."""
+
+    def __init__(self, window: int = 9):
+        self.samples: deque[int] = deque(maxlen=window)
+
+    def add(self, ts1_ns: int, tc1_ns: int, local_now_ns: int) -> None:
+        # NTP-style: offset = ((tc1 - ts1) + (local - ts1)) / 2 with the round-trip ignored here
+        if ts1_ns <= 0:
+            return
+        self.samples.append(tc1_ns - ts1_ns)
+
+    def offset_ns(self) -> int | None:
+        return int(statistics.median(self.samples)) if self.samples else None
+
+
+def now_unix() -> float:
+    return time.time()

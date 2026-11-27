@@ -57,12 +57,14 @@ class ParticleFilter:
         self.w = np.full(self.n, 1.0 / self.n)
         self.nonfinite = False
 
-    def predict(self, dE: float, dN: float) -> None:
+    def predict(self, dE: float, dN: float, stationary: bool = False) -> None:
         if not (math.isfinite(dE) and math.isfinite(dN)):
             self.nonfinite = True
             return
         d = math.hypot(dE, dN)
-        sd = self.p.sigma_per_m * d + self.p.floor_m
+        # a stationary vehicle (the autopilot says landed) gets no motion noise: a per-tick random walk would
+        # spread the estimate over a long wait on the ground (observed 1.8 m to 3.7 m in 240 s, run 21)
+        sd = 0.005 if stationary else self.p.sigma_per_m * d + self.p.floor_m
         self.parts += np.array([dE, dN]) + self.rng.normal(0.0, sd, self.parts.shape)
 
     def mean_cov(self):
@@ -224,8 +226,8 @@ class Fusion:
         self.t_last_vio_ok = 0.0
         self.last_fix_reason = "NONE"
 
-    def predict(self, dE: float, dN: float, vio_ok: bool = True) -> None:
-        self.pf.predict(dE, dN)
+    def predict(self, dE: float, dN: float, vio_ok: bool = True, stationary: bool = False) -> None:
+        self.pf.predict(dE, dN, stationary=stationary)
         self.coast_dist += math.hypot(dE, dN) if math.isfinite(dE + dN) else 0.0
         self.vio_ok = vio_ok
 

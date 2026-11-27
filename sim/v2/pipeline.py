@@ -14,7 +14,7 @@ from services.fusion.core import Fusion, FusionParams
 
 
 VEL_WINDOW_S = 2.0       # velocity window for the GPS_INPUT velocity (D-016)
-VEL_SPEED_ACC_MPS = 1.0  # honest speed accuracy: the slope over the window has about 0.4 m/s noise (D-016)
+VEL_SPEED_ACC_MPS = 0.5  # honest speed accuracy: the slope over the window has about 0.4 m/s noise (D-016)
 
 
 @dataclass
@@ -76,7 +76,8 @@ class Pipeline:
 
     def tick(self, x: Input) -> Output:
         if x.vio is not None and x.vio[2]:
-            self.f.predict(x.vio[0], x.vio[1], vio_ok=True)
+            still = x.vio[0] == 0.0 and x.vio[1] == 0.0
+            self.f.predict(x.vio[0], x.vio[1], vio_ok=True, stationary=still)
         else:
             self.f.vio_ok = False
             self.f.pf.predict(0.0, 0.0)

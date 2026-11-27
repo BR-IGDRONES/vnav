@@ -164,3 +164,8 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Decision: velocity is the least-squares slope of the fused position over the last 2 s, and the speed accuracy is
   reported as 1.0 m/s (the slope has about 0.4 m/s noise for this position noise). The estimate is labelled as derived.
 - Label: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION, VPS machine.
+- Revision (run 21, `/srv/victim/sitl_work/gate_nominal21`): with the speed accuracy at 1.0 m/s the EKF never set its
+  origin and never used GPS on the ground ("AHRS: waiting for home" for 240 s). The slope noise is about 0.4 m/s, so the
+  honest value is 0.5 m/s. Also, on the ground the estimate spread grew from 1.8 m to 3.7 m over 240 s, because the
+  predict step adds motion noise every tick even when the autopilot says the vehicle is landed. A stationary predict now
+  uses a 0.005 m floor (D-016 revision; test suite passes).

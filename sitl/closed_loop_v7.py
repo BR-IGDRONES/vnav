@@ -28,7 +28,7 @@ from vnav_truth import TruthBlend
 import vnav_profile as vpf
 import vnav_vio as vio
 import vnav_vps as vp
-import vnav_pf_v4 as pf
+import vnav_pf as pf
 import vnav_health as vh
 import vnav_world as vw
 import vnav_coast as vcoast

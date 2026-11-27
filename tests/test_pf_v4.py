@@ -1,10 +1,10 @@
-"""Tests for the 25 Nov filter changes (vnav_pf_v4): posterior floor and coast spread. SYNTHETIC."""
+"""Tests for the 25 Nov filter changes (vnav_pf): posterior floor and coast spread. SYNTHETIC."""
 import os, sys, unittest
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from helpers import ROOT
 sys.path.insert(0, os.path.join(ROOT, "src"))
-import vnav_pf_v4 as pf4
+import vnav_pf as pf4
 
 
 class TestFloorAndCoast(unittest.TestCase):

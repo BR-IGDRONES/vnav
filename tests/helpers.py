@@ -1,6 +1,6 @@
 """Shared test helpers: deterministic synthetic texture and warps (no camera, no installs)."""
 import os, sys
-ROOT = os.path.expanduser("~/vnav")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 import numpy as np, cv2
 

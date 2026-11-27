@@ -87,24 +87,6 @@ class ParticleFilter:
         else:
             self.p = self.p + np.array([dE, dN]) + self.rng.normal(0, sd, self.p.shape)
 
-    # -------- coast spread (VIO off): the vehicle could have moved at most max_speed_mps * dt, uniform in direction,
-    # so each tick adds a random walk with per-axis sd = max_speed * dt / sqrt(3) (uniform-velocity equivalent).
-    def coast_diffuse(self, max_speed_mps, dt_s):
-        sd = float(max_speed_mps) * float(dt_s) / math.sqrt(3.0)
-        self.p = self.p + self.rng.normal(0, sd, self.p.shape)
-
-    # -------- posterior floor (method: measured VPS error as a floor on the spread).
-    # Consecutive VPS fixes share correlated errors (tilt, map offset), so averaging them as independent
-    # over-shrinks the spread. The floor keeps the per-axis spread at least at the measured fix error.
-    def apply_floor(self, floor_m):
-        m = np.average(self.p, axis=0, weights=self.w)
-        dev = self.p - m
-        var = np.average(dev ** 2, axis=0, weights=self.w)     # per-axis variance (E, N)
-        need = np.maximum(float(floor_m) ** 2 - var, 0.0)
-        if np.any(need > 0):
-            self.p = self.p + self.rng.normal(0, 1, self.p.shape) * np.sqrt(need)[None, :]
-            self.floored = getattr(self, "floored", 0) + 1
-
     # -------- estimate
     def estimate(self, t_ns):
         m = np.average(self.p, axis=0, weights=self.w)

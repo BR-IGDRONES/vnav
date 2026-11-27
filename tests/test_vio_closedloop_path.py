@@ -1,4 +1,4 @@
-"""VIO checks through the SAME mapping the closed loop uses: sitl/closed_loop.py ren_att(roll, pitch, yaw_ned)
+"""VIO checks through the SAME mapping the closed loop uses: sitl/closed_loop_v7.py ren_att(roll, pitch, yaw_ned)
 = (roll, -pitch, pi/2 - yaw_ned). SYNTHETIC renders, calculated OV9281 2.8 mm geometry. Not flight data."""
 import os, sys, math, unittest
 import numpy as np
@@ -17,7 +17,7 @@ E0, N_TOP = -375.0, 375.0
 
 
 def ren_att(roll, pitch, yaw_ned):
-    """Copy of the closed-loop mapping (keep in sync with sitl/closed_loop.py). Sign fixed 23 Nov 2026."""
+    """Copy of the closed-loop mapping (keep in sync with sitl/closed_loop_v7.py). Sign fixed 23 Nov 2026."""
     return (-roll, pitch, math.pi / 2 - yaw_ned)
 
 

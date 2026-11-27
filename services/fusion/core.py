@@ -232,8 +232,18 @@ class Fusion:
         self.vio_ok = True
         self.t_last_vio_ok = 0.0
         self.last_fix_reason = "NONE"
+        # online VIO heading-bias estimate (D-020)
+        self.heading_bias_rad = 0.0
+        self._vio_sum = (0.0, 0.0)          # raw VIO displacement since the last accepted fix
+        self._fix_ref: tuple | None = None  # fused position at the last accepted fix
+        self._hb_samples: list[float] = []
+        self._hb_weights: list[float] = []
 
     def predict(self, dE: float, dN: float, vio_ok: bool = True, stationary: bool = False) -> None:
+        if math.isfinite(dE) and math.isfinite(dN):
+            self._vio_sum = (self._vio_sum[0] + dE, self._vio_sum[1] + dN)
+            c, s_ = math.cos(-self.heading_bias_rad), math.sin(-self.heading_bias_rad)
+            dE, dN = c * dE - s_ * dN, s_ * dE + c * dN      # remove the learned VIO heading bias
         self.pf.predict(dE, dN, stationary=stationary)
         self.coast_dist += math.hypot(dE, dN) if math.isfinite(dE + dN) else 0.0
         self.vio_ok = vio_ok
@@ -242,9 +252,31 @@ class Fusion:
         """Modelled coast drift (1 sigma, metres): scale and heading uncertainty times distance since the last fix."""
         return math.hypot(self.p.scale_sd_frac * self.coast_dist, math.radians(self.p.heading_sd_deg) * self.coast_dist)
 
+    def _learn_heading(self, fE: float, fN: float) -> None:
+        """Heading-bias sample from the VIO displacement since the last fix versus the fix-to-fix displacement (D-020)."""
+        if self._fix_ref is None:
+            self._fix_ref = (fE, fN)
+            return
+        dfx, dfy = fE - self._fix_ref[0], fN - self._fix_ref[1]
+        vx, vy = self._vio_sum
+        L = math.hypot(dfx, dfy)
+        if L < 100.0:
+            return                                  # short baseline: fix noise dominates; keep accumulating
+        # the VIO sum is the raw (uncorrected) displacement; its angle relative to the fix displacement is the bias
+        ang_v = math.atan2(vy, vx)
+        ang_f = math.atan2(dfy, dfx)
+        d = (ang_v - ang_f + math.pi) % (2 * math.pi) - math.pi
+        self._hb_samples.append(d)
+        self._hb_weights.append(L)
+        w = sum(self._hb_weights)
+        self.heading_bias_rad = sum(x * y for x, y in zip(self._hb_samples, self._hb_weights)) / w
+        self._vio_sum = (0.0, 0.0)
+        self._fix_ref = (fE, fN)
+
     def fix(self, now: float, fE: float, fN: float, sigma_m: float) -> str:
         r = self.pf.update_fix(fE, fN, sigma_m)
         if r == "accepted":
+            self._learn_heading(fE, fN)
             self.t_last_fix = now
             self.coast_dist = 0.0
         self.last_fix_reason = r

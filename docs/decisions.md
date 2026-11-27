@@ -200,3 +200,16 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Next: add wall-clock time to every record, so each EKF message can be matched to its tick. Then check the EKF's own
   messages (glitch, yaw reset, variance) against the velocity and heading of the fused output.
 - Criteria are not relaxed.
+
+## D-020 Online heading-bias correction from accepted fixes (27 Nov 2026)
+- Evidence (failsafe run 28-equivalent, `/srv/victim/sitl_work/f27`): the VPS is inactive below 146 m, so the climb is
+  dead-reckoned. The VIO heading error (1.5 deg prior) grew the reported accuracy to about 4 m by 100 s, and the EKF
+  failed over to LAND at 102.5 s, while the true estimate error was under 1 m.
+- Decision: the filter estimates the VIO heading bias from accepted VPS fixes. Between two accepted fixes, the VIO
+  displacement sum is compared with the fix-to-fix displacement; the angle between them is a heading-error sample, taken
+  only over a baseline of at least 100 m so the fix noise contributes about 1 deg or less. Samples are averaged, and the
+  correction is applied to later VIO displacements. This is the master guide Module E heading correction; it uses only
+  the VIO and the VPS, not truth.
+- Open: the drift term keeps the prior heading sd (1.5 deg) for now; shrinking it with the learned estimate is a later
+  step, measured in Stage A.
+- Label: SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (demo-v4 parameters).

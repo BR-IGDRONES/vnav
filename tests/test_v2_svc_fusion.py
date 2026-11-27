@@ -224,3 +224,24 @@ class TestCoastAccuracyGrows(unittest.TestCase):
         self.assertGreater(s1, s0 + 2.0)   # drift at 300 m: hypot(0.01*300, 1.5deg*300) = about 4.6 m
         self.assertAlmostEqual(f.drift_m(), math.hypot(0.01 * 300, math.radians(1.5) * 300), places=6)
 
+
+
+class TestHeadingBias(unittest.TestCase):
+    def test_learns_injected_vio_heading_bias_from_fixes(self):
+        import math as m
+        f = Fusion(params(seed=41, n_particles=400))
+        f.t_last_fix = 0.0
+        bias = m.radians(1.0)
+        E = N = 0.0
+        t = 0.0
+        for i in range(600):                     # straight track east at 5 m per 0.5 s with a 1 deg VIO heading bias
+            t += 0.5
+            dE, dN = 2.5, 0.0
+            vE = m.cos(bias) * dE - m.sin(bias) * dN
+            vN = m.sin(bias) * dE + m.cos(bias) * dN
+            E += dE
+            N += dN
+            f.predict(vE, vN, vio_ok=True)
+            if i % 40 == 0:
+                f.fix(t, E, N, 0.8)
+        self.assertAlmostEqual(f.heading_bias_rad, bias, delta=m.radians(0.3))

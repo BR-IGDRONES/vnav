@@ -155,3 +155,12 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Still open: ONLINE boresight estimation (A1). The uncalibrated path (2 deg) is kept as an option and is what the
   EKF rejects at 160 m, so a flight without a calibration must stay below about 143 m AGL (5 m / tan 2 deg).
 - Label: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION (with the calibration residual stated), VPS machine.
+
+## D-016 GPS_INPUT velocity is a 2 s least-squares slope with an honest speed accuracy (27 Nov 2026)
+- Evidence (run 20, `/srv/victim/sitl_work/gate_nominal20`): the calibrated run had 63 of 63 VPS fixes accepted and an
+  estimate within about 1 m, yet the EKF still raised a GPS glitch and a yaw reset near 140 s. The velocity was a
+  two-tick difference of the fused position (0.1 s apart), clamped to plus or minus 20 m/s, and reported with a speed
+  accuracy of 0.5 m/s. That is far too noisy and far too confident for the autopilot.
+- Decision: velocity is the least-squares slope of the fused position over the last 2 s, and the speed accuracy is
+  reported as 1.0 m/s (the slope has about 0.4 m/s noise for this position noise). The estimate is labelled as derived.
+- Label: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION, VPS machine.

@@ -7,8 +7,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+import numpy as np
+
 from services.fc_bridge.core import FixInputs, gps_input_fields
 from services.fusion.core import Fusion, FusionParams
+
+
+VEL_WINDOW_S = 2.0       # velocity window for the GPS_INPUT velocity (D-016)
+VEL_SPEED_ACC_MPS = 1.0  # honest speed accuracy: the slope over the window has about 0.4 m/s noise (D-016)
 
 
 @dataclass
@@ -46,18 +52,27 @@ class Pipeline:
         self.enu = LocalENU(lat0, lon0, 584.0)
 
     def _velocity(self, t: float, e: float, n: float) -> tuple[float, float]:
-        """Velocity from the change in the fused position between ticks (D-014). Clamped to a plausible range.
-        Zero before the second tick and when the step is too short to be meaningful."""
-        prev = getattr(self, "_prev", None)
-        self._prev = (t, e, n)
-        if prev is None:
+        """Velocity as the least-squares slope of the fused position over the last VEL_WINDOW_S seconds (D-016).
+        A two-point difference of a noisy position is far too noisy for the autopilot. Zero until the window has
+        enough samples. Clamped to a plausible range."""
+        hist = getattr(self, "_hist", None)
+        if hist is None:
+            hist = self._hist = []
+        if math.isfinite(e) and math.isfinite(n):
+            hist.append((t, e, n))
+        hist[:] = [h for h in hist if t - h[0] <= VEL_WINDOW_S]
+        if len(hist) < 4 or hist[-1][0] - hist[0][0] < 0.5 * VEL_WINDOW_S:
             return 0.0, 0.0
-        dt = t - prev[0]
-        if dt < 0.01 or not (math.isfinite(e) and math.isfinite(n)):
+        ts = np.array([h[0] for h in hist])
+        es = np.array([h[1] for h in hist])
+        ns = np.array([h[2] for h in hist])
+        tc = ts - ts.mean()
+        den = float(np.sum(tc * tc))
+        if den <= 0:
             return 0.0, 0.0
-        ve = max(-20.0, min(20.0, (e - prev[1]) / dt))
-        vn = max(-20.0, min(20.0, (n - prev[2]) / dt))
-        return ve, vn
+        ve = float(np.sum(tc * (es - es.mean())) / den)
+        vn = float(np.sum(tc * (ns - ns.mean())) / den)
+        return max(-20.0, min(20.0, ve)), max(-20.0, min(20.0, vn))
 
     def tick(self, x: Input) -> Output:
         if x.vio is not None and x.vio[2]:
@@ -82,4 +97,5 @@ class Pipeline:
             sigma_out = _m.hypot(e.sigma_major_m, x.agl_m * _m.tan(_m.radians(self.boresight_unc_deg)))
         if fields is not None:
             fields["horiz_accuracy"] = max(fields["horiz_accuracy"], sigma_out)
+            fields["speed_accuracy"] = VEL_SPEED_ACC_MPS
         return Output(x.t_s, e.east_m, e.north_m, sigma_out, e.protection_level_m, e.ladder, e.reason, fields)

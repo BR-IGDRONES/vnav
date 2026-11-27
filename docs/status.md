@@ -2,39 +2,45 @@
 
 ## RESUME HERE (VNAV v2, 27 Nov 2026)
 
-**Read first, then continue:** this section, `docs/architecture_v2.md` (Phase 1, not yet written), `docs/system_design_v2.md` (Phase 1, not yet written), and the v2 brief in the operator's message.
+**Read first, then continue:** this section, `docs/architecture_v2.md`, `docs/system_design_v2.md`, `docs/production_readiness.md`, `docs/licences.md`, and the operator's decisions below.
 
-**Machines:** VPS = code machine (`/srv/victim/vnav2`, branch `v2`). Jetson = target, pulls and tests only, installs nothing without approval. Machine record: `deploy/vps/setup.md`. Jetson packages: `deploy/jetson/required_packages.md`.
+**Machines:** VPS = code machine (`/srv/victim/vnav2`, branch `v2`). Jetson = target, pulls and tests only; it installs nothing without approval, and its own session performs the package holds. Machine record: `deploy/vps/setup.md`. Jetson packages and dry-runs: `deploy/jetson/required_packages.md`.
 
 **Phase table (v2):**
 
 | Phase | Title | Status |
 |---|---|---|
-| 0 | Setup and audit | ✅ Done 27 Nov 2026 (`docs/v2_audit.md`, `deploy/vps/setup.md`) |
-| 1 | Design (architecture_v2, system_design_v2, licences) | ▶️ In progress. `docs/licences.md` written (partial: several items NOT VERIFIED). architecture_v2 and system_design_v2 not written yet |
-| 2 | Clean repo and service architecture | Not started |
-| 3 | Honest benchmark as the judge (v2 baseline) | Not started |
-| 4 | Algorithms A1-A10, one at a time, each against the baseline | Not started |
-| 5 | Check twice, then hand off (`docs/jetson_handoff.md`) | Not started |
+| 0 | Setup and audit | ✅ Done (`docs/v2_audit.md`, `deploy/vps/setup.md`) |
+| 1 | Design | ▶️ Mostly done. Written: architecture, system design, production readiness. Licences: done except the items below. **Not written yet:** `docs/requirements.md`, `docs/traceability.md`, `docs/hazard_analysis.md` (P1) |
+| 2 | Clean repo and service architecture (libs, services, sim, deploy, tests, demos) | Not started. ArduPilot SITL build in progress (§ below) |
+| 3 | Honest benchmark as the judge (port bench2, extend bands) | Not started |
+| 4 | Algorithms A1-A10, one at a time against the baseline | Not started |
+| 5 | Check twice, Jetson handoff (`docs/jetson_handoff.md`) | Not started |
 
-**Phase 0 done (27 Nov 2026):**
-- Fresh clone at `~/vnav2` (`/srv/victim/vnav2`) from `BR-IGDRONES/vnav`. `dev` created from `origin/dev` (c4106cf). Branch `v2` created from `dev`. No existing tag or branch moved or deleted (demo-v1..v4 verified).
-- VPS: Ubuntu 24.04.4, x86_64, AMD EPYC 7763 (8 vCPU), 31 GiB RAM, no GPU, Python 3.12.3. Installs recorded in `deploy/vps/setup.md` §3.
-- Unit suite on the VPS: 93 tests, 87 pass, 4 errors (OpenCV 4.6 vs 4.8 aruco API, in `test_calib.py`), 2 skipped. Details in `deploy/vps/setup.md` §4.
-- Audit: the honest baseline (bench2) fails its safety gates: 6-15 wrong VPS fixes per nominal run (gate: 0), coverage 71-76 % (gate: 90 %). The consensus gate starved the filter (3-6 % acceptance). The VIO is an interim tracker, and the benchmark uses an error model. No integrity, no DEM, no PnP, no factor graph. Full list in `docs/v2_audit.md`.
+**Phase 1 done (27 Nov 2026):**
+- `docs/licences.md`: operator decisions applied. cuVSLAM correction accepted (excluded on technical grounds only). LoFTR outdoor is the backup (weights PARTIAL until the weight source is confirmed). Efficient LoFTR optional until IG Defence registers it. pymavlink, pyzmq and ONNX Runtime verified from installed package metadata. Copernicus DEM GLO-30 and Sentinel-2 verified from Copernicus-owned PDFs (commercial use allowed with attribution notices). TensorRT: **Jetson action, pending**.
+- `docs/architecture_v2.md`, `docs/system_design_v2.md`, `docs/production_readiness.md` written. ArduPilot 4.7.3 names verified in source: `FS_DR_ENABLE`, `FS_DR_TIMEOUT`, `EK3_SRC1_*`, `EK3_SRC_OPTIONS`, `FS_EKF_ACTION`, `FS_EKF_THRESH`, `EK3_GPS_CHECK`; RC option 90 = `EKF_SOURCE_SET`. **Correction:** the GPS delay parameter is `GPS1_DELAY_MS` (`GPS_DELAY_MS` no longer exists).
 
-**Open decisions for the operator (Phase 0):**
-1. OpenCV on the VPS: build 4.8 from source with GStreamer (recommended, Phase 2), or accept 4.6 and mark 4 tests as environment errors.
-2. KB correction: CUDA 13.2.2, cuDNN 9.20 and TensorRT 10.16.2 are installed (dpkg). The KB and the v1 section below say "not installed". Approve the KB edit (`docs/cuda_tensorrt_dryrun.md` §5).
-3. Hold the JetPack, TensorRT and CUDA packages on the Jetson (`apt-mark hold`), so a 7.2.2 upgrade cannot happen by accident (`docs/cuda_tensorrt_dryrun.md` §5 decision 2). Not done.
-4. Jetson package list (`deploy/jetson/required_packages.md` J1-J9): approve the dry-run checks there. Nothing is installed on the Jetson.
+**VPS state (27 Nov 2026):**
+- Unit suite: 100 tests, all OK, 3 skipped (Jetson-only camera and GStreamer checks, with reasons). OpenCV 4.8.1 wheel in the venv (operator decision 1).
+- `scripts/make_dji_synthetic.py` falls back to `mp4v` when H.264 is not available.
+- ArduPilot Copter-4.7.3 (commit d9c5097) cloned to `/srv/victim/src/ardupilot-4.7.3`. Prerequisites and SITL build running in the background (log `/srv/victim/src/ardupilot_build.log`). The build is slow (wxPython, for MAVProxy's GUI, which SITL does not need). Status goes into `deploy/vps/setup.md` §7 when done.
 
-**Next actions (Phase 1):**
-1. Close the open licence items in `docs/licences.md` §9: pymavlink, pyzmq, ONNX Runtime, TensorRT, Copernicus DEM, Sentinel-2 (URLs failed), and read the LICENSE text for ALIKED, LightGlue, XFeat, Basalt. Decide the Efficient LoFTR registration with the operator.
-2. Write `docs/architecture_v2.md` and `docs/system_design_v2.md` with the decisions from the v2 brief (Phase 1 list).
-3. Commit and push branch `v2` after each step (no Co-Authored-By trailer). Tag only at the v2.0-rc1 gate.
+**Operator decisions applied (27 Nov 2026):** OpenCV 4.8 wheel on the VPS; KB correction approved (CUDA 13.2.2, cuDNN 9.20, TensorRT 10.16.2 installed on the Jetson); NVIDIA holds are a Jetson action; Jetson dry-runs approved (run through `docs/jetson_handoff.md`); LoFTR outdoor backup; cuVSLAM stays excluded on technical grounds; ArduPilot SITL approved.
 
-**Running:** nothing.
+**Open decisions and actions:**
+1. **Jetson action (pending):** read the TensorRT licence from the installed package docs on the Jetson, and do the NVIDIA holds (`docs/cuda_tensorrt_dryrun.md` §5, decision 2). Mark done only when the Jetson reports it.
+2. **PARTIAL licences:** read the LICENSE text for ALIKED, LightGlue, XFeat and Basalt; confirm the LoFTR outdoor weight licence. (`docs/licences.md` §7)
+3. **KB edit:** approved; apply it to `docs/knowledge_base.md` in Phase 2 with a verified-facts note (not yet applied).
+4. **Efficient LoFTR:** optional until IG Defence registers the project (operator).
+
+**Next actions:**
+1. Finish the ArduPilot SITL build; record it in `deploy/vps/setup.md` §7.
+2. Write `docs/requirements.md`, `docs/traceability.md` (plus a CI check) and `docs/hazard_analysis.md` (P1).
+3. Phase 2: libs/vnav_core, services, simulator on a simulated clock, deploy, tests, demos (the production items in `docs/production_readiness.md` built in from the start). The brief's gate for Phase 2 is the demo-v4 SITL behaviour reproduced on the simulated clock, with a determinism check.
+4. Phases 3-5 as in the v2 brief.
+
+**Running:** the ArduPilot prerequisites and SITL build (my process, background). Other processes on this host are not mine and are not touched.
 
 ---
 

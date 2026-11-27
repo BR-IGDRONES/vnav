@@ -127,6 +127,7 @@ class GpsSender:
         self.last = -1e9
         self.latest = None
         self.sent = 0
+        self.gaps: list = []
 
     def update(self, gps):
         self.latest = gps
@@ -139,6 +140,8 @@ class GpsSender:
         d["time_week"], d["time_week_ms"] = week, ms
         d["time_usec"] = int(now * 1e6)
         self.m.mav.gps_input_send(**d)
+        if self.sent:
+            self.gaps.append(round((now - self.last) * 1000.0, 1))
         self.last = now
         self.sent += 1
 
@@ -185,7 +188,9 @@ def main():
 
         def step_tick(vio_override=None):
             nonlocal prev_truth_t, last_fix_t, fixes_try, fixes_ok, max_agl, prev_view, t_sim
+            sender.pump(time.monotonic(), stream_on)
             link.pump(0.05, enu)
+            sender.pump(time.monotonic(), stream_on)
             tr = link.truth
             if tr is None:
                 return None
@@ -230,6 +235,7 @@ def main():
                         fixes_ok += 1
             if vio_override is not None:
                 vio = vio_override
+            sender.pump(time.monotonic(), stream_on)
             out = pipe.tick(Input(t_s=t_sim, vio=vio, fix=fix, agl_m=agl))
             sender.update(out.gps_input)
             sender.pump(time.monotonic(), stream_on)
@@ -310,6 +316,8 @@ def main():
             if t_land is not None and not link.armed:
                 t_disarm = t_sim
                 break
+        result["gps_gap_ms_max"] = max(sender.gaps) if sender.gaps else None
+        result["gps_gap_ms_mean"] = round(sum(sender.gaps) / len(sender.gaps), 1) if sender.gaps else None
         result.update({"route_points": len(route_pts), "route_index_reached": route_idx,
                        "gps_input_sent": sender.sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,
                        "max_agl_m": round(max_agl, 2), "land_mode_sim_s": t_land, "disarm_sim_s": t_disarm,
@@ -325,6 +333,10 @@ def main():
         result["passed"] = False
         result["flight_messages"] = link.msgs[-60:] if "link" in locals() else []
     finally:
+        if "sender" in locals():
+            result["gps_sent"] = sender.sent
+            result["gps_gap_ms_max"] = max(sender.gaps) if sender.gaps else None
+            result["gps_gap_ms_mean"] = round(sum(sender.gaps) / len(sender.gaps), 1) if sender.gaps else None
         rec.close()
         proc.terminate()
         try:

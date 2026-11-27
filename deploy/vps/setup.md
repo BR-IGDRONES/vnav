@@ -119,3 +119,7 @@ python3 -m venv --system-site-packages /srv/victim/venvs/vnav2
 MAVProxy was not installed (optional). The smoke test uses pymavlink 2.4.50 in `/srv/victim/venvs/vnav2` directly.
 
 Test notes from the first run: the EKF check failed in the first attempt because `EKF_STATUS_REPORT` is not in the default SITL stream rates. The script now requests it with `MAV_CMD_SET_MESSAGE_INTERVAL`. The first attempt is kept in the log history only.
+
+## 8. Shell environment (27 Nov 2026)
+
+ArduPilot's prerequisites script appended `source /srv/victim/venv-ardupilot/bin/activate` to `/srv/victim/.profile`, so every login shell activated that venv. The operator asked for it to be removed. The line was removed (backup kept as `/srv/victim/.profile.bak-before-ardupilot-activate-removal`). Nothing depends on it: all project commands call their venv by full path (`/srv/victim/venvs/vnav2/bin/python`, `/srv/victim/venvs/ardupilot-build/bin`).

@@ -245,3 +245,26 @@ class TestHeadingBias(unittest.TestCase):
             if i % 40 == 0:
                 f.fix(t, E, N, 0.8)
         self.assertAlmostEqual(f.heading_bias_rad, bias, delta=m.radians(0.3))
+
+
+class TestLearnedHeadingSd(unittest.TestCase):
+    def test_drift_heading_term_shrinks_once_bias_is_learned(self):
+        import math as m
+        f = Fusion(params(seed=51, n_particles=300))
+        self.assertAlmostEqual(f.heading_sd_deg_now(), 1.5)     # prior before learning
+        bias = m.radians(1.0)
+        E = N = 0.0
+        t = 0.0
+        for i in range(900):
+            t += 0.5
+            dE, dN = 2.5, 0.0
+            vE = m.cos(bias) * dE - m.sin(bias) * dN
+            vN = m.sin(bias) * dE + m.cos(bias) * dN
+            E += dE
+            N += dN
+            f.predict(vE, vN, vio_ok=True)
+            if i % 40 == 0:
+                f.fix(t, E, N, 0.8)
+        self.assertLess(f.heading_sd_deg_now(), 1.5)
+        self.assertGreaterEqual(f.heading_sd_deg_now(), 0.05)
+

@@ -213,3 +213,12 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Open: the drift term keeps the prior heading sd (1.5 deg) for now; shrinking it with the learned estimate is a later
   step, measured in Stage A.
 - Label: SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (demo-v4 parameters).
+
+## D-021 Drift uses the learned heading uncertainty, not the prior, once enough samples exist (27 Nov 2026)
+- Evidence (run 32, `/srv/victim/sitl_work/n32`, alone): all 199 VPS fixes accepted, route completed, one EKF failsafe
+  flag at t = 379 s, during the descent at 43 m AGL. The reported sigma was 5.7 m against a true error of 0.5 m. The drift
+  term still used the prior heading sd (1.5 deg), while the learned bias (D-020) was already removing the systematic part.
+- Decision: once at least 3 heading samples exist, the heading term of the drift uses the standard error of the learned
+  bias (sample spread divided by the square root of the sample count), floored at 0.05 deg. Before that, the prior 1.5 deg
+  is used. The value is computed from the data, not chosen to pass.
+- Label: SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (demo-v4 parameters).

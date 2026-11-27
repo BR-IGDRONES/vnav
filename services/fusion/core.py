@@ -248,9 +248,20 @@ class Fusion:
         self.coast_dist += math.hypot(dE, dN) if math.isfinite(dE + dN) else 0.0
         self.vio_ok = vio_ok
 
+    def heading_sd_deg_now(self) -> float:
+        """Heading uncertainty used for the drift: the prior until 3 samples exist, then the standard error of the
+        learned bias (sample spread over sqrt(n)), floored at 0.05 deg (D-021)."""
+        n = len(self._hb_samples)
+        if n < 3:
+            return self.p.heading_sd_deg
+        mean = self.heading_bias_rad
+        var = sum((x - mean) ** 2 for x in self._hb_samples) / (n - 1)
+        se = math.sqrt(var / n)
+        return max(0.05, math.degrees(se))
+
     def drift_m(self) -> float:
         """Modelled coast drift (1 sigma, metres): scale and heading uncertainty times distance since the last fix."""
-        return math.hypot(self.p.scale_sd_frac * self.coast_dist, math.radians(self.p.heading_sd_deg) * self.coast_dist)
+        return math.hypot(self.p.scale_sd_frac * self.coast_dist, math.radians(self.heading_sd_deg_now()) * self.coast_dist)
 
     def _learn_heading(self, fE: float, fN: float) -> None:
         """Heading-bias sample from the VIO displacement since the last fix versus the fix-to-fix displacement (D-020)."""

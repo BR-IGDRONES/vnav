@@ -29,6 +29,8 @@ ap.add_argument("--max-corners", type=int, default=300)
 ap.add_argument("--label", default="")
 ap.add_argument("--redetect", type=int, default=120, help="re-detect when tracks fall below this")
 ap.add_argument("--http-port", type=int, default=0, help="serve the annotated image as MJPEG on this port (0 = off; demo uses 8080)")
+ap.add_argument("--exposure-ctrl", type=int, default=None, help="V4L2 'exposure' control value (raw driver value; units not yet verified on the camera)")
+ap.add_argument("--analogue-gain-ctrl", type=int, default=None, help="V4L2 'analogue_gain' control value (100 to 1500)")
 ap.add_argument("--profile", default=None, help="camera profile id (default: calib/ACTIVE_PROFILE; not switched by this tool)")
 a = ap.parse_args()
 
@@ -45,6 +47,7 @@ json.dump({"run_id": run_id, "label": a.label, "profile_id": prof["profile_id"],
 lock = threading.Lock()
 latest = {"seq": 0, "small": None, "tracks": [], "res": None, "frame": -1}
 exposure = {"exp_us": None, "gain": None}
+ctrl_info = {"readback": None}     # V4L2 control values read back when the camera opened (set by worker)
 from collections import deque
 recent_ts = deque(maxlen=120)      # (kernel or pipeline ts ns, receive ns) for live fps and jitter
 recent_proc = deque(maxlen=120)    # processing ms of recent tracked frames
@@ -103,7 +106,10 @@ def caption(res, n):
 
 
 def worker():
-    cap = open_capture(prof); cap.start()
+    cap = open_capture(prof, exposure_ctrl=a.exposure_ctrl, analogue_gain_ctrl=a.analogue_gain_ctrl); cap.start()
+    ctrl_info["readback"] = getattr(cap, "ctrl_readback", None)
+    if ctrl_info["readback"]:
+        print("V4L2 controls read back:", ctrl_info["readback"], flush=True)
     _sh = (int(prof['config']['height'] * a.scale), int(prof['config']['width'] * a.scale))
     trk = FeatureTracker(max_corners=a.max_corners, redetect_below=a.redetect, static_mask=static_mask(prof, _sh))
     writer = StillWriter()
@@ -253,6 +259,7 @@ summary = {
     "stage_p50_ms": {k: pct(v, 0.5) for k, v in stats["stage"].items()},
     "stage_p99_ms": {k: pct(v, 0.99) for k, v in stats["stage"].items()},
     "exposure_us_last": exposure["exp_us"], "gain_last": exposure["gain"],
+    "v4l2_ctrl_readback_at_start": ctrl_info["readback"], "v4l2_ctrl_requested": {"exposure": a.exposure_ctrl, "analogue_gain": a.analogue_gain_ctrl},
     "redetects": stats["redetects"], "stills_submitted": stats["stills_submitted"],
     "uncalibrated": True,
 }

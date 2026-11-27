@@ -63,12 +63,19 @@ class V4L2GrayCapture:
     """V4L2 mono capture (vnav_v4l2.V4L2Mono, kernel buffer timestamps). Same read() contract as GrayCapture:
     (gray HxW uint8, timestamp_ns, receive_ns). For the timestamp, pts_ns is the KERNEL timestamp (CLOCK_MONOTONIC,
     end of frame), not the arrival time. Streaming starts in __init__; start() is kept for interface parity."""
-    def __init__(self, profile, max_buffers=8):
-        from vnav_v4l2 import V4L2Mono
+    def __init__(self, profile, max_buffers=8, exposure_ctrl=None, analogue_gain_ctrl=None):
+        from vnav_v4l2 import V4L2Mono, set_control, get_control, CTRL_EXPOSURE, CTRL_ANALOGUE_GAIN
         self.profile = profile
         cap = profile["capture"]
         self.cam = V4L2Mono(cap["device"], cap["width"], cap["height"], fourcc="GREY", nbuf=max_buffers)
         self.last_seq = None
+        # Controls are set only when asked (raw driver values; units not verified, see docs/exposure_units.md).
+        if exposure_ctrl is not None:
+            set_control(self.cam.fd, CTRL_EXPOSURE, exposure_ctrl)
+        if analogue_gain_ctrl is not None:
+            set_control(self.cam.fd, CTRL_ANALOGUE_GAIN, analogue_gain_ctrl)
+        self.ctrl_readback = {"exposure_ctrl": get_control(self.cam.fd, CTRL_EXPOSURE),
+                              "analogue_gain_ctrl": get_control(self.cam.fd, CTRL_ANALOGUE_GAIN)}
 
     def start(self):
         return None
@@ -86,7 +93,8 @@ def open_capture(profile, **kw):
     """Selects the capture path from the profile: capture.backend = 'v4l2' or 'argus' (default argus)."""
     backend = (profile.get("capture") or {}).get("backend", "argus")
     if backend == "v4l2":
-        return V4L2GrayCapture(profile, max_buffers=kw.get("max_buffers", 8))
+        return V4L2GrayCapture(profile, max_buffers=kw.get("max_buffers", 8),
+                               exposure_ctrl=kw.get("exposure_ctrl"), analogue_gain_ctrl=kw.get("analogue_gain_ctrl"))
     if backend == "argus":
         return GrayCapture(profile, **kw)
     raise ValueError(f"unknown capture backend {backend!r} in profile {profile.get('profile_id')}")

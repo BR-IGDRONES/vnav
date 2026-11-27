@@ -15,5 +15,19 @@ class TestV4l2Controls(unittest.TestCase):
         self.assertEqual(V.CTRL_ANALOGUE_GAIN, 0x009E0903)
 
 
+    @unittest.skipUnless(os.path.exists("/dev/video0"), "needs the OV9281 at /dev/video0")
+    def test_set_and_read_back_on_the_camera_defaults(self):
+        # Setting the controls to their current (default) values changes nothing; the read-back must match.
+        cam = V.V4L2Mono("/dev/video0", 1280, 800)
+        try:
+            e0 = V.get_control(cam.fd, V.CTRL_EXPOSURE)
+            g0 = V.get_control(cam.fd, V.CTRL_ANALOGUE_GAIN)
+            self.assertEqual(V.set_control(cam.fd, V.CTRL_EXPOSURE, e0), e0)
+            self.assertEqual(V.get_control(cam.fd, V.CTRL_EXPOSURE), e0)
+            self.assertEqual(V.get_control(cam.fd, V.CTRL_ANALOGUE_GAIN), g0)
+        finally:
+            cam.close()
+
+
 if __name__ == "__main__":
     unittest.main()

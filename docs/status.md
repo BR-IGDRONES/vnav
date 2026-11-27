@@ -64,11 +64,8 @@ controller, Jetson system apt installs, a blocking licence, moving tags, secrets
 - Not done: separate-process gate and fast-path latency; fault injection; pre-flight BIT against SITL; coverage; installer re-run;
   Stage C benchmark; Stage D algorithms (A5 VIO with IMU, A7 flight memory, A1 online boresight).
 
-**PUSH BLOCKED (27 Nov 2026):** `git push origin v2` fails with "Repository not found" for
-`https://github.com/BR-IGDRONES/vnav.git`. `gh` is logged in as `smiley-victim`, and `gh repo view BR-IGDRONES/vnav` also
-fails, so the account can no longer see the repository (renamed, moved, or access removed). Commits made since the last
-successful push are LOCAL ONLY: d873e82 (Stage B runners) and the commit that adds this note. To resume: restore access or
-give the new remote URL, then `git push origin v2`. Tags demo-v1..demo-v4 are unchanged.
+**Push access (27 Nov 2026):** the gh account `BR-IGDRONES` (admin on the repo) is now the active account for github.com;
+it was previously logged in but not active. Pushes work again. d873e82 and 65f098a are pushed to origin/v2. Tags demo-v1..demo-v4 unchanged.
 
 Stage B runners written and unit-tested without SITL (tests/test_v2_services_runners.py, 10 bodies on the shared runner):
 capture, imu, vio, vps, map, flight_memory, recorder, supervisor, gcs_status, web_view. NOT yet done: the separate-process

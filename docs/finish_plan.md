@@ -1,0 +1,93 @@
+# VNAV v2 finish plan (Stages B to E) — written 27 Nov 2026
+
+Read with: `docs/status.md` (RESUME HERE), `docs/phase2_gate.md`, `docs/decisions.md`. After any context compaction,
+re-read those three first.
+
+## Operating rules (apply to every step)
+- Two tracks while SITL runs: Track 1 = the SITL run and its diagnosis; Track 2 = code for the next step. Never idle while SITL runs.
+- Named systemd user units only (`systemd-run --user --unit=vnav-<name>`); stop a unit only by name. No kills by PID or pattern.
+- Never relax a criterion. A failed gate is recorded with its numbers, fixed at the cause, and rerun.
+- Never send a fabricated measurement. Unmeasured fields are sentinels and marked ignored (D-025).
+- Honest labels on every number: SITL, SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (or image VIO), VPS machine, not a flight result.
+- Nothing is sent to a real flight controller. No arming check and no failsafe is disabled. No secrets in git. No file over 50 MB.
+- Never move or delete a tag. Plain commit messages, no co-author trailer. Commit after each step; push after each stage.
+- Every result file records: code commit, mode (error-model or image VIO), boresight setting, speed-up, seed.
+- Parallel SITL lanes: up to 3, only when the speed headroom allows (sim time per wall time, measured and recorded).
+
+## Time-box
+A diagnosed SITL problem gets three diagnosed runs. If it is not solved, write the findings into `docs/phase2_gate.md` as an
+open item with evidence, and move on. Return to it with the Stage D algorithm work that changes the cause.
+
+## Stage B: services running as processes (finish)
+B1. Runners for the ten remaining services on the shared runner and bus: capture, imu, vio, vps, map, flight_memory,
+    recorder, supervisor, gcs_status, web_view. capture and imu take frames and samples from the simulator through the
+    same interfaces the Jetson camera and IMU will use. Unit test each (startup, heartbeat, degradation, clean shutdown).
+B2. Phase 2 nominal (seeds 7 and 8) and failsafe gates with all services as separate processes under systemd user units.
+    The harness provides only the simulated camera, IMU and SITL link. Same strict criteria. Fast-path latency end to end
+    (capture to GPS_INPUT, median and p99), recorded.
+B3. Fault injection mid-flight:
+    - kill vps, flight_memory, recorder: GPS_INPUT continues, no EKF failsafe, the ladder reports the degradation correctly;
+    - kill fusion: GPS_INPUT stops, the FC falls to its own failsafe and lands;
+    - restart each killed service and show recovery.
+B4. Pre-flight BIT against SITL: passes when healthy; fails with the right reason for each injected fault: camera stalled,
+    no IMU, map not covering the route, wrong ArduPilot parameter, no FC link, service unhealthy.
+B5. Coverage: at least 85 % in libs/vnav_core and services/fusion. Installer re-run on the final tree.
+B6. Update docs/phase2_gate.md with every Stage B criterion and its evidence. Push.
+
+Gate B: B1 to B5 pass with evidence.
+
+## Stage C: honest benchmark (v2 baseline)
+C1. Bands: 250 m, 1 km, 3 km, 6 km (the synthetic world must cover them with the matching texture scale).
+C2. Haze, look-alike map (N-2), short-loss recovery (N-3), outbound-with-GPS then return-without-GPS.
+C3. Every failure-matrix row F1 to F22 by fault injection, with its pass/fail criterion from `docs/hazard_analysis.md`.
+C4. Metrics: error median, p95, max; coverage and NEES; VPS acceptance; wrong-fix count (target 0); protection-level
+    violations (target 0); latency median and p99; CPU and memory; EKF failsafe count; ladder transitions.
+C5. Run in both VIO modes (error model and image VIO). This is the v2 BASELINE. Report honestly, even if poor.
+C6. Push. Parallel lanes where headroom allows.
+
+Gate C: the benchmark runs complete in both modes, with results recorded (a poor baseline is an acceptable result).
+
+## Stage D: algorithms, in safety order
+Each item is measured against the Stage C baseline. Keep a change only if it is a real improvement with no safety regression.
+D1. A5 VIO with IMU: simulated IMU at 200 Hz or more from SITL truth, clean timestamps, stated noise and bias model;
+    IMU-aided rotation and range-aided scale; OpenVINS behind the VIO interface for comparison.
+    Gate: image-VIO nominal flight with zero EKF failsafes, including the descent below the VPS band.
+D2. A7 flight memory: climb keyframes (known start, GPS-tagged); match on the descent and approach; teach-and-repeat return.
+    Show that the descent below the VPS band uses it.
+D3. A1 geometry: online boresight estimation (removes the assumed 0.2 deg calibration); ground normalisation; PnP with
+    MAGSAC++ and DEM ray casting; grazing-angle and roughness rejection.
+    Gate: honest 1.5 deg boresight flight with zero EKF failsafes and zero wrong fixes.
+D4. A2 integrity: fault detection and exclusion; protection levels calibrated on the benchmark; alert limits per phase.
+D5. A8 ladder, run-time assurance, ArduPilot configuration: EKF3 source sets, RC option 90, a Lua switching script,
+    dead-reckoning failsafe. Every failure-matrix row passing.
+D6. A6 GTSAM factor graph; the particle filter stays for initialisation and recovery.
+D7. A3 learned matchers: ALIKED with LightGlue, XFeat with LighterGlue, LoFTR outdoor; ONNX on the VPS. TensorRT code written,
+    marked UNTESTED until the Jetson.
+D8. A4 retrieval, map pyramid, recovery search.
+D9. A9 auto-calibration from wrong intrinsics.
+D10. A10 profiling; C++ hot paths only where profiling proves the need.
+
+Gate D: every adopted change has its before and after numbers in `docs/results_summary.md` and `docs/health_board.md`.
+
+## Stage E: edge cases, check twice, hand off
+E1. Edge-case table in `docs/open_items.md`: every item from the brief (night, haze, clouds, sun glint, shadows, water,
+    featureless and repetitive terrain, stale map, motion blur, wind, aggressive manoeuvres, takeoff and landing, crossing
+    altitude bands, map edge, DEM error, lens dirt or fog, partial occlusion, vibration, thermal throttling, service crash,
+    Jetson reboot mid-flight, clock jumps, IMU saturation, rangefinder spikes, GPS spoofing, GPS returning, MAVLink loss,
+    FC reboot, low battery in recovery, geofence) has a named test ID, or is marked Jetson-only or needs-hardware.
+E2. Full test suite and full benchmark, run twice; results must agree.
+E3. Self-review against `docs/system_design_v2.md` and `docs/hazard_analysis.md`: every decision implemented or listed open; every
+    failure row has a passing test, an FMEA entry and a requirement; no TODO in flight services; licences complete;
+    traceability check passes.
+E4. Write `docs/jetson_handoff.md`, the operator manual, the maintainer guide and the Jetson install guide.
+E5. Update `docs/results_summary.md`, `docs/health_board.md`, `docs/today_summary.md` (EOD report format).
+E6. Tag v2.0-rc1 ONLY if every gate passed. Otherwise push and list exactly what failed.
+
+## Definition of done (software, before the Jetson)
+- Stages B to E gates passed with evidence.
+- All 12 services running as separate processes in SITL.
+- Zero wrong fixes and zero EKF failsafes in nominal honest-simulation flights, in both VIO modes.
+- Every failure-matrix row passing.
+- Edge-case table complete.
+- Handoff written.
+Anything that needs real hardware is listed, not claimed.

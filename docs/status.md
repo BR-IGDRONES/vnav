@@ -41,7 +41,15 @@ controller, Jetson system apt installs, a blocking licence, moving tags, secrets
   Nominal gate NOT passed. Next: find why the landed detector did not complete (EKF state after the glitch sequence).
 - Earlier results and the reason each failed: `docs/decisions.md` D-017 to D-022, `docs/evidence/`.
 
-**Running:** nothing of mine in the background.
+**Two tracks (27 Nov 2026):**
+- Track 1, run 33 no-disarm (D-022): dataflash read. Land detector flags stay at 112 after touchdown (motor-at-lower-limit,
+  throttle-mix-at-min and accel-stationary not set). Found our GPS_INPUT sent a constant altitude (584 m) and zero vertical
+  velocity with ignore_flags = 0. Fix: GPS_INPUT ignores altitude, vertical velocity and vertical accuracy; barometer
+  height and no GPS vertical velocity in the EKF (D-023). Run 34 in flight (`/srv/victim/sitl_work/n34`).
+- Track 2, Stage B: ZeroMQ bus (`services/common/bus.py`) with schema-checked messages, committed and tested.
+  Runners for the 12 services are next; each wraps its core and is unit-tested without SITL.
+
+**Running:** nominal run 34 as unit `vnav-nominal34`.
 
 ---
 

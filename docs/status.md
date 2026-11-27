@@ -1,8 +1,15 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (27 Nov 2026, 12:15)
+## RESUME HERE (27 Nov 2026, EOD)
 
-**Branch state:** `dev` (HEAD 2babc1c or later) contains: demo-v3 code, the S-1b/S-3 fixes, the consolidation (one runner `sitl/closed_loop_v7.py`, one filter `src/vnav_pf.py`, old versions in `archive/`), the exposure read-back, and the OpenVINS record. Unit suite: 98 tests OK (before the exposure test; the camera test passes on the camera). Tags: demo-v1 (8827908), demo-v2 (bc38c6e), demo-v3 (470329a). No demo-v4 tag.
+**Latest (27 Nov, end of day):**
+- **Linger enabled** (approved; `Linger=yes`). Long runs use systemd user units and survive a session end.
+- **OpenVINS (not in the pipeline):** ov_eval on the built-in simulator (feature points, not images): position RMSE 0.045 m, orientation RMSE 0.18°. Image timing on synthetic 1280×800 frames with a simulated 200 Hz IMU: post-init median 23.6 ms, p99 27.0 ms, max 45.9 ms; 51 MB peak. Hardware requirements in `docs/openvins_install_record.md` §3d. Harness: `scripts/openvins_timing/` (c75ce5c).
+- **Demo-v4 tagged** on dev at 7b83796 after a dry-run from a clean clone (camera headless 30 s: 0 missing frames; nominal flight: completed, landed, 0 failsafes; failsafe flight: EKF Land 8.1 s after the stream stop, landed). `~/vnav-demo` is now on branch `demo-v4-frozen`.
+- **Next-phase plan:** `docs/next_phase_plan.md` (planning only).
+- **Knowledge Base:** not edited. Proposals P1–P3 in `docs/kb_proposals_27nov.md`, waiting for "approved".
+
+**Branch state:** `dev` (HEAD d341d01 or later) contains: demo-v3 code, the S-1b/S-3 fixes, the consolidation (one runner `sitl/closed_loop_v7.py`, one filter `src/vnav_pf.py`, old versions in `archive/`), the exposure read-back, the OpenVINS record and timing harness. Unit suite: 98 tests OK (before the exposure test; the camera test passes on the camera). Tags: demo-v1 (8827908), demo-v2 (bc38c6e), demo-v3 (470329a), demo-v4 (7b83796, annotated tag object b50bc37).
 
 **Soak (done, 27 Nov 11:30):** 35 cases; the first soak was killed at the session end (lingering off) and restarted; 30 nominal: route complete 30/30, EKF failsafe 0/30; seed-1 short 5/5 complete. Coverage min 90.8 %, median 100 %; nominal mean NEES median 1.31 (range 0.79-3.34). Details: docs/health_board.md.
 

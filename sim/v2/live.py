@@ -378,8 +378,10 @@ def main():
                     t_land = t_sim
                     result["land_commanded_sim_s"] = round(t_sim, 2)
             step_tick()
-            if t_land is not None and not link.armed:
+            # the real disarm time: the first disarm after takeoff, in any mode (EKF failsafe or harness LAND)
+            if t_disarm is None and not link.armed and max_agl > 0.5 * a.cruise_agl:
                 t_disarm = t_sim
+            if t_land is not None and t_disarm is not None:
                 break
         result["gps_gap_ms_max"] = max(sender.gaps) if sender.gaps else None
         result["gps_gap_ms_mean"] = round(sum(sender.gaps) / len(sender.gaps), 1) if sender.gaps else None

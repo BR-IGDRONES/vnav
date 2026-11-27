@@ -13,7 +13,7 @@ from services.vps.core import VpsParams, envelope, verify
 
 class VpsBody(Service):
     name = "vps"
-    subscribes: list = ["capture", "fusion", SIM]
+    subscribes: list = ["capture", "fusion", "map", SIM]
 
     def __init__(self, frames_ring: str, shape: tuple, matcher, params: VpsParams | None = None, slots: int = 8):
         super().__init__()
@@ -22,6 +22,7 @@ class VpsBody(Service):
         self.p = params or VpsParams()
         self.ring: FrameRing | None = None
         self.prior = None                      # (e, n, sigma)
+        self.map_id = None                     # package identity from the map service (MapState); None until verified
         self.agl_m: float | None = None
         self.grazing_deg: float | None = None
         self.pending = None                    # image of the newest usable frame, matched once then cleared
@@ -42,6 +43,8 @@ class VpsBody(Service):
             t = m.get("type")
             if t == "FusedState":
                 self.prior = (float(m["east_m"]), float(m["north_m"]), float(m["sigma_h_m"]))
+            elif t == "MapState" and m.get("ok"):
+                self.map_id = m.get("package_id")
             elif t == "SimState":
                 self.agl_m = float(m["agl_m"]) if m.get("agl_m") is not None else None
                 self.grazing_deg = float(m["grazing_deg"]) if m.get("grazing_deg") is not None else None
@@ -52,7 +55,7 @@ class VpsBody(Service):
                 else:
                     self.pending = None
                     self.last_reason = r.status
-        if self.pending is None or self.prior is None or self.agl_m is None:
+        if self.pending is None or self.prior is None or self.agl_m is None or self.map_id is None:
             return
         image, self.pending = self.pending, None
         agl = self.agl_m
@@ -63,7 +66,7 @@ class VpsBody(Service):
             return
         self.off = False
         pe, pn, ps = self.prior
-        res = self.matcher(image, pe, pn, ps)
+        res = self.matcher(image, pe, pn, ps, agl)
         if res is None:
             self.rejected += 1
             self.last_reason = "NO_MATCH"
@@ -87,6 +90,6 @@ class VpsBody(Service):
     def assess(self):
         if self.off:
             return Health.OFF, self.last_reason
-        if self.prior is None or self.last_reason == "NO_INPUT":
+        if self.map_id is None or self.prior is None or self.last_reason == "NO_INPUT":
             return Health.DEGRADED, "NO_INPUT"
         return Health.OK, "NONE" if self.last_reason == "NONE" else self.last_reason

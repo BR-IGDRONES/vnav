@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from services.common.health import Health
 from services.common.service import Service
-from services.map.core import PackageError, verify_package
+from services.map.core import PackageError
+from services.map.tiles import TileSource
 
 
 class MapBody(Service):
@@ -18,18 +19,17 @@ class MapBody(Service):
         self.key = key
         self.route_en = route_en
         self.margin_m = margin_m
-        self.meta = None
+        self.tiles = None
         self.error = None
 
     def setup(self):
-        pass
         try:
-            self.meta = verify_package(self.package_dir, self.key, self.route_en, self.margin_m)
-        except PackageError as ex:
+            self.tiles = TileSource(self.package_dir, self.key, self.route_en, self.margin_m)
+        except (PackageError, ValueError) as ex:
             self.error = str(ex)
             raise
         if self._transport is not None:
-            self.publish("MapState", {"ok": True})
+            self.publish("MapState", {"ok": True, "package_id": self.tiles.package_id, "m_per_px": self.tiles.mpp})
 
     def step(self, now_ns: int) -> None:
         return None

@@ -6,7 +6,6 @@ import os
 import time
 import shutil
 import tempfile
-import time
 import unittest
 from types import SimpleNamespace
 import sys
@@ -291,9 +290,9 @@ class TestVps(unittest.TestCase):
         return {"type": "FrameReady", "usable": True, "seq": seq, "epoch": ep, "t_ns": t}
 
     def test_verified_match_is_accepted(self):
-        b = VpsBody(self.name, (8, 8, 1), matcher=lambda img, e, n, s: (self.good(), e + 1.0, n))
+        b = VpsBody(self.name, (8, 8, 1), matcher=lambda img, e, n, s, agl: (self.good(), e + 1.0, n))
         bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
-                       {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0}, self.frame_msg()])
+                       {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0}, {"type": "MapState", "ok": True, "package_id": "p"}, self.frame_msg()])
         b.attach(bus)
         b.setup()
         b.step(time.monotonic_ns())
@@ -301,11 +300,23 @@ class TestVps(unittest.TestCase):
         self.assertEqual(b.accepted, 1)
         b.teardown()
 
+    def test_no_matching_before_the_map_service_confirms_the_package(self):
+        calls = []
+        b = VpsBody(self.name, (8, 8, 1), matcher=lambda *a: calls.append(a))
+        bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
+                       {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0}, self.frame_msg()])
+        b.attach(bus)
+        b.setup()
+        b.step(time.monotonic_ns())
+        self.assertEqual(calls, [])
+        self.assertEqual(b.assess(), (Health.DEGRADED, "NO_INPUT"))
+        b.teardown()
+
     def test_outside_band_is_off_and_no_frame_is_matched(self):
         calls = []
         b = VpsBody(self.name, (8, 8, 1), matcher=lambda *a: calls.append(a))
         bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
-                       {"type": "SimState", "agl_m": 50.0, "grazing_deg": 60.0}, self.frame_msg()])
+                       {"type": "SimState", "agl_m": 50.0, "grazing_deg": 60.0}, {"type": "MapState", "ok": True, "package_id": "p"}, self.frame_msg()])
         b.attach(bus)
         b.setup()
         b.step(time.monotonic_ns())
@@ -314,9 +325,9 @@ class TestVps(unittest.TestCase):
         b.teardown()
 
     def test_wrong_fix_far_from_prior_is_rejected(self):
-        b = VpsBody(self.name, (8, 8, 1), matcher=lambda img, e, n, s: (self.good(), e + 5000.0, n))
+        b = VpsBody(self.name, (8, 8, 1), matcher=lambda img, e, n, s, agl: (self.good(), e + 5000.0, n))
         bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
-                       {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0}, self.frame_msg()])
+                       {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0}, {"type": "MapState", "ok": True, "package_id": "p"}, self.frame_msg()])
         b.attach(bus)
         b.setup()
         b.step(time.monotonic_ns())

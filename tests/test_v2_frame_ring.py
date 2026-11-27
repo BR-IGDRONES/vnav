@@ -1,6 +1,9 @@
 """Shared-memory frame ring: round trip, torn write, overwritten slot, stale frame, writer restart (epoch), reader restart,
 sequence numbers and timestamps carried with each frame. Runs without SITL and without ZeroMQ."""
-import sys, os, time, unittest
+import sys
+import os
+import time
+import unittest
 import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))

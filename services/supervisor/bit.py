@@ -1,0 +1,118 @@
+"""Pre-flight built-in test (production item P2). Pure logic: the caller gathers the measurements (from the services on the
+bus, from the SITL link, from the map package) and passes them in a context dict. Each check of the P2 list returns
+ok or a named no-go reason (services/common/health.REASONS). A measurement that is not provided is a failure with reason
+NO_INPUT: a missing input never passes. Any failed check is a no-go. Thresholds are TARGETS, labelled as such.
+"""
+from __future__ import annotations
+
+from services.supervisor.core import PreflightReport
+from services.map.core import PackageError, verify_package
+
+CAMERA_MAX_AGE_S = 0.5        # target
+CAMERA_MIN_RATE = 0.8         # fraction of nominal fps (target)
+CAMERA_MIN_USABLE = 0.95      # fraction of frames usable (target)
+IMU_MIN_RATE = 0.8            # fraction of nominal (target)
+CAL_MAX_BORESIGHT_UNC_DEG = 0.5   # calibration residual the pipeline can accept (target)
+DISK_MIN_GB = 8.0             # matches deploy/install.sh (P5)
+TEMP_MAX_C = 80.0             # target
+FC_TIME_TOL_MS = 50.0        # target
+LINK_MAX_AGE_S = 2.0         # target
+ROUTE_MATCHABLE_MIN = 0.9    # target
+POWER_MODE_OK = "MAXN"       # target: the Jetson power mode used for the flight
+
+
+def _get(ctx, *keys):
+    cur = ctx
+    for k in keys:
+        if not isinstance(cur, dict) or k not in cur or cur[k] is None:
+            return None
+        cur = cur[k]
+    return cur
+
+
+def _check(rep: PreflightReport, name: str, value, ok_fn, reason_bad: str, detail: str = ""):
+    """value None -> NO_INPUT. ok_fn(value) -> bool. reason_bad is the named no-go reason."""
+    if value is None:
+        rep.add(name, False, "NO_INPUT", "measurement not provided")
+        return
+    ok = bool(ok_fn(value))
+    rep.add(name, ok, "NONE" if ok else reason_bad, detail or str(value))
+
+
+def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes | None = None,
+            required_params: dict | None = None) -> PreflightReport:
+    rep = PreflightReport()
+
+    cam = _get(ctx, "camera")
+    _check(rep, "camera_stream", None if cam is None else cam.get("age_s"),
+           lambda a: a <= CAMERA_MAX_AGE_S, "STALE_INPUT", "newest frame age (s)")
+    _check(rep, "camera_timing", _get(ctx, "camera", "gap_max"),
+           lambda g: g <= 2, "SEQ_GAP", "largest frame gap")
+    _check(rep, "camera_rate", _get(ctx, "camera", "rate_ratio"),
+           lambda r: r >= CAMERA_MIN_RATE, "RATE_LOW", "fraction of nominal fps")
+    _check(rep, "camera_usable", _get(ctx, "camera", "usable_ratio"),
+           lambda r: r >= CAMERA_MIN_USABLE, "BLUR", "fraction of usable frames")
+
+    _check(rep, "imu_rate", _get(ctx, "imu", "rate_ratio"),
+           lambda r: r >= IMU_MIN_RATE, "RATE_LOW", "fraction of nominal rate")
+    _check(rep, "imu_timestamps", _get(ctx, "imu", "clock_ok"),
+           lambda ok: ok is True, "CLOCK_JUMP", "timestamps monotonic")
+
+    _check(rep, "calibration_valid", _get(ctx, "calibration", "boresight_unc_deg"),
+           lambda u: u <= CAL_MAX_BORESIGHT_UNC_DEG, "BIT_FAIL", "boresight calibration uncertainty (deg)")
+
+    # map package: presence, signature and checksums, coverage of the planned route with margin
+    if map_dir is None or map_key is None:
+        rep.add("map_present", False, "NO_INPUT", "no map package configured")
+        rep.add("map_signed", False, "NO_INPUT", "no map package configured")
+        rep.add("map_covers_route", False, "NO_INPUT", "no map package configured")
+    else:
+        try:
+            verify_package(map_dir, map_key, route_en, margin_m=500.0)
+            reason = None
+        except PackageError as ex:
+            reason = str(ex)
+        # verification stops at the first failing step, in this order: metadata, signature and checksums, coverage
+        present = reason != "NO_METADATA"
+        signed = reason is None or reason == "COVERAGE"          # signature and checksums passed
+        covers = reason is None
+        rep.add("map_present", present, "NONE" if present else "NO_INPUT", reason or "")
+        rep.add("map_signed", signed, "NONE" if signed else reason, reason or "")
+        if reason is None or reason == "COVERAGE":
+            rep.add("map_covers_route", covers, "NONE" if covers else "COVERAGE", reason or "")
+        else:
+            rep.add("map_covers_route", False, "NO_INPUT", f"not verified: stopped at {reason}")
+
+    _check(rep, "dem_present", _get(ctx, "dem", "present"), lambda p: p is True, "NO_INPUT", "DEM tiles")
+    _check(rep, "route_matchable", _get(ctx, "route", "matchable_fraction"),
+           lambda f: f >= ROUTE_MATCHABLE_MIN, "NO_MATCH", "fraction of route with matchable ground")
+
+    _check(rep, "disk_space", _get(ctx, "disk", "free_gb"),
+           lambda g: g >= DISK_MIN_GB, "DISK_LOW", "free GB")
+    _check(rep, "temperature", _get(ctx, "system", "temp_c"),
+           lambda t: t <= TEMP_MAX_C, "TEMP_HIGH", "degrees C")
+    _check(rep, "power_mode", _get(ctx, "system", "power_mode"),
+           lambda m: m == POWER_MODE_OK, "BIT_FAIL", "power mode")
+
+    _check(rep, "fc_time_sync", _get(ctx, "fc", "time_offset_ms"),
+           lambda t: abs(t) <= FC_TIME_TOL_MS, "BAD_TIMESTAMP", "FC time offset (ms)")
+    _check(rep, "mavlink_link", _get(ctx, "fc", "heartbeat_age_s"),
+           lambda a: a <= LINK_MAX_AGE_S, "LINK_LOST", "FC heartbeat age (s)")
+
+    params = _get(ctx, "fc", "params")
+    if required_params is None:
+        rep.add("fc_params_readback", False, "NO_INPUT", "no required parameters given")
+    elif params is None:
+        rep.add("fc_params_readback", False, "NO_INPUT", "parameters not read back from the FC")
+    else:
+        wrong = {k: (params.get(k), v) for k, v in required_params.items() if params.get(k) != v}
+        rep.add("fc_params_readback", not wrong, "NONE" if not wrong else "PARAM_WRONG",
+                "" if not wrong else f"read back != required: {wrong}")
+
+    services = _get(ctx, "services")
+    if services is None:
+        rep.add("services_healthy", False, "NO_INPUT", "no service status given")
+    else:
+        down = sorted(n for n, h in services.items() if h in ("FAILED", "LOST", "OFF", None))
+        rep.add("services_healthy", not down, "NONE" if not down else "SERVICE_DOWN", f"down: {down}")
+    return rep

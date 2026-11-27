@@ -1,43 +1,70 @@
-"""capture as a service process. Input: SimCamera frame metadata on the bus (seq, t_ns, mean_grey), which is the
-same interface the Jetson camera driver will publish. Output: CaptureVerdict (usable, health, reason). LOST when no
-frame arrives within stale_s (checked against the runner clock)."""
+"""capture as a service process (Stage B). Reads raw camera frames from the camera ring (written by the camera driver:
+the simulator on the VPS, the GStreamer driver on the Jetson), validates them with the core (sequence gaps, rate, clock,
+brightness), and writes every frame to the processed ring that vio and vps read. Each frame's verdict travels with its
+doorbell FrameReady {seq, epoch, t_ns, usable, cam_seq, gap}. A camera frame that cannot be read (overwritten, stale,
+torn, writer restarted) is reported with its reason and not forwarded as usable."""
 from __future__ import annotations
 
 import time
 
 from services.capture.core import CaptureChecker, CaptureParams
+from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
 from services.common.service import Service
 
 
 class CaptureBody(Service):
     name = "capture"
-    subscribes = ["sim"]
+    subscribes: list = ["camera"]
 
-    def __init__(self, params: CaptureParams | None = None):
+    def __init__(self, cam_ring: str, out_ring: str, shape: tuple, slots: int = 8,
+                 params: CaptureParams | None = None, stale_s: float = 0.5):
         super().__init__()
+        self.cam_name, self.out_name, self.shape, self.slots = cam_ring, out_ring, shape, slots
         self.checker = CaptureChecker(params or CaptureParams())
-        self.last_verdict = None
-        self.last_rx: float | None = None      # arrival time on this host (not the camera clock)
+        self.stale_s = stale_s
+        self.cam: FrameRing | None = None
+        self.out: FrameRing | None = None
+        self.last_rx: float | None = None
+        self.last_verdict: tuple | None = None      # (usable, health, reason)
+
+    def _ring(self, name: str) -> FrameRing:
+        return FrameRing(name, self.slots, self.shape[0], self.shape[1], self.shape[2])
 
     def setup(self):
-        pass
+        self.cam = self._ring(self.cam_name)
+        self.cam.open_reader()                       # raises FileNotFoundError when the camera is not running
+        self.out = self._ring(self.out_name)
+        self.out.open_writer()
 
     def step(self, now_ns: int) -> None:
-        for _ in range(64 if self._transport is not None else 0):
+        for _ in range(64):
             m = self.receive(0)
             if m is None:
                 break
-            if m.get("type") != "SimCamera":
+            if m.get("type") != "CameraFrame":
                 continue
-            v = self.checker.check(int(m["seq"]), int(m["t_ns"]), m.get("mean_grey"), m.get("sharpness"))
             self.last_rx = time.monotonic()
-            self.last_verdict = v
-            if self._transport is not None:
-                self.publish("CaptureVerdict", {"seq": int(m["seq"]), "usable": v.usable, "reason": v.reason,
-                                                    "gap": v.gap}, health=v.health, reason=v.reason)
+            r = self.cam.read(int(m["seq"]), int(m["epoch"]), now_ns=now_ns)
+            if r.status != OK:
+                self.last_verdict = (False, "DEGRADED", r.status)
+                self.publish("FrameReady", {"usable": False, "cam_seq": int(m["seq"]), "gap": 0},
+                             health="DEGRADED", reason=r.status)
+                continue
+            v = self.checker.check(r.seq, r.t_ns, mean_grey=float(r.image.mean()))
+            oseq, oep, ot = self.out.write(r.image, t_ns=r.t_ns)
+            self.last_verdict = (v.usable, v.health, v.reason)
+            self.publish("FrameReady", {"seq": oseq, "epoch": oep, "t_ns": ot, "usable": v.usable,
+                                        "cam_seq": r.seq, "gap": v.gap}, health=v.health, reason=v.reason)
+
+    def teardown(self):
+        if self.cam is not None:
+            self.cam.close()
+        if self.out is not None:
+            self.out.close(unlink=True)
 
     def assess(self):
-        if self.last_verdict is None or self.last_rx is None or time.monotonic() - self.last_rx > self.checker.p.stale_s:
+        if self.last_verdict is None or self.last_rx is None or time.monotonic() - self.last_rx > self.stale_s:
             return Health.LOST, "NO_INPUT"
-        return Health(self.last_verdict.health), self.last_verdict.reason
+        _usable, health, reason = self.last_verdict
+        return Health(health), reason

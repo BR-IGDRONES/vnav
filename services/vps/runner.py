@@ -1,44 +1,61 @@
-"""vps as a service process. Input: FusedState (the prior and its sigma), the frame reader for the image, and a matcher
-returning a MatchResult for the frame (SIFT backend on the VPS; ONNX/TensorRT on the Jetson, untested). Every candidate
-goes through the core verify() gate (envelope, inliers, scale, rotation, skew, grazing, prior distance). Output:
-VpsFix with accepted=True only when verify() passes. The matcher is injected; no pixel data crosses the bus."""
+"""vps as a service process (Stage B). Reads usable frames from the processed frame ring (doorbells from capture), takes
+the prior position and its sigma from FusedState, altitude and grazing angle from SimState (simulator on the VPS; the
+rangefinder/barometer and geometry on the Jetson). The matcher is injected: matcher(image, prior_e, prior_n, prior_sigma)
+-> (MatchResult, fix_e, fix_n) or None. Every candidate goes through the core verify() gate; only a verified fix is
+published as accepted=True. A stale or unreadable frame is never matched."""
 from __future__ import annotations
 
+from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
-from services.common.service import Service
+from services.common.service import SIM, Service
 from services.vps.core import VpsParams, envelope, verify
 
 
 class VpsBody(Service):
     name = "vps"
-    subscribes = ["capture", "fusion"]
+    subscribes: list = ["capture", "fusion", SIM]
 
-    def __init__(self, matcher, agl_fn, grazing_fn, params: VpsParams | None = None):
+    def __init__(self, frames_ring: str, shape: tuple, matcher, params: VpsParams | None = None, slots: int = 8):
         super().__init__()
-        self.matcher = matcher                 # callable(prior_e, prior_n, radius) -> (MatchResult, fix_e, fix_n) or None
-        self.agl_fn = agl_fn                   # callable() -> agl_m or None
-        self.grazing_fn = grazing_fn           # callable() -> grazing deg at image centre or None
+        self.frames_name, self.shape, self.slots = frames_ring, shape, slots
+        self.matcher = matcher
         self.p = params or VpsParams()
+        self.ring: FrameRing | None = None
         self.prior = None                      # (e, n, sigma)
+        self.agl_m: float | None = None
+        self.grazing_deg: float | None = None
+        self.pending = None                    # image of the newest usable frame, matched once then cleared
         self.accepted = 0
         self.rejected = 0
-        self.last_reason = "NONE"
+        self.last_reason = "NO_INPUT"
         self.off = False
 
     def setup(self):
-        pass
+        self.ring = FrameRing(self.frames_name, self.slots, self.shape[0], self.shape[1], self.shape[2])
+        self.ring.open_reader()
 
     def step(self, now_ns: int) -> None:
-        for _ in range(64 if self._transport is not None else 0):
+        for _ in range(64):
             m = self.receive(0)
             if m is None:
                 break
-            if m.get("type") == "FusedState":
+            t = m.get("type")
+            if t == "FusedState":
                 self.prior = (float(m["east_m"]), float(m["north_m"]), float(m["sigma_h_m"]))
-        agl = self.agl_fn()
-        if agl is None or self.prior is None:
-            self.last_reason = "NO_INPUT"
+            elif t == "SimState":
+                self.agl_m = float(m["agl_m"]) if m.get("agl_m") is not None else None
+                self.grazing_deg = float(m["grazing_deg"]) if m.get("grazing_deg") is not None else None
+            elif t == "FrameReady" and m.get("usable"):
+                r = self.ring.read(int(m["seq"]), int(m["epoch"]), now_ns=now_ns)
+                if r.status == OK:
+                    self.pending = r.image[:, :, 0]
+                else:
+                    self.pending = None
+                    self.last_reason = r.status
+        if self.pending is None or self.prior is None or self.agl_m is None:
             return
+        image, self.pending = self.pending, None
+        agl = self.agl_m
         env = envelope(agl, self.p)
         if env is not None:
             self.off = True
@@ -46,23 +63,26 @@ class VpsBody(Service):
             return
         self.off = False
         pe, pn, ps = self.prior
-        res = self.matcher(pe, pn, ps)
+        res = self.matcher(image, pe, pn, ps)
         if res is None:
             self.rejected += 1
             self.last_reason = "NO_MATCH"
+            self.publish("VpsFix", {"accepted": False, "reason": "NO_MATCH"}, health="DEGRADED", reason="NO_MATCH")
             return
         m, fe, fn = res
-        v = verify(m, agl, self.grazing_fn() or 0.0, pe, pn, ps, fe, fn, self.p)
+        v = verify(m, agl, self.grazing_deg or 0.0, pe, pn, ps, fe, fn, self.p)
         if v.accepted:
             self.accepted += 1
             self.last_reason = "NONE"
         else:
             self.rejected += 1
             self.last_reason = v.reason
-        if self._transport is not None:
-            self.publish("VpsFix", {"accepted": v.accepted, "east_m": fe, "north_m": fn,
-                                        "sigma_m": m.sigma_m, "reason": v.reason},
-                             health=v.health, reason=v.reason)
+        self.publish("VpsFix", {"accepted": v.accepted, "east_m": fe, "north_m": fn, "sigma_m": m.sigma_m,
+                                "reason": v.reason}, health=v.health, reason=v.reason)
+
+    def teardown(self):
+        if self.ring is not None:
+            self.ring.close()
 
     def assess(self):
         if self.off:

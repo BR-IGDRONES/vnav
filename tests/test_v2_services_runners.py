@@ -3,6 +3,7 @@ vio, vps, web_view) without SITL and without sockets: a FakeBus replaces the Zer
 path, a named degradation, and clean shutdown where the service holds a resource."""
 import json
 import os
+import time
 import shutil
 import tempfile
 import time
@@ -25,6 +26,7 @@ from services.gcs_status.runner import GcsStatusBody  # noqa: E402
 from services.map.runner import MapBody  # noqa: E402
 from services.map.core import PackageError  # noqa: E402
 from services.vio.runner import VioBody  # noqa: E402
+from services.capture.runner import CaptureBody as _CB  # noqa: E402,F401
 from services.vps.runner import VpsBody  # noqa: E402
 from services.vps.core import MatchResult  # noqa: E402
 from services.web_view.runner import WebViewBody  # noqa: E402
@@ -48,31 +50,63 @@ class FakeBus:
 
 
 class TestCapture(unittest.TestCase):
-    def test_good_frames_are_usable_and_published(self):
-        b = CaptureBody()
-        bus = FakeBus([{"type": "SimCamera", "seq": i, "t_ns": i * 16_666_667, "mean_grey": 120} for i in range(5)])
-        b.attach(bus)
-        b.setup()
-        b.step(time.monotonic_ns())
-        self.assertEqual(len(bus.of("CaptureVerdict")), 5)
-        self.assertTrue(all(m[1]["usable"] for m in bus.of("CaptureVerdict")))
-        self.assertEqual(b.assess()[0], Health.OK)
+    def setUp(self):
+        from services.common.frame_ring import FrameRing
+        self.cam_name = f"vnav-tcap-cam-{os.getpid()}-{time.monotonic_ns() % 10**9}"
+        self.out_name = self.cam_name + "-out"
+        self.cam = FrameRing(self.cam_name, 8, 8, 8, 1)
+        self.cam.open_writer()
 
-    def test_sequence_gap_degrades_with_reason(self):
-        b = CaptureBody()
-        bus = FakeBus([{"type": "SimCamera", "seq": 1, "t_ns": 0, "mean_grey": 120},
-                       {"type": "SimCamera", "seq": 9, "t_ns": 16_666_667 * 8, "mean_grey": 120}])
+    def tearDown(self):
+        self.cam.close(unlink=True)
+
+    def body(self, shape=(8, 8, 1)):
+        b = CaptureBody(self.cam_name, self.out_name, shape)
+        return b
+
+    def test_good_frames_are_forwarded_usable_and_published(self):
+        import numpy as np
+        b = self.body()
+        bus = FakeBus()
         b.attach(bus)
         b.setup()
+        for i in range(5):
+            seq, ep, t = self.cam.write(np.full((8, 8, 1), 120, np.uint8), t_ns=time.monotonic_ns())
+            bus.inbox.append({"type": "CameraFrame", "seq": seq, "epoch": ep})
         b.step(time.monotonic_ns())
-        self.assertEqual(b.assess(), (Health.DEGRADED, "SEQ_GAP"))
+        ready = bus.of("FrameReady")
+        self.assertEqual(len(ready), 5)
+        self.assertTrue(all(m[1]["usable"] for m in ready))
+        self.assertEqual(b.assess()[0], Health.OK)
+        b.teardown()
+
+    def test_overwritten_camera_frame_is_reported_not_forwarded(self):
+        import numpy as np
+        b = self.body()
+        bus = FakeBus()
+        b.attach(bus)
+        b.setup()
+        first = self.cam.write(np.full((8, 8, 1), 120, np.uint8), t_ns=time.monotonic_ns())
+        for i in range(12):
+            self.cam.write(np.full((8, 8, 1), 120, np.uint8), t_ns=time.monotonic_ns())
+        bus.inbox.append({"type": "CameraFrame", "seq": first[0], "epoch": first[1]})
+        b.step(time.monotonic_ns())
+        m = bus.of("FrameReady")[0]
+        self.assertFalse(m[1]["usable"])
+        self.assertEqual(m[3], "OVERWRITTEN")
+        b.teardown()
+
+    def test_missing_camera_fails_setup_by_name(self):
+        b = CaptureBody("vnav-does-not-exist-xyz", self.out_name, (8, 8, 1))
+        with self.assertRaises(FileNotFoundError):
+            b.setup()
 
     def test_no_frames_is_lost(self):
-        b = CaptureBody()
+        b = self.body()
         b.attach(FakeBus())
         b.setup()
-        b.step(time.monotonic_ns())
         self.assertEqual(b.assess(), (Health.LOST, "NO_INPUT"))
+        b.teardown()
 
 
 class TestImu(unittest.TestCase):
@@ -193,63 +227,102 @@ class TestMap(unittest.TestCase):
 
 
 class TestVio(unittest.TestCase):
-    def test_flow_result_published_when_frames_and_agl_present(self):
-        out = SimpleNamespace(ok=True, de_m=0.4, dn_m=-0.1)
-        b = VioBody(read_pair=lambda: ("a", "b"), flow_fn=lambda p, c, agl, f, yaw: out,
-                    agl_fn=lambda: 200.0, yaw_fn=lambda: 0.0, f_px=1000.0)
-        bus = FakeBus()
-        b.attach(bus)
-        b.setup()
-        b.step(0)
-        self.assertTrue(bus.of("VioSample")[0][1]["ok"])
-        self.assertEqual(b.assess(), (Health.OK, "NONE"))
+    def setUp(self):
+        from services.common.frame_ring import FrameRing
+        self.name = f"vnav-tvio-{os.getpid()}-{time.monotonic_ns() % 10**9}"
+        self.ring = FrameRing(self.name, 8, 8, 8, 1)
+        self.ring.open_writer()
 
-    def test_no_frames_never_guesses_a_displacement(self):
-        b = VioBody(read_pair=lambda: None, flow_fn=lambda *a: None, agl_fn=lambda: 200.0,
-                    yaw_fn=lambda: 0.0, f_px=1000.0)
+    def tearDown(self):
+        self.ring.close(unlink=True)
+
+    def test_flow_published_for_consecutive_usable_frames(self):
+        import numpy as np
+        out = SimpleNamespace(ok=True, de_m=0.4, dn_m=-0.1, features=40, health="OK", reason="NONE")
+        b = VioBody(self.name, (8, 8, 1), f_px=1000.0, flow_fn=lambda p, c, agl, f, yaw: out)
+        bus = FakeBus([{"type": "SimState", "agl_m": 200.0, "yaw_rad": 0.0}])
+        b.attach(bus)
+        b.setup()
+        for i in range(3):
+            seq, ep, t = self.ring.write(np.full((8, 8, 1), 50 + i, np.uint8), t_ns=time.monotonic_ns())
+            bus.inbox.append({"type": "FrameReady", "usable": True, "seq": seq, "epoch": ep, "t_ns": t})
+        b.step(time.monotonic_ns())
+        samples = bus.of("VioSample")
+        # the first frame has no pair yet: an explicit ok=False sample, never a guessed displacement
+        self.assertEqual(len(samples), 3)
+        self.assertFalse(samples[0][1]["ok"])
+        self.assertTrue(samples[1][1]["ok"])
+        self.assertEqual(b.assess()[0], Health.OK)
+        b.teardown()
+
+    def test_no_agl_never_guesses_a_displacement(self):
+        import numpy as np
+        b = VioBody(self.name, (8, 8, 1), f_px=1000.0, flow_fn=lambda *a: None)
         bus = FakeBus()
         b.attach(bus)
         b.setup()
-        b.step(0)
-        msg = bus.of("VioSample")[0][1]
-        self.assertFalse(msg["ok"])
-        self.assertEqual((msg["de_m"], msg["dn_m"]), (0.0, 0.0))
-        self.assertEqual(b.assess(), (Health.DEGRADED, "NO_INPUT"))
+        for i in range(2):
+            seq, ep, t = self.ring.write(np.full((8, 8, 1), 50, np.uint8), t_ns=time.monotonic_ns())
+            bus.inbox.append({"type": "FrameReady", "usable": True, "seq": seq, "epoch": ep, "t_ns": t})
+        b.step(time.monotonic_ns())
+        for m in bus.of("VioSample"):
+            self.assertFalse(m[1]["ok"])
+            self.assertEqual((m[1]["de_m"], m[1]["dn_m"]), (0.0, 0.0))
+        b.teardown()
 
 
 class TestVps(unittest.TestCase):
+    def setUp(self):
+        from services.common.frame_ring import FrameRing
+        self.name = f"vnav-tvps-{os.getpid()}-{time.monotonic_ns() % 10**9}"
+        self.ring = FrameRing(self.name, 8, 8, 8, 1)
+        self.ring.open_writer()
+
+    def tearDown(self):
+        self.ring.close(unlink=True)
+
     def good(self):
         return MatchResult(inliers=60, total=80, scale=1.0, rotation_deg=0.5, skew=0.05,
                            shift_e_m=0.0, shift_n_m=0.0, sigma_m=3.0)
 
+    def frame_msg(self, v=50):
+        import numpy as np
+        seq, ep, t = self.ring.write(np.full((8, 8, 1), v, np.uint8), t_ns=time.monotonic_ns())
+        return {"type": "FrameReady", "usable": True, "seq": seq, "epoch": ep, "t_ns": t}
+
     def test_verified_match_is_accepted(self):
-        b = VpsBody(matcher=lambda e, n, s: (self.good(), e + 1.0, n), agl_fn=lambda: 300.0,
-                    grazing_fn=lambda: 60.0)
-        bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0}])
+        b = VpsBody(self.name, (8, 8, 1), matcher=lambda img, e, n, s: (self.good(), e + 1.0, n))
+        bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
+                       {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0}, self.frame_msg()])
         b.attach(bus)
         b.setup()
-        b.step(0)
+        b.step(time.monotonic_ns())
         self.assertTrue(bus.of("VpsFix")[0][1]["accepted"])
         self.assertEqual(b.accepted, 1)
+        b.teardown()
 
-    def test_outside_band_is_off_not_fused(self):
-        b = VpsBody(matcher=lambda e, n, s: None, agl_fn=lambda: 50.0, grazing_fn=lambda: 60.0)
-        bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0}])
+    def test_outside_band_is_off_and_no_frame_is_matched(self):
+        calls = []
+        b = VpsBody(self.name, (8, 8, 1), matcher=lambda *a: calls.append(a))
+        bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
+                       {"type": "SimState", "agl_m": 50.0, "grazing_deg": 60.0}, self.frame_msg()])
         b.attach(bus)
         b.setup()
-        b.step(0)
+        b.step(time.monotonic_ns())
         self.assertEqual(b.assess(), (Health.OFF, "ENVELOPE"))
-        self.assertEqual(bus.of("VpsFix"), [])
+        self.assertEqual(calls, [])
+        b.teardown()
 
     def test_wrong_fix_far_from_prior_is_rejected(self):
-        b = VpsBody(matcher=lambda e, n, s: (self.good(), e + 5000.0, n), agl_fn=lambda: 300.0,
-                    grazing_fn=lambda: 60.0)
-        bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0}])
+        b = VpsBody(self.name, (8, 8, 1), matcher=lambda img, e, n, s: (self.good(), e + 5000.0, n))
+        bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
+                       {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0}, self.frame_msg()])
         b.attach(bus)
         b.setup()
-        b.step(0)
+        b.step(time.monotonic_ns())
         self.assertFalse(bus.of("VpsFix")[0][1]["accepted"])
         self.assertEqual(bus.of("VpsFix")[0][1]["reason"], "WRONG_FIX_RISK")
+        b.teardown()
 
 
 class TestWebView(unittest.TestCase):

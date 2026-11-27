@@ -86,14 +86,14 @@ def load_signing_key(path: str, repo_root: str | None = None) -> bytes:
     st = os.stat(real)
     if st.st_mode & 0o077:
         raise PermissionError("signing key file must be readable only by its owner (mode 600)")
-    raw = open(real, "rb").read().strip()
-    if len(raw) == 64:
-        try:
-            key = bytes.fromhex(raw.decode("ascii"))
-        except ValueError as e:
-            raise ValueError("signing key hex is invalid") from e
+    data = open(real, "rb").read()
+    text = data.strip()
+    # 64 hex characters (optionally with a trailing newline) are a hex key; anything else is the raw 32 bytes.
+    # Raw bytes are never stripped: a random key may start or end with a whitespace byte.
+    if len(text) == 64 and all(c in b"0123456789abcdefABCDEF" for c in text):
+        key = bytes.fromhex(text.decode("ascii"))
     else:
-        key = raw
+        key = data
     if len(key) != 32:
         raise ValueError(f"signing key must be 32 bytes, got {len(key)}")
     return key

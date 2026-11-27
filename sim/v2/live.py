@@ -20,6 +20,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -116,34 +117,66 @@ def set_param(m, link, name, value):
     return False
 
 
-class GpsSender:
-    """Sends the latest fused GPS_INPUT at a steady rate, decoupled from the tick loop. ArduPilot requires the mean
-    GPS update interval near 5 Hz (AP_GPS::is_healthy, 215 ms). GPS time is recomputed at send time. A None output
-    (ladder L4/L5: no fix) sends nothing, so EKF3 stops trusting this source."""
+class LockedMav:
+    """Wraps the pymavlink mav sender so every send, from any thread, is serialised by one lock.
+    The MAVLink 2 signing sequence is shared state; two threads sending at once would corrupt it."""
 
-    def __init__(self, m, hz: float = 5.0):
-        self.m = m
+    def __init__(self, mav, lock):
+        self._mav = mav
+        self._lock = lock
+
+    def __getattr__(self, name):
+        attr = getattr(self._mav, name)
+        if not callable(attr):
+            return attr
+
+        def locked(*args, **kwargs):
+            with self._lock:
+                return attr(*args, **kwargs)
+        return locked
+
+
+class GpsSender(threading.Thread):
+    """Sends the latest fused GPS_INPUT on its own timer thread at a steady rate (default 5 Hz). ArduPilot requires
+    the mean GPS update interval near 5 Hz (AP_GPS::is_healthy: 215 ms). A timer thread keeps that rate even when the
+    main loop is busy (SIFT takes time). A None output (ladder L4/L5: no fix) sends nothing, so EKF3 stops trusting
+    this source. GPS time is recomputed at send time. Gaps between sends are measured."""
+
+    def __init__(self, mav, hz: float = 5.0):
+        super().__init__(daemon=True)
+        self.mav = mav
         self.period = 1.0 / hz
-        self.last = -1e9
         self.latest = None
+        self.enabled = True
         self.sent = 0
         self.gaps: list = []
+        self._stop = threading.Event()
+        self._last = None
 
     def update(self, gps):
         self.latest = gps
 
-    def pump(self, now: float, enabled: bool) -> None:
-        if not enabled or self.latest is None or now - self.last < self.period:
-            return
-        d = dict(self.latest)
-        week, ms = gps_week_and_ms(time.time())
-        d["time_week"], d["time_week_ms"] = week, ms
-        d["time_usec"] = int(now * 1e6)
-        self.m.mav.gps_input_send(**d)
-        if self.sent:
-            self.gaps.append(round((now - self.last) * 1000.0, 1))
-        self.last = now
-        self.sent += 1
+    def run(self):
+        next_t = time.monotonic()
+        while not self._stop.is_set():
+            now = time.monotonic()
+            if self.enabled and self.latest is not None and now >= next_t:
+                d = dict(self.latest)
+                week, ms = gps_week_and_ms(time.time())
+                d["time_week"], d["time_week_ms"] = week, ms
+                d["time_usec"] = int(now * 1e6)
+                self.mav.gps_input_send(**d)
+                if self._last is not None:
+                    self.gaps.append(round((now - self._last) * 1000.0, 1))
+                self._last = now
+                self.sent += 1
+                next_t += self.period
+                if next_t < now:                 # fell behind: restart the schedule, do not burst
+                    next_t = now + self.period
+            time.sleep(max(0.0, min(self.period / 4, next_t - time.monotonic())))
+
+    def stop(self):
+        self._stop.set()
 
 
 def main():
@@ -178,7 +211,11 @@ def main():
                                 0, 33, 100000, 0, 0, 0, 0, 0)     # GLOBAL_POSITION_INT 10 Hz
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
                                 0, 245, 500000, 0, 0, 0, 0, 0)    # EXTENDED_SYS_STATE 2 Hz (landed state)
-        sender = GpsSender(m, hz=5.0)
+        lock = threading.Lock()
+        locked_mav = LockedMav(m.mav, lock)
+        m.mav = locked_mav
+        sender = GpsSender(locked_mav, hz=5.0)
+        sender.start()
         prev_truth_t = None
         last_fix_t = -1e9
         fixes_try = fixes_ok = 0
@@ -188,9 +225,7 @@ def main():
 
         def step_tick(vio_override=None):
             nonlocal prev_truth_t, last_fix_t, fixes_try, fixes_ok, max_agl, prev_view, t_sim
-            sender.pump(time.monotonic(), stream_on)
             link.pump(0.05, enu)
-            sender.pump(time.monotonic(), stream_on)
             tr = link.truth
             if tr is None:
                 return None
@@ -235,10 +270,8 @@ def main():
                         fixes_ok += 1
             if vio_override is not None:
                 vio = vio_override
-            sender.pump(time.monotonic(), stream_on)
             out = pipe.tick(Input(t_s=t_sim, vio=vio, fix=fix, agl_m=agl))
             sender.update(out.gps_input)
-            sender.pump(time.monotonic(), stream_on)
             rec.write(json.dumps({"phase": "flight" if link.armed else "prearm", "t_s": t_sim,
                                   "truth_e": e_t, "truth_n": n_t, "agl": agl, "landed": link.landed,
                                   "vio": vio, "fix": fix, "ladder": out.ladder, "reason": out.reason,
@@ -297,6 +330,7 @@ def main():
         while time.time() - t_wall < a.max_time:
             if a.mode == "failsafe" and stream_on and t_sim - t_route0 >= a.stop_after:
                 stream_on = False
+                sender.enabled = False
                 t_stop = t_sim
                 result["stream_stop_sim_s"] = round(t_stop, 2)
             if t_land is None:
@@ -334,6 +368,7 @@ def main():
         result["flight_messages"] = link.msgs[-60:] if "link" in locals() else []
     finally:
         if "sender" in locals():
+            sender.stop()
             result["gps_sent"] = sender.sent
             result["gps_gap_ms_max"] = max(sender.gaps) if sender.gaps else None
             result["gps_gap_ms_mean"] = round(sum(sender.gaps) / len(sender.gaps), 1) if sender.gaps else None

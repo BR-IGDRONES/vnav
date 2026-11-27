@@ -30,3 +30,12 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Still open: "Accels inconsistent" was reported at the first arming attempt in run 2. It is not reproduced in the
   arming experiment (which armed no IMU check). Run 3 will show whether it recurs once the GPS rate is correct.
 - Label: SITL 4.7.3, VPS.
+
+## D-004 Arm request repeated during accelerometer settling (27 Nov 2026)
+- Run 2 and run 3 failed with "Arm: Accels inconsistent" as the last pre-arm message. Source
+  `libraries/AP_Arming/AP_Arming.cpp` (`ins_accels_consistent`): the accelerometers must agree continuously for 10 s
+  before arming is allowed. The harness sent the arm request once, about 1 s after GUIDED mode, so it was rejected
+  and never repeated.
+- Decision: the harness repeats the arm request every 2 s until armed or the 240 s window closes. The pre-arm checks
+  are not changed or skipped (CLAUDE.md: never disable arming checks).
+- Label: SITL 4.7.3, VPS.

@@ -1,0 +1,23 @@
+{
+  "small_json_zmq": {
+    "n": 5000,
+    "median_ms": 0.0764,
+    "p99_ms": 0.1706,
+    "max_ms": 3.391
+  },
+  "frame_zmq_copy": {
+    "n": 600,
+    "median_ms": 1.475,
+    "p99_ms": 1.834,
+    "max_ms": 3.211,
+    "cpu_ms_per_frame_receiver": 0.367
+  },
+  "frame_shm_doorbell": {
+    "n": 600,
+    "median_ms": 0.167,
+    "p99_ms": 0.251,
+    "max_ms": 0.851,
+    "cpu_ms_per_frame_receiver": 0.081
+  },
+  "label": "VPS (x86_64, 8 vCPU), relative only; not Jetson"
+}

@@ -1,0 +1,35 @@
+{
+  "binary": "/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter",
+  "defaults": "/srv/victim/src/ardupilot-4.7.3/Tools/autotest/default_params/copter.parm",
+  "steps": [
+    {
+      "step": "heartbeat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "ekf_position_ok",
+      "ok": true,
+      "detail": "41s, last EKF flags 831"
+    },
+    {
+      "step": "arm",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "takeoff",
+      "ok": true,
+      "detail": "max relative alt 9.2 m"
+    },
+    {
+      "step": "land_and_disarm",
+      "ok": true,
+      "detail": "24s"
+    }
+  ],
+  "passed": true,
+  "sysid": 1,
+  "last_ekf_flags": 831,
+  "label": "SITL, ArduCopter Copter-4.7.3 SITL binary on the VPS. Headless, arming checks on. Not a flight result; not sent to any flight controller."
+}

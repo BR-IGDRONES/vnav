@@ -104,13 +104,18 @@ python3 -m venv --system-site-packages /srv/victim/venvs/vnav2
 /srv/victim/venvs/vnav2/bin/python -I -m unittest discover -s tests -t .
 ```
 
-## 7. ArduCopter SITL build status
+## 7. ArduCopter SITL build status (27 Nov 2026)
 
 | Step | Status |
 |---|---|
-| Source clone at Copter-4.7.3 (d9c5097) | done 27 Nov 2026 |
-| `install-prereqs-ubuntu.sh -y` | running at the time of writing (apt packages done; wxPython build in progress) |
-| `waf configure --board sitl` | pending |
-| `waf copter` | pending |
+| Source clone at Copter-4.7.3 (d9c5097c3d8333435712ffed86bca8ce00c4bb46) | done |
+| ArduPilot's full prerequisites script (`install-prereqs-ubuntu.sh`) | stopped by the operator's instruction: it was compiling wxPython (MAVProxy GUI, not needed for SITL). Its apt packages were installed. The build processes were stopped by PID |
+| SITL-only apt packages (noble) | `build-essential ccache g++ gawk make python3-pexpect libtool libxml2-dev libxslt1-dev python3-dev python3-pip python3-setuptools python3-numpy python3-pyparsing python3-psutil` (installed with apt-get, `--no-install-recommends`) |
+| Python for waf | venv `/srv/victim/venvs/ardupilot-build` (system site packages), `empy==3.3.4` (the version the ArduPilot script pins), installed with pip |
+| `./modules/waf/waf-light configure --board sitl` | done: succeeded (log `/srv/victim/src/ardupilot_configure.log`) |
+| `./modules/waf/waf-light build --targets bin/arducopter -j8` | done in 3 min 26 s (1419 steps). Binary: `/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter` (5.6 MB) |
+| Headless smoke test (`sim/sitl_smoke.py`) | **PASS**: heartbeat, EKF position OK after 41 s (EKF flags 831), arm, takeoff to 9.2 m (target 10 m, 90 % threshold), LAND, disarm after 24 s. Arming checks were not changed. Result: `sim/results/sitl_smoke_vps.json` |
 
-This section is updated when the build finishes. The binary location and version output go here.
+MAVProxy was not installed (optional). The smoke test uses pymavlink 2.4.50 in `/srv/victim/venvs/vnav2` directly.
+
+Test notes from the first run: the EKF check failed in the first attempt because `EKF_STATUS_REPORT` is not in the default SITL stream rates. The script now requests it with `MAV_CMD_SET_MESSAGE_INTERVAL`. The first attempt is kept in the log history only.

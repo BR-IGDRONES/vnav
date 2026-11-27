@@ -271,7 +271,7 @@ def main():
                 # read the estimate from the last output; calling pipe.f.step() here would advance the ladder and
                 # smoother a second time and the replay could not reproduce the live run (fixed after run 22)
                 est = last_est
-                half = int(min(400.0, max(60.0, vps_p.gate_sigma * max(est.sigma_major_m, 1.0) + 109.0)))
+                half = int(min(400.0, max(60.0, vps_p.gate_sigma * max(est.sigma_h_m, 1.0) + 109.0)))
                 win, c_map = world.map_window(est.east_m, est.north_m, half)
                 cx, cy = world.px_of(est.east_m, est.north_m)
                 origin = (cx - c_map[0], cy - c_map[1])
@@ -286,15 +286,15 @@ def main():
                     fn = world.N_top - (origin[1] + pm[1]) * MAP_R
                     mr = MatchResult(inliers=int(hom.inliers), total=int(hom.total), scale=g["scale"],
                                      rotation_deg=g["rotation_deg"], skew=g["skew"], shift_e_m=0.0,
-                                     shift_n_m=0.0, sigma_m=est.sigma_major_m)
-                    v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_major_m, 1.0), fe, fn, vps_p)
+                                     shift_n_m=0.0, sigma_m=est.sigma_h_m)
+                    v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_h_m, 1.0), fe, fn, vps_p)
                     if v.accepted:
                         # correct the fix by the calibrated boresight estimate: the view centre is shifted east by agl*tan(bs)
                         fe = fe - agl * math.tan(math.radians(bore_est_deg))
                         # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
                         # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
                         sigma_bore = agl * math.tan(math.radians(bore_unc_deg))
-                        sigma_fix = math.hypot(max(2.0, est.sigma_major_m * 0.5), sigma_bore)
+                        sigma_fix = math.hypot(max(2.0, est.sigma_h_m * 0.5), sigma_bore)
                         fix = (fe, fn, sigma_fix)
                         fixes_ok += 1
             if vio_override is not None:

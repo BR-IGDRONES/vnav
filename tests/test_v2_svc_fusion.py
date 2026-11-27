@@ -100,9 +100,13 @@ class TestLadder(unittest.TestCase):
                                       hpl_over_alert=False, p=p)[0], 0)
         self.assertEqual(target_level(vps_age_s=8, vio_ok=True, coast_dist_m=0, nonfinite=False,
                                       hpl_over_alert=False, p=p)[0], 1)
+        # a short VIO loss is a coast (L1), not dead reckoning
         self.assertEqual(target_level(vps_age_s=1, vio_ok=False, coast_dist_m=0, nonfinite=False,
+                                      hpl_over_alert=False, p=p), (1, "FEATURES_LOW"))
+        # a VIO loss longer than coast_lost_s steps down to ArduPilot dead reckoning
+        self.assertEqual(target_level(vps_age_s=p.coast_lost_s + 1, vio_ok=False, coast_dist_m=0, nonfinite=False,
                                       hpl_over_alert=False, p=p)[0], 4)
-        self.assertEqual(target_level(vps_age_s=1, vio_ok=False, coast_dist_m=0, nonfinite=False,
+        self.assertEqual(target_level(vps_age_s=p.coast_lost_s + 1, vio_ok=False, coast_dist_m=0, nonfinite=False,
                                       hpl_over_alert=False, p=params(), dr_ok=False)[0], 5)
         self.assertEqual(target_level(vps_age_s=1, vio_ok=True, coast_dist_m=0, nonfinite=True,
                                       hpl_over_alert=False, p=p)[1], "DIVERGED")

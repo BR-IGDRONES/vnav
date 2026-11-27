@@ -210,6 +210,7 @@ def main():
         wps = [(0.0, 0.0), (300.0, 0.0), (300.0, 200.0), (0.0, 200.0), (0.0, 0.0)]
         route = list(route_points(wps, speed_mps=a.speed, dt_s=0.2))
         route_i = 0
+        flight_msgs = []
         view_prev = None
         t_loop = time.time()
         while time.time() - t_loop < a.max_time:
@@ -280,7 +281,17 @@ def main():
                                   "sigma_h_m": out.sigma_h_m, "pl_m": out.protection_level_m,
                                   "gps_input": out.gps_input is not None,
                                   "mode": pipe.f.ladder.name}, sort_keys=True) + "\n")
-            hb = m.recv_match(type="HEARTBEAT", blocking=False)
+            hb = None
+            while True:
+                msg = m.recv_match(type=["HEARTBEAT", "STATUSTEXT", "COMMAND_ACK"], blocking=False)
+                if msg is None:
+                    break
+                if msg.get_type() == "STATUSTEXT":
+                    flight_msgs.append((round(t_sim, 2), msg.text.rstrip("\x00")))
+                elif msg.get_type() == "COMMAND_ACK":
+                    flight_msgs.append((round(t_sim, 2), f"ACK cmd={msg.command} result={msg.result}"))
+                else:
+                    hb = msg
             if hb:
                 now_armed = bool(hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
                 mode = hb.custom_mode
@@ -296,6 +307,7 @@ def main():
                 t_land_cmd = t_sim
                 result["land_commanded_sim_s"] = round(t_sim, 2)
         rec.close()
+        result["flight_messages"] = flight_msgs[-60:]
         result.update({"ticks": route_i, "gps_input_sent": sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,
                        "land_mode_sim_s": t_land_cmd, "disarm_sim_s": t_disarm,
                        "stream_stop_sim_s": t_stop})

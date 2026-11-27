@@ -159,23 +159,24 @@ class Ladder:
 
 def target_level(*, vps_age_s: float, vio_ok: bool, coast_dist_m: float, nonfinite: bool,
                  hpl_over_alert: bool, p: FusionParams, memory_ok: bool = False, dr_ok: bool = True) -> tuple[int, str]:
-    """Map evidence to the level it supports. Returns (level, reason)."""
+    """Map evidence to the level it supports. Returns (level, reason).
+
+    A short VIO loss (for example no trackable features while the vehicle is still close to the ground) is a
+    coast, governed by the same timers as a missing VPS fix. Only a VIO loss longer than coast_lost_s steps down
+    to ArduPilot dead reckoning (L4) or land (L5). A diverged estimate or a protection level above the alert limit
+    steps down at once."""
     if nonfinite:
         return 4, "DIVERGED"
     if hpl_over_alert:
         return 3, "WRONG_FIX_RISK"
+    if not vio_ok and vps_age_s > p.coast_lost_s:
+        return (4 if dr_ok else 5), "NO_INPUT"
     if vps_age_s <= p.coast_degraded_s and vio_ok:
         return 0, "NONE"
-    if not vio_ok:
-        if dr_ok:
-            return 4, "NO_INPUT"
-        return 5, "NO_INPUT"
     if vps_age_s > p.coast_lost_s or coast_dist_m > p.coast_dist_lost_m:
-        if memory_ok:
-            return 2, "COAST_TIME"
-        return 3, "COAST_TIME"
-    if vps_age_s > p.coast_degraded_s or coast_dist_m > p.coast_dist_degraded_m:
-        return 1, "COAST_TIME"
+        return (2 if memory_ok else 3), "COAST_TIME"
+    if vps_age_s > p.coast_degraded_s or coast_dist_m > p.coast_dist_degraded_m or not vio_ok:
+        return 1, ("COAST_TIME" if vio_ok else "FEATURES_LOW")
     return 0, "NONE"
 
 

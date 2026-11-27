@@ -222,3 +222,12 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
   bias (sample spread divided by the square root of the sample count), floored at 0.05 deg. Before that, the prior 1.5 deg
   is used. The value is computed from the data, not chosen to pass.
 - Label: SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (demo-v4 parameters).
+
+## D-022 Run 33: zero EKF failsafes but no disarm after touchdown (27 Nov 2026)
+- Run 33 (commit c042819, model VIO, learned heading sd, `/srv/victim/sitl_work/n33`): zero EKF failsafe messages, 199 of
+  199 VPS fixes accepted, the route completed, LAND commanded at 304 s, "SIM Hit ground" at 0.63 m/s.
+- It did NOT disarm. The vehicle stayed armed on the ground for about 1600 s until the 1800 s wall-clock limit. Its landed
+  state stayed at 4 (landing). In earlier nominal runs ArduPilot disarmed shortly after touchdown.
+- Result: fails the nominal criterion that the vehicle disarms after landing. Cause not yet known. Candidates: the landed
+  detector (EKF vertical state after the GPS glitch sequence), or the GPS glitch messages that continued after landing.
+- Evidence: `docs/evidence/phase2_nominal_run33_result.json`. Criterion unchanged.

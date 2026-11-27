@@ -34,6 +34,13 @@ controller, Jetson system apt installs, a blocking licence, moving tags, secrets
 - Still to do in Stage A: the coast coverage check (90 to 99 %), the failsafe run in the error-model mode, and the
   decision on the transient flag (criteria stay as written).
 
+**Stage A, latest (27 Nov 2026):**
+- Run 32 (c042819 family, alone): route complete, 199 of 199 VPS fixes, one EKF failsafe flag during descent (D-021 then
+  added the learned heading standard error to the drift).
+- Run 33 (commit c042819): zero EKF failsafes, 199 of 199 VPS fixes, route complete, but NO DISARM after touchdown (D-022).
+  Nominal gate NOT passed. Next: find why the landed detector did not complete (EKF state after the glitch sequence).
+- Earlier results and the reason each failed: `docs/decisions.md` D-017 to D-022, `docs/evidence/`.
+
 **Running:** nothing of mine in the background.
 
 ---

@@ -157,3 +157,10 @@ Code: dev with the S-1b guidance guard and the S-3 truth blend (demo-v3 contains
 
 Reading: S-1 (EKF failsafe in nominal flight) does not reproduce in 30 soak runs after the truth fix. The earlier single failure is consistent with the S-3 glitch. The filter is still too wide in most repeats (R-1 verdict unchanged). Per-run summary: logs/sweep/soak_nominal_summary.json.
 
+## S-1 status (27 Nov 2026): FIXED, MONITORED
+
+- Status: **fixed, monitored.** Cause found and removed: truth-position jumps of about 1.4 m in about 5 % of ticks (S-3, arrival-time reset), which fed the VIO error model and the GPS_INPUT stream. Fix: truth blended with the SIM velocity (vnav_truth). Truth glitch now 0.1-0.2 % of ticks.
+- Evidence: EKF failsafe LAND in nominal flight: **0 of 30** soak runs after the fix (before: 1 of 14 nominal-type runs).
+- Honest note: 0 of 30 alone has about a 1-in-9 chance even without a fix if the true failure rate were 1 in 14 (0.93^30 is about 0.11). The evidence is the cause found and removed, plus the soak. It is not a statistical proof.
+- Monitoring: every future run counts EKF failsafes (events.json, "Failsafe: changed"); the count is reported with each batch.
+

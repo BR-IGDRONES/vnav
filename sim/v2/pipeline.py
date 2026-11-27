@@ -4,6 +4,7 @@ the replay, so the same code path produces the logged outputs. No sockets, no SI
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from services.fc_bridge.core import FixInputs, gps_input_fields
@@ -42,6 +43,20 @@ class Pipeline:
         from vnav_core.frames import LocalENU
         self.enu = LocalENU(lat0, lon0, 584.0)
 
+    def _velocity(self, t: float, e: float, n: float) -> tuple[float, float]:
+        """Velocity from the change in the fused position between ticks (D-014). Clamped to a plausible range.
+        Zero before the second tick and when the step is too short to be meaningful."""
+        prev = getattr(self, "_prev", None)
+        self._prev = (t, e, n)
+        if prev is None:
+            return 0.0, 0.0
+        dt = t - prev[0]
+        if dt < 0.01 or not (math.isfinite(e) and math.isfinite(n)):
+            return 0.0, 0.0
+        ve = max(-20.0, min(20.0, (e - prev[1]) / dt))
+        vn = max(-20.0, min(20.0, (n - prev[2]) / dt))
+        return ve, vn
+
     def tick(self, x: Input) -> Output:
         if x.vio is not None and x.vio[2]:
             self.f.predict(x.vio[0], x.vio[1], vio_ok=True)
@@ -51,10 +66,11 @@ class Pipeline:
         if x.fix is not None:
             self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2])
         e = self.f.step(x.t_s)
+        vel_e, vel_n = self._velocity(x.t_s, e.east_m, e.north_m)
         lat, lon, _h = self.enu.to_geodetic(e.east_m, e.north_m, 0.0)
         fields = gps_input_fields(
             FixInputs(lat_deg=lat, lon_deg=lon, alt_m=584.0, sigma_h_m=e.sigma_major_m, sigma_v_m=2.0,
-                      ve_mps=0.0, vn_mps=0.0, ladder=e.ladder, protection_level_m=e.protection_level_m),
+                      ve_mps=vel_e, vn_mps=vel_n, ladder=e.ladder, protection_level_m=e.protection_level_m),
             t_usec=int(x.t_s * 1e6), unix_s=self.unix_t0 + x.t_s, hz=5.0)
         sigma_out = e.sigma_major_m
         if x.agl_m is not None and x.agl_m > 0:

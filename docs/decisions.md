@@ -133,3 +133,12 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
   hypot(sigma, AGL x tan 2 deg), because that error is present whether or not the VPS is working. The VPS fix sigma
   already includes it (D-012). A nominal pass also requires zero EKF failsafe messages, as in the v1 rule.
 - Label: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION, VPS machine.
+
+## D-014 GPS_INPUT carries the estimated velocity, not zero (27 Nov 2026)
+- Evidence (run 18, `/srv/victim/sitl_work/gate_nominal18`): the position error was only about 1.6 m, yet the EKF raised
+  "GPS Glitch or Compass error" and failed over to LAND at 79 s, before the VPS could run. The pipeline sent
+  vn = ve = 0 while the vehicle flew at about 5 m/s. The EKF checks GPS velocity as well as position, so a zero
+  velocity against real motion is a large innovation.
+- Decision: GPS_INPUT velocity is the change in the fused position between ticks (clamped to plus or minus 20 m/s). It
+  is an estimate, not a measurement, and is labelled as derived from the position.
+- Label: SITL 4.7.3, VPS machine.

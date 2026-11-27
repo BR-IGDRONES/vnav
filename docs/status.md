@@ -21,7 +21,9 @@
 - Field data: first own-drone mapping flight and real footage through scripts/footage_vps.py.
 - OV9281 exposure: read back into overlay/summary, and --exposure-us with verified units (camera step 4).
 
-**Running:** soak lanes vnav-soak2-w0..w2.
+**Soak finished (27 Nov, 11:30):** 30 nominal + 5 seed-1 short, all route_complete; EKF failsafe 0 of 30 nominal (S-1 not reproduced after the S-3 fix); coverage min 90.8 %, median 100 %; nominal mean NEES median 1.31 (range 0.79-3.34). Details in docs/health_board.md.
+
+**Running:** nothing.
 
 ## 1. Project phase overview
 

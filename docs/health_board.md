@@ -142,3 +142,18 @@ Trunk note: the repository has no branch named "main"; the trunk is "master". Th
 | Imagery | licence list for India | not done | done (VERIFIED / PARTIAL / NOT CHECKED per source); not legal advice | docs/imagery_sources_india.md |
 | Footage | real-data VPS tool | not done | prototype; synthetic test: 15/15 matched, error median 0.35 m; flipped sign 4/15 | docs/footage_vps_tool.md |
 
+## Overnight soak (26-27 Nov 2026): S-1 evidence on the fixed code (demo-v3 code path)
+
+Code: dev with the S-1b guidance guard and the S-3 truth blend (demo-v3 contains both). Reduced rendering, route ends at route completion (filter cases), 3 instances in parallel, systemd units. The first soak was killed at the session end (lingering is off); its partial folders are kept as `*_KILLED_session_end`. The restart ran all 35 cases (30 nominal, 5 seed-1 short).
+
+| Item | Result |
+|---|---|
+| Nominal runs completed | 30 of 30 (route_complete) |
+| EKF failsafe LAND in nominal runs | **0 of 30** (before the fixes: 1 of 14 nominal-type runs; the failure is not seen in 32 fixed-code nominal runs in total) |
+| EKF max error (nominal) | median 2.9 m, max 3.9 m |
+| Filter coverage (95 %, full covariance), nominal | min 90.8 %, median 100 % |
+| Filter mean NEES, nominal (30 repeats) | median 1.31, min 0.79, max 3.34 (spread wide: single runs still not repeatable, rule R-1) |
+| Seed-1 short cases (5) | route_complete 5 of 5; no failsafe; coverage 99.8-100 %; mean NEES 0.44 to 1.92 (h0.5 0.44, h1.0 1.43, h2.0 1.92, h1.0 s3.0 1.80, h1.0 s0.5 1.59) |
+
+Reading: S-1 (EKF failsafe in nominal flight) does not reproduce in 30 soak runs after the truth fix. The earlier single failure is consistent with the S-3 glitch. The filter is still too wide in most repeats (R-1 verdict unchanged). Per-run summary: logs/sweep/soak_nominal_summary.json.
+

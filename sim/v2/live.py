@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Closed-loop v2 run against ArduCopter 4.7.3 SITL (SITL ONLY; never a real flight controller).
 
-Loop (per tick, sim time = SITL SYSTEM_TIME, see docs/decisions.md D-002):
-  truth (SITL GLOBAL_POSITION_INT) -> render camera view (synthetic world, honest differences)
-  -> VIO (interim flow) and VPS (SIFT, verified fixes only) -> Pipeline (fusion, ladder, integrity)
-  -> GPS_INPUT (MAVLink 2 signed, fix or no fix by ladder level) -> SITL EKF.
-Every input and output is recorded to JSONL for deterministic replay (sim/v2/replay.py).
+Per tick (simulated time = SITL time, docs/decisions.md D-002):
+  truth (SITL GLOBAL_POSITION_INT, 10 Hz) -> camera view rendered from truth (synthetic world, honest differences)
+  -> VIO: interim flow in flight; on the ground the autopilot's own landed state gives a zero-motion reading
+     (EXTENDED_SYS_STATE.landed_state, so the vehicle is not assumed static from the image)
+  -> VPS: SIFT against the map window around the prior, verified (once per second, inside the band only)
+  -> Pipeline (fusion, ladder, integrity) -> GPS_INPUT at a steady 5 Hz (signed link) -> SITL EKF3.
+Every tick and every autopilot message of interest is recorded (JSONL + result.json) for replay and diagnosis.
 
-Modes:  nominal  : takeoff, route, land.   failsafe : nominal, then GPS_INPUT stops after --stop-after s;
-        the expected behaviour is an EKF failsafe LAND (demo-v4: LAND ~8 s after the stream stop).
-Labels in every output: SITL, SYNTHETIC world, HONEST SIMULATION (camera view differs from the map).
+Modes:  nominal : arm, takeoff, route, LAND.  failsafe : nominal, GPS_INPUT stops after --stop-after s;
+        expected behaviour: EKF failsafe LAND and disarm (demo-v4: LAND about 8 s after the stream stop).
+Labels in every output: SITL, SYNTHETIC world, HONEST SIMULATION, interim VIO (no IMU), not a flight result.
 """
 from __future__ import annotations
 
@@ -29,13 +31,13 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 from pymavlink import mavutil  # noqa: E402
 
-from sim.v2.world import World, render_view, route_points  # noqa: E402
-from sim.v2.pipeline import Pipeline, Input  # noqa: E402
+from services.fc_bridge.core import gps_week_and_ms, load_signing_key  # noqa: E402
 from services.fusion.core import FusionParams  # noqa: E402
-from services.vio.core import flow_displacement, VioParams  # noqa: E402
-from services.vps.core import MatchResult, VpsParams, verify  # noqa: E402
+from services.vio.core import VioParams, flow_displacement  # noqa: E402
 from services.vps.backends import SiftBackend, geometry_from_homography  # noqa: E402
-from services.fc_bridge.core import load_signing_key  # noqa: E402
+from services.vps.core import MatchResult, VpsParams, verify  # noqa: E402
+from sim.v2.pipeline import Input, Pipeline  # noqa: E402
+from sim.v2.world import World, render_view, route_points  # noqa: E402
 from vnav_core.frames import LocalENU  # noqa: E402
 
 BIN = "/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter"
@@ -44,7 +46,45 @@ HOME = (-35.363261, 149.165230, 584.0)
 KEY_FILE = "/srv/victim/keys/sitl_test.key"
 F_PX = 933.3          # OV9281 2.8 mm nominal (calculated profile, not calibrated)
 MAP_R = 0.5           # map resolution, m/px
-CAM = (400, 640)      # reduced camera size (labelled): footprint is half the full 1280 px sensor width
+CAM = (400, 640)      # reduced camera size (labelled)
+LANDED_ON_GROUND = 1  # MAV_LANDED_STATE_ON_GROUND
+ROUTE = [(0.0, 0.0), (300.0, 0.0), (300.0, 200.0), (0.0, 200.0), (0.0, 0.0)]
+ROUTE_SPEED = 5.0
+
+
+class Link:
+    """One MAVLink link. Reads every message type it is given and keeps the ones the run needs."""
+
+    def __init__(self, m):
+        self.m = m
+        self.msgs: list = []
+        self.armed = False
+        self.landed = None
+        self.mode = None
+        self.truth = None      # latest (e, n, agl, t_boot_s) in ENU about HOME
+
+    def pump(self, timeout: float, enu: LocalENU):
+        """Read messages for up to timeout seconds; update truth on each GLOBAL_POSITION_INT."""
+        end = time.time() + timeout
+        while True:
+            msg = self.m.recv_match(blocking=True, timeout=max(0.001, end - time.time()))
+            if msg is None:
+                return
+            t = msg.get_type()
+            if t == "GLOBAL_POSITION_INT":
+                e, n, _ = enu.to_enu(msg.lat / 1e7, msg.lon / 1e7, 0.0)
+                self.truth = (e, n, msg.relative_alt / 1000.0, msg.time_boot_ms / 1000.0)
+            elif t == "HEARTBEAT":
+                self.armed = bool(msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+                self.mode = msg.custom_mode
+            elif t == "EXTENDED_SYS_STATE":
+                self.landed = msg.landed_state
+            elif t == "STATUSTEXT":
+                self.msgs.append(("text", round(time.time(), 2), msg.text.rstrip("\x00")))
+            elif t == "COMMAND_ACK":
+                self.msgs.append(("ack", round(time.time(), 2), msg.command, msg.result))
+            if end - time.time() <= 0:
+                return
 
 
 def start_sitl(work):
@@ -65,7 +105,7 @@ def connect(url="tcp:127.0.0.1:5760", tries=90):
     raise RuntimeError("no SITL heartbeat")
 
 
-def set_param(m, name, value):
+def set_param(m, link, name, value):
     m.mav.param_set_send(m.target_system, m.target_component, name.encode(), float(value),
                          mavutil.mavlink.MAV_PARAM_TYPE_REAL32)
     t0 = time.time()
@@ -77,10 +117,9 @@ def set_param(m, name, value):
 
 
 class GpsSender:
-    """Sends the latest fused GPS_INPUT at a steady rate, decoupled from the tick loop. ArduPilot requires the
-    average GPS update rate near 5 Hz (AP_GPS::is_healthy, 215 ms max mean interval), so the send period is a
-    timer, not the arrival of a pipeline tick. GPS time fields are recomputed from the wall clock at send time.
-    A None latest value (ladder L4/L5: no fix) sends nothing, so EKF3 stops trusting this source."""
+    """Sends the latest fused GPS_INPUT at a steady rate, decoupled from the tick loop. ArduPilot requires the mean
+    GPS update interval near 5 Hz (AP_GPS::is_healthy, 215 ms). GPS time is recomputed at send time. A None output
+    (ladder L4/L5: no fix) sends nothing, so EKF3 stops trusting this source."""
 
     def __init__(self, m, hz: float = 5.0):
         self.m = m
@@ -95,7 +134,6 @@ class GpsSender:
     def pump(self, now: float, enabled: bool) -> None:
         if not enabled or self.latest is None or now - self.last < self.period:
             return
-        from services.fc_bridge.core import gps_week_and_ms
         d = dict(self.latest)
         week, ms = gps_week_and_ms(time.time())
         d["time_week"], d["time_week_ms"] = week, ms
@@ -105,23 +143,12 @@ class GpsSender:
         self.sent += 1
 
 
-def truth(m, enu):
-    """Latest SITL truth: ENU position and relative altitude (AGL on flat ground)."""
-    msg = m.recv_match(type="GLOBAL_POSITION_INT", blocking=True, timeout=2)
-    if msg is None:
-        return None
-    lat, lon = msg.lat / 1e7, msg.lon / 1e7
-    e, n, _ = enu.to_enu(lat, lon, 0.0)
-    return e, n, msg.relative_alt / 1000.0, msg.time_boot_ms / 1000.0
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["nominal", "failsafe"], default="nominal")
     ap.add_argument("--out", required=True)
     ap.add_argument("--cruise-agl", type=float, default=160.0)
-    ap.add_argument("--speed", type=float, default=5.0)
-    ap.add_argument("--stop-after", type=float, default=60.0, help="failsafe mode: GPS_INPUT stops after this sim s")
+    ap.add_argument("--stop-after", type=float, default=60.0, help="failsafe: GPS_INPUT stops after this flight s")
     ap.add_argument("--max-time", type=float, default=900.0)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -133,208 +160,174 @@ def main():
     pipe = Pipeline(FusionParams(seed=11, n_particles=500), init_en=(0.0, 0.0), t0=0.0)
     key = load_signing_key(KEY_FILE, repo_root=ROOT)
     proc = start_sitl(os.path.join(a.out, "sitl"))
-    result = {"mode": a.mode, "labels": ["SITL", "SYNTHETIC world", "HONEST SIMULATION",
-                                         "VIO interim (flow, flat ground, no IMU)", "not a flight result"]}
+    result = {"mode": a.mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
+                                         "interim VIO (flow, no IMU)", "not a flight result"]}
+    rec = open(rec_path, "w", encoding="utf-8")
     try:
         m = connect()
-        # demo-v4 configuration: no simulated GPS, MAVLink GPS input, measured delay
+        link = Link(m)
         for name, val in (("SIM_GPS1_ENABLE", 0), ("GPS1_TYPE", 14), ("GPS1_DELAY_MS", 85)):
-            result.setdefault("params_set", {})[name] = set_param(m, name, val)
-        # MAVLink 2 signing on this link (key from a file outside git; set while disarmed)
-        m.mav.setup_signing_send(m.target_system, m.target_component, list(key), int((time.time() - 1420070400) * 1e5))
-        m.setup_signing(bytearray(key), initial_timestamp=int((time.time() - 1420070400) * 1e5))
-        m.mav.request_data_stream_send(m.target_system, m.target_component, 0, 10, 1)
-        sender = GpsSender(m, hz=5.0)
-        # truth at 10 Hz (the default stream is ~1 Hz, too slow for 5 Hz GPS_INPUT)
+            result.setdefault("params_set", {})[name] = set_param(m, link, name, val)
+        tkey = int((time.time() - 1420070400) * 1e5)
+        m.mav.setup_signing_send(m.target_system, m.target_component, list(key), tkey)
+        m.setup_signing(bytearray(key), initial_timestamp=tkey)
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
-                                0, 33, 100000, 0, 0, 0, 0, 0)
-
-        rec = open(rec_path, "w", encoding="utf-8")
-        prearm_rec = rec
+                                0, 33, 100000, 0, 0, 0, 0, 0)     # GLOBAL_POSITION_INT 10 Hz
+        m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
+                                0, 245, 500000, 0, 0, 0, 0, 0)    # EXTENDED_SYS_STATE 2 Hz (landed state)
+        sender = GpsSender(m, hz=5.0)
+        prev_truth_t = None
         last_fix_t = -1e9
-        t_sim = 0.0
+        fixes_try = fixes_ok = 0
+        max_agl = 0.0
         stream_on = True
-        armed = False
-        route_started = False
-        tr = None
-        sent = 0
-        fixes_ok = 0
-        fixes_try = 0
         t_stop = None
-        t_land_cmd = None
-        t_disarm = None
-        # wait for truth
-        while tr is None:
-            tr = truth(m, enu)
-        t0_sim = tr[3]
-        # arm GUIDED, take off
-        m.mav.set_mode_send(m.target_system, mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 4)
-        time.sleep(1)
-        m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM,
-                                0, 1, 0, 0, 0, 0, 0, 0)
-        t_wall = time.time()
-        prearm_msgs = []
-        last_arm_cmd = time.time()
-        while time.time() - t_wall < 240 and not armed:
-            # ArduPilot rejects an arm request while the accelerometers are still settling (10 s consistency
-            # window, AP_Arming::ins_accels_consistent). The request is therefore repeated every 2 s; the checks
-            # themselves are not changed.
-            if time.time() - last_arm_cmd >= 2.0:
-                m.mav.command_long_send(m.target_system, m.target_component,
-                                        mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 0, 0, 0, 0, 0, 0)
-                last_arm_cmd = time.time()
-            hb = m.recv_match(type=["HEARTBEAT", "STATUSTEXT"], blocking=True, timeout=1)
-            if hb is not None and hb.get_type() == "STATUSTEXT":
-                prearm_msgs.append(hb.text.rstrip("\x00"))
-                hb = None
-            armed = bool(hb and hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
-            # keep sending a position estimate while waiting for EKF/arming (ladder L0 from start)
-            tr = truth(m, enu) or tr
-            if tr:
-                t_sim = tr[3] - t0_sim
-                out = pipe.tick(Input(t_s=t_sim, vio=(0.0, 0.0, True), fix=None, agl_m=tr[2]))
-                prearm_rec.write(json.dumps({"phase": "prearm", "t_s": round(t_sim, 3), "vio": [0.0, 0.0, True],
-                                             "fix": None, "agl": tr[2], "ladder": out.ladder,
-                                             "east_m": out.east_m, "north_m": out.north_m,
-                                             "sigma_h_m": out.sigma_h_m, "gps_input": out.gps_input is not None},
-                                            sort_keys=True) + "\n")
-                sender.update(out.gps_input)
-                sender.pump(time.monotonic(), stream_on)
-        result["armed"] = armed
-        result["prearm_statustext"] = prearm_msgs[-40:]
-        if not armed:
-            raise RuntimeError("arming failed (arming checks left on)")
-        m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,
-                                0, 0, 0, 0, 0, 0, 0, a.cruise_agl)
-        # route in local ENU about the home point: square 300 m out and back
-        wps = [(0.0, 0.0), (300.0, 0.0), (300.0, 200.0), (0.0, 200.0), (0.0, 0.0)]
-        route = list(route_points(wps, speed_mps=a.speed, dt_s=0.2))
-        route_i = 0
-        flight_msgs = []
-        max_agl_seen = 0.0
-        view_prev = None
-        t_loop = time.time()
-        while time.time() - t_loop < a.max_time:
-            tr = truth(m, enu)
+
+        def step_tick(vio_override=None):
+            nonlocal prev_truth_t, last_fix_t, fixes_try, fixes_ok, max_agl, prev_view, t_sim
+            link.pump(0.05, enu)
+            tr = link.truth
             if tr is None:
-                continue
+                return None
             e_t, n_t, agl, tb = tr
-            max_agl_seen = max(max_agl_seen, agl)
-            t_sim = tb - t0_sim
-            # camera view from truth; honest differences from the map
-            view = render_view(world, e_t, n_t, max(agl, 1.0), F_PX, size=CAM,
-                               lighting_gain=0.9, lighting_offset=5.0)
+            t_sim = tb
+            max_agl = max(max_agl, agl)
+            on_ground = link.landed == LANDED_ON_GROUND
+            view = render_view(world, e_t, n_t, max(agl, 1.0), F_PX, size=CAM, lighting_gain=0.9,
+                               lighting_offset=5.0)
             vio = None
-            if view_prev is not None:
-                vo = flow_displacement(view_prev, view, max(agl, 1.0), F_PX, 0.0, VioParams(min_features=20))
+            if on_ground:
+                vio = (0.0, 0.0, True)                            # autopilot says landed: zero motion
+            elif prev_view is not None and prev_truth_t is not None:
+                vo = flow_displacement(prev_view, view, max(agl, 1.0), F_PX, 0.0, VioParams(min_features=20))
                 vio = (vo.de_m, vo.dn_m, vo.ok)
-            view_prev = view
-            # VPS once per second, only inside the band, against the map window around the prior
+            prev_view = view
+            prev_truth_t = tb
             fix = None
-            if agl >= vps_p.band_min_agl_m and (t_sim - last_fix_t) >= 1.0:
+            if (not on_ground) and agl >= vps_p.band_min_agl_m and (t_sim - last_fix_t) >= 1.0:
                 last_fix_t = t_sim
                 fixes_try += 1
                 est = pipe.f.step(t_sim)
                 half = int(min(400.0, max(60.0, vps_p.gate_sigma * max(est.sigma_major_m, 1.0) + 109.0)))
                 win, c_map = world.map_window(est.east_m, est.north_m, half)
                 cx, cy = world.px_of(est.east_m, est.north_m)
-                origin = (cx - c_map[0], cy - c_map[1])           # crop origin in world pixels
-                scale = (agl / F_PX) / MAP_R                      # camera px -> map px
+                origin = (cx - c_map[0], cy - c_map[1])
+                scale = (agl / F_PX) / MAP_R
                 q = cv2.resize(view, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
                 hom = sift.match(q, win)
                 if hom is not None:
                     g = geometry_from_homography(hom.H, q.shape[1], MAP_R)
                     pm = hom.H @ np.array([q.shape[1] / 2.0, q.shape[0] / 2.0, 1.0])
                     pm = pm[:2] / pm[2]
-                    px, py = origin[0] + pm[0], origin[1] + pm[1]
-                    fe = world.E0 + px * MAP_R
-                    fn_pos = world.N_top - py * MAP_R
+                    fe = world.E0 + (origin[0] + pm[0]) * MAP_R
+                    fn = world.N_top - (origin[1] + pm[1]) * MAP_R
                     mr = MatchResult(inliers=int(hom.inliers), total=int(hom.total), scale=g["scale"],
                                      rotation_deg=g["rotation_deg"], skew=g["skew"], shift_e_m=0.0,
                                      shift_n_m=0.0, sigma_m=est.sigma_major_m)
-                    v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_major_m, 1.0),
-                               fe, fn_pos, vps_p)
+                    v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_major_m, 1.0), fe, fn, vps_p)
                     if v.accepted:
-                        fix = (fe, fn_pos, max(2.0, est.sigma_major_m * 0.5))
+                        fix = (fe, fn, max(2.0, est.sigma_major_m * 0.5))
                         fixes_ok += 1
+            if vio_override is not None:
+                vio = vio_override
             out = pipe.tick(Input(t_s=t_sim, vio=vio, fix=fix, agl_m=agl))
-            # stream control: failsafe mode stops GPS_INPUT after stop_after sim seconds
-            if a.mode == "failsafe" and stream_on and (t_sim - 0.0) >= a.stop_after:
+            sender.update(out.gps_input)
+            sender.pump(time.monotonic(), stream_on)
+            rec.write(json.dumps({"phase": "flight" if link.armed else "prearm", "t_s": t_sim,
+                                  "truth_e": e_t, "truth_n": n_t, "agl": agl, "landed": link.landed,
+                                  "vio": vio, "fix": fix, "ladder": out.ladder, "reason": out.reason,
+                                  "east_m": out.east_m, "north_m": out.north_m, "sigma_h_m": out.sigma_h_m,
+                                  "pl_m": out.protection_level_m, "gps_input": out.gps_input is not None,
+                                  "armed": link.armed, "mode": link.mode}, sort_keys=True) + "\n")
+            return out
+
+        prev_view = None
+        t_sim = 0.0
+        # 1. pre-arm: EKF on GPS_INPUT, arm requests repeated every 2 s (checks unchanged)
+        armed = False
+        last_arm = 0.0
+        t_wall = time.time()
+        while time.time() - t_wall < 240 and not armed:
+            if time.time() - last_arm >= 2.0:
+                m.mav.command_long_send(m.target_system, m.target_component,
+                                        mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 0, 0, 0, 0, 0, 0)
+                last_arm = time.time()
+            step_tick()
+            armed = link.armed
+        result["armed"] = armed
+        result["prearm_messages"] = link.msgs[-40:]
+        if not armed:
+            raise RuntimeError("arming failed (arming checks left on)")
+        t_arm = t_sim
+        # 2. takeoff: send, check the acknowledgement, resend until the vehicle climbs
+        takeoff_acks = []
+        t_wall = time.time()
+        last_to = 0.0
+        while time.time() - t_wall < 90 and max_agl < 0.9 * a.cruise_agl:
+            if time.time() - last_to >= 3.0:
+                m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,
+                                        0, 0, 0, 0, 0, 0, 0, a.cruise_agl)
+                last_to = time.time()
+            step_tick()
+            takeoff_acks = [x for x in link.msgs if x[0] == "ack" and x[2] == mavutil.mavlink.MAV_CMD_NAV_TAKEOFF]
+        result["takeoff_acks"] = takeoff_acks[-5:]
+        result["takeoff_max_agl_m"] = round(max_agl, 2)
+        if max_agl < 0.9 * a.cruise_agl:
+            raise RuntimeError(f"takeoff did not reach cruise (max AGL {max_agl:.1f} m)")
+        # 3. route driven by flight time; LAND at the end of the route
+        route_pts = list(route_points(ROUTE, speed_mps=ROUTE_SPEED, dt_s=0.2))
+        t_route0 = t_sim
+        t_land = None
+        t_disarm = None
+        last_target = -1e9
+        route_idx = 0
+        t_wall = time.time()
+        while time.time() - t_wall < a.max_time:
+            if a.mode == "failsafe" and stream_on and t_sim - t_route0 >= a.stop_after:
                 stream_on = False
                 t_stop = t_sim
                 result["stream_stop_sim_s"] = round(t_stop, 2)
-            sender.update(out.gps_input)
-            sender.pump(time.monotonic(), stream_on)
-            sent = sender.sent
-            # route: send guided targets as the route progresses
-            if route_i < len(route) and not route_started:
-                route_started = True
-            if route_started and route_i < len(route) and (route_i % 25 == 0):
-                tt, pe, pn = route[route_i]
-                lat, lon, _ = enu.to_geodetic(pe, pn, 0.0)
-                m.mav.set_position_target_global_int_send(
-                    int(tb * 1000) & 0xFFFFFFFF, m.target_system, m.target_component,
-                    mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT, 0b0000111111111000,
-                    int(lat * 1e7), int(lon * 1e7), a.cruise_agl, 0, 0, 0, 0, 0, 0, 0, 0)
-            route_i += 1
-            rec.write(json.dumps({"phase": "flight", "t_s": round(t_sim, 3), "truth_e": e_t, "truth_n": n_t, "agl": agl,
-                                  "vio": vio, "fix": fix, "ladder": out.ladder, "reason": out.reason,
-                                  "east_m": out.east_m, "north_m": out.north_m,
-                                  "sigma_h_m": out.sigma_h_m, "pl_m": out.protection_level_m,
-                                  "gps_input": out.gps_input is not None,
-                                  "mode": pipe.f.ladder.name}, sort_keys=True) + "\n")
-            hb = None
-            while True:
-                msg = m.recv_match(type=["HEARTBEAT", "STATUSTEXT", "COMMAND_ACK"], blocking=False)
-                if msg is None:
-                    break
-                if msg.get_type() == "STATUSTEXT":
-                    flight_msgs.append((round(t_sim, 2), msg.text.rstrip("\x00")))
-                elif msg.get_type() == "COMMAND_ACK":
-                    flight_msgs.append((round(t_sim, 2), f"ACK cmd={msg.command} result={msg.result}"))
-                else:
-                    hb = msg
-            if hb:
-                now_armed = bool(hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
-                mode = hb.custom_mode
-                if mode == 9 and t_land_cmd is None:
-                    t_land_cmd = t_sim
-                if not now_armed and armed:
-                    t_disarm = t_sim
-                    break
-                armed = now_armed
-            # switch to LAND when the route is complete (nominal path)
-            if route_i >= len(route) and t_land_cmd is None:
-                m.mav.set_mode_send(m.target_system, mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 9)
-                t_land_cmd = t_sim
-                result["land_commanded_sim_s"] = round(t_sim, 2)
-        rec.close()
-        result["flight_messages"] = flight_msgs[-60:]
-        result.update({"ticks": route_i, "gps_input_sent": sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,
-                       "land_mode_sim_s": t_land_cmd, "disarm_sim_s": t_disarm,
-                       "stream_stop_sim_s": t_stop})
-        # Pass criteria (strict). Nominal: reached cruise altitude, completed the route, LAND commanded, and disarmed
-        # AFTER the land command. Failsafe: the stream stop happened, and LAND (EKF failsafe) disarmed after it.
-        max_agl = max_agl_seen
-        result["max_agl_m"] = round(max_agl, 2)
+            if t_land is None:
+                route_idx = min(len(route_pts) - 1, int((t_sim - t_route0) / 0.2))
+                if t_sim - last_target >= 5.0 or last_target < 0:
+                    tt, pe, pn = route_pts[route_idx]
+                    lat, lon, _h = enu.to_geodetic(pe, pn, 0.0)
+                    m.mav.set_position_target_global_int_send(
+                        0, m.target_system, m.target_component, mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                        0b0000111111111000, int(lat * 1e7), int(lon * 1e7), a.cruise_agl, 0, 0, 0, 0, 0, 0, 0, 0)
+                    last_target = t_sim
+                if route_idx >= len(route_pts) - 1:
+                    m.mav.set_mode_send(m.target_system, mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 9)
+                    t_land = t_sim
+                    result["land_commanded_sim_s"] = round(t_sim, 2)
+            step_tick()
+            if t_land is not None and not link.armed:
+                t_disarm = t_sim
+                break
+        result.update({"route_points": len(route_pts), "route_index_reached": route_idx,
+                       "gps_input_sent": sender.sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,
+                       "max_agl_m": round(max_agl, 2), "land_mode_sim_s": t_land, "disarm_sim_s": t_disarm,
+                       "flight_messages": link.msgs[-60:]})
         if a.mode == "nominal":
-            result["passed"] = bool(max_agl >= 0.9 * a.cruise_agl and route_i >= len(route)
-                                    and t_land_cmd is not None and t_disarm is not None and t_disarm > t_land_cmd)
+            result["passed"] = bool(t_land is not None and t_disarm is not None and route_idx >= len(route_pts) - 1
+                                    and max_agl >= 0.9 * a.cruise_agl and t_disarm > t_land)
         else:
             result["passed"] = bool(t_stop is not None and t_disarm is not None and t_disarm > t_stop
                                     and max_agl >= 0.9 * a.cruise_agl)
     except Exception as ex:  # noqa: BLE001
         result["error"] = repr(ex)
         result["passed"] = False
+        result["flight_messages"] = link.msgs[-60:] if "link" in locals() else []
     finally:
+        rec.close()
         proc.terminate()
         try:
             proc.wait(timeout=20)
         except Exception:
             proc.kill()
         with open(os.path.join(a.out, "result.json"), "w") as f:
-            json.dump(result, f, indent=2)
-        print(json.dumps(result), flush=True)
+            json.dump(result, f, indent=2, default=str)
+        print(json.dumps({k: result.get(k) for k in ("passed", "error", "max_agl_m", "disarm_sim_s")}), flush=True)
 
 
 if __name__ == "__main__":

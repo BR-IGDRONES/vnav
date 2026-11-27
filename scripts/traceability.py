@@ -10,7 +10,10 @@ Reads docs/requirements.md (requirement tables: ID | Requirement | Design | Test
             - a test ID that names a file (tests/… or sim/…) does not exist.
 Run from the repository root:  python3 scripts/traceability.py --check
 """
-import argparse, os, re, sys
+import argparse
+import os
+import re
+import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 REQ = os.path.join(ROOT, "docs", "requirements.md")

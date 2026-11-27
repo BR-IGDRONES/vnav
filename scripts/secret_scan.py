@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Secret scan (production P7, SE-05). Stdlib only. Scans tracked files for common credential patterns.
 Exit 1 if any match. Patterns are conservative: a hit means 'look at it', not proof of a leak."""
-import re, subprocess, sys
+import re
+import subprocess
+import sys
 
 PATTERNS = {
     "private key block": re.compile(r"-----BEGIN (RSA |EC |OPENSSH |DSA |)PRIVATE KEY-----"),

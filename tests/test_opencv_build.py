@@ -5,7 +5,9 @@ Jetson : the system OpenCV 4.8 with GStreamer must be the one imported (a pip Op
 VPS    : the pinned opencv-python-headless 4.8.x wheel in the VNAV venv gives API parity with the Jetson.
          It has no GStreamer, so the GStreamer test is skipped here with a reason (Jetson-only).
 """
-import os, sys, unittest
+import os
+import sys
+import unittest
 
 PLATFORM = os.environ.get("VNAV_PLATFORM", "vps").lower()
 ON_JETSON = PLATFORM == "jetson"
@@ -20,7 +22,7 @@ class TestOpenCvBuild(unittest.TestCase):
     @unittest.skipUnless(ON_JETSON, "Jetson-only: the VPS wheel has no GStreamer (VNAV_PLATFORM=jetson to run)")
     def test_gstreamer_yes(self):
         import cv2
-        info = [l.strip() for l in cv2.getBuildInformation().splitlines() if "GStreamer" in l]
+        info = [line.strip() for line in cv2.getBuildInformation().splitlines() if "GStreamer" in line]
         self.assertTrue(info and "YES" in info[0], f"cv2 must report GStreamer YES, got: {info}")
 
     def test_cv2_source_matches_platform(self):

@@ -94,6 +94,15 @@ Final confirmation in Phase 6: carrier board and connectors on hand, free UART f
 
 ---
 
+### 3.1 Third-party software: OpenVINS (27 Nov 2026, not part of the pipeline)
+
+| Item | Value |
+|---|---|
+| Source | Upstream master, commit 6948812 (detached in `~/OpenVINS`, outside the repository) |
+| Build | ROS off (`-DENABLE_ROS=OFF`), ArUco off (`-DENABLE_ARUCO_TAGS=OFF`), system Ceres 2.2 (`libceres-dev` 2.2.0) |
+| Verified | Built `run_simulation` and `ov_eval` `error_singlerun`; both run |
+| Status | Not integrated into the pipeline |
+
 ## 4. System configuration
 
 ### 4.1 Boot configuration (`/boot/extlinux/extlinux.conf`)
@@ -117,6 +126,14 @@ sudo apt-mark unhold <package>     # release (planned upgrades only)
 ```
 
 ---
+
+### 4.3 User-manager linger (approved 27 Nov 2026)
+
+| Item | Value |
+|---|---|
+| Command (run by the operator, approved) | `sudo loginctl enable-linger jetson` |
+| Verified | `loginctl show-user jetson` reports `Linger=yes`; `/var/lib/systemd/linger/jetson` exists |
+| Effect | The systemd user manager keeps running after logout, so transient user units survive a session end. No other system setting changed |
 
 ## 5. Camera capabilities
 
@@ -296,6 +313,8 @@ Evidence: `docs/ov9281_bringup.md`, `logs/ov9281_bringup/`, `stills/ov9281_grey_
 | Driver | `arducam-nvidia-l4t-kernel` 6.8.12-tegra-39.2.1-20260929103746, held |
 
 **Use in software:** `src/vnav_v4l2.py` (direct V4L2 with kernel timestamps), selected by `capture.backend: v4l2` in the profile (`src/vnav_capture.py: open_capture`). The IMX477 keeps the Argus path.
+
+**Exposure and gain read-back (27 Nov 2026, software):** read at capture start: exposure control 681, analogue gain 100 (driver defaults). Control ids: exposure `0x00980911`, analogue gain `0x009e0903`. **Units NOT verified**: do not use the exposure setting for flight until the mains-flicker measurement is done (`docs/exposure_units.md`).
 
 ## 12. IMX477 bench camera (status 26 Nov 2026)
 

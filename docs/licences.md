@@ -15,8 +15,8 @@ Rule for v2: no design decision that depends on a component may rest on a licenc
 | SuperPoint (Magic Leap) | keypoints | Custom: "ACADEMIC OR NON-PROFIT ORGANIZATION NONCOMMERCIAL RESEARCH USE ONLY" (LICENSE read) | **Not permitted** | Weights covered by the same agreement (inference from the file) | Same agreement | VERIFIED | **Excluded** |
 | XFeat | fast keypoints (fast path) | Apache-2.0 (repo sidebar and README) | Permitted | Notice, patent clause; COCO dataset terms apply to training data | No separate weight licence stated | PARTIAL | **Use** (fast backend), after the LICENSE text is read |
 | LighterGlue | fast matcher, with XFeat | Same repo as XFeat (verlab/accelerated_features), Apache-2.0. Authors' own repo, and the README says it is trained with GlueFactory | Permitted | As XFeat | weights/xfeat-lighterglue.pt in the same repo, no separate licence | PARTIAL | **Use** (fast backend), same status as XFeat |
-| LoFTR (zju3dv) | low-rate backup matcher | Apache-2.0 (LICENSE read) | Permitted | Notice, mark modified files, patent clause | **Not stated** in the README. Models are linked from Google Drive with no terms | PARTIAL (weights) | Code: **use**. Weights: **do not use** until their terms are stated. The OT part is excluded (SuperGlue code has its own terms) |
-| Efficient LoFTR (zju3dv) | outdoor backup candidate | Project Registration License (PRL) v1.0 (LICENSE read) | Conditionally permitted: any company or organisation using it in a product must **register each project** via a form (free, automatic on completion) | Copyright notice in all copies; recipients register independently | Not stated | VERIFIED (licence), PARTIAL (weights) | **Hold**: needs project registration. Decide in A3 |
+| LoFTR (zju3dv) | low-rate backup matcher | Apache-2.0 (LICENSE read) | Permitted | Notice, mark modified files, patent clause | **Not stated** in the README. Models are linked from Google Drive with no terms | PARTIAL (weights) | Code: **use**. Backup weights: **LoFTR outdoor** per operator decision (27 Nov 2026). The repo states no weight licence, so the weights stay PARTIAL: use them only after the weight files' source and licence are confirmed. The OT part is excluded (SuperGlue code has its own terms) |
+| Efficient LoFTR (zju3dv) | outdoor backup candidate | Project Registration License (PRL) v1.0 (LICENSE read) | Conditionally permitted: any company or organisation using it in a product must **register each project** via a form (free, automatic on completion) | Copyright notice in all copies; recipients register independently | Not stated | VERIFIED (licence), PARTIAL (weights) | **Optional** until IG Defence registers the project (operator decision, 27 Nov 2026). Not in the default backup chain |
 | GIM | research matcher | MIT (README line). The README then says "provided here for research purposes only" and puts rights clearance on the user | **Unclear** (MIT grant conflicts with the research-only sentence) | MIT notice | Research-only sentence applies | PARTIAL | **Excluded** for v2 |
 | RoMa | dense matcher | MIT for code (README); DINOv2 component Apache-2.0 | Permitted for code | MIT notice; Apache-2.0 for the DINOv2 part | Not stated | PARTIAL | **Excluded** for v2 (too slow on Orin Nano, per the v2 brief). Licence is not the reason |
 | DKM | dense matcher | Split by training data (LICENSE read): models trained on MegaDepth are MIT; models trained on the synthetic dataset are **non-commercial** | Only for MegaDepth-trained models | MIT notice | Depends on the weight file | VERIFIED (licence), PARTIAL (which weights) | **Excluded** for v2 (too slow, and the weight split is a risk) |
@@ -35,7 +35,7 @@ Rule for v2: no design decision that depends on a component may rest on a licenc
 | GTSAM (borglab) | factor graph fusion (A6) | Simplified BSD (LICENSE read, develop branch) | Permitted | Keep copyright notice; no endorsement. Bundled: Eigen (MPL-2, with some BSD and LGPL parts), Spectra (MPL-2), METIS (Apache-2.0), CCOLAMD (BSD-3), Cephes (MIT) | VERIFIED | **Use**. Check the bundled MPL-2 parts when we redistribute |
 | OpenVINS (rpng) | internal VIO for development (A5) | GPL-3.0 (LICENSE read) | Commercial use not prohibited, but **a distributed program that combines it must be GPL-3** and provide corresponding source | Copyleft | VERIFIED | **Internal development only**, as the v2 brief says. Product VIO: our own range-aided filter (replacement planned). Do **not** ship it in a closed product |
 | Basalt | stereo VIO (not used) | BSD-3-Clause (project page and LICENSE page, the page line only) | Not confirmed from the full text | — | PARTIAL | **Excluded** (stereo only, per the v2 brief) |
-| cuVSLAM (NVIDIA) | stereo inertial VIO (not used) | NVIDIA Community License (LICENSE read): "Works are commercially usable", but permission is **solely on systems with NVIDIA GPUs or CPUs, or for networking a system with NVIDIA HCAs**. Delaware law. Export compliance | Commercially usable on NVIDIA hardware | Attribution in NOTICE; patent-suit termination | VERIFIED | **Excluded for v2 on technical grounds** (stereo, no JetPack 7 Orin wheels per the v2 brief). **Correction:** the v2 brief calls it non-commercial. The licence reads as commercially usable, so the exclusion must be stated on technical grounds only |
+| cuVSLAM (NVIDIA) | stereo inertial VIO (not used) | NVIDIA Community License (LICENSE read): "Works are commercially usable", but permission is **solely on systems with NVIDIA GPUs or CPUs, or for networking a system with NVIDIA HCAs**. Delaware law. Export compliance | Commercially usable on NVIDIA hardware | Attribution in NOTICE; patent-suit termination | VERIFIED | **Excluded on technical grounds** (stereo; no JetPack 7 Orin wheels, per the v2 brief). Operator correction accepted 27 Nov 2026: the licence is commercially usable on NVIDIA hardware, so the exclusion is **not** on licence grounds |
 | isaac_ros_visual_slam (ROS wrapper) | wrapper (not used) | Apache-2.0 (LICENSE read) | Permitted | Standard | VERIFIED | Not used |
 
 ## 4. Flight, MAVLink and transport
@@ -43,45 +43,43 @@ Rule for v2: no design decision that depends on a component may rest on a licenc
 | Component | Role | Licence (as read) | Commercial use | Status | Decision |
 |---|---|---|---|---|---|
 | ArduPilot (ArduCopter 4.7.3, SITL) | flight controller and SITL | GPL-3.0 (COPYING.txt read) | Permitted, but conveying the work requires GPL-3 source | VERIFIED | Used on the VPS as a separate program for SITL, not linked. The product does not embed ArduPilot. Keep it that way; record any change to ArduPilot |
-| pymavlink 2.4.50 | MAVLink | Not read (the LICENSE URL on master returned HTTP 404) | — | NOT VERIFIED | **Blocks use in a product until verified.** Retry with the correct default branch |
+| pymavlink 2.4.50 | MAVLink | VERIFIED from the installed package (`pymavlink-2.4.50.dist-info/licenses/COPYING`): generator is LGPL-3.0; generated code is under an MIT-style licence (ArduPilot project) when the generator output is embedded in a binary | Permitted | VERIFIED (installed package) | **Use**. Keep the LGPL-3 generator unmodified, or comply with LGPL-3 if modified |
 | libzmq (ZeroMQ) | message bus | MPL-2.0 (LICENSE read) | Permitted, royalty-free | VERIFIED | **Use**. Source of changed MPL files must stay available |
-| pyzmq | Python binding | Not read (LICENSE on main returned HTTP 404) | — | NOT VERIFIED | **Blocks use until verified**. Retry with the default branch |
+| pyzmq 24.0.1 | Python binding | VERIFIED from the installed package: Debian copyright file (`/usr/share/doc/python3-zmq/copyright`) states BSD-3-clause for the main files; `zmq/backend/cython/*` and some examples are LGPL-3+. The installed dist-info names COPYING.BSD and COPYING.LESSER but does not ship them | Permitted under BSD-3; the compiled Cython backend is LGPL-3+ | VERIFIED (installed package) | **Use**. A binary distribution must comply with LGPL-3 for the Cython backend. Record this in the release checklist |
 
 ## 5. Runtimes
 
 | Component | Role | Licence | Status | Decision |
 |---|---|---|---|---|
-| ONNX Runtime | VPS CPU inference (the Jetson uses TensorRT) | Not read (LICENSE URL returned HTTP 404) | NOT VERIFIED | **Blocks VPS use until verified**. The MIT licence is the usual one, but it is not confirmed here |
-| TensorRT 10.16.2 (installed on the Jetson) | Jetson GPU runtime | NVIDIA licence agreement not reached (the developer page is behind a login; the SLA link returned HTTP 404). The docs page says Jetson deployments must stay on a TensorRT version that matches their JetPack | NOT VERIFIED | **Blocks product use until the NVIDIA licence is read.** The version pin matches the installed JetPack 7.2.1 |
+| ONNX Runtime 1.20.1 | VPS CPU inference (the Jetson uses TensorRT) | VERIFIED from the installed package metadata: `License: MIT License`. The wheel ships no LICENSE text file | Permitted | VERIFIED (installed metadata) | **Use** on the VPS. Pin 1.20.1 for now; choose the release used on the Jetson in Phase 5 |
+| TensorRT 10.16.2 (installed on the Jetson) | Jetson GPU runtime | Not verifiable on the VPS. The NVIDIA licence page was not reached (login wall; SLA link 404). Operator decision 7: read the licence from the installed package docs on the **Jetson** | — | **JETSON ACTION (pending).** Recorded as PENDING until the Jetson reports the licence text | **Blocks product use until the Jetson report arrives**. Version pin matches JetPack 7.2.1 |
 | PyTorch (if used for DINOv2 export) | model export | Not checked | NOT VERIFIED | Not needed if ONNX exports come from the main DINOv2 weights; check before use |
 
 ## 6. Data
 
 | Component | Role | Status | Decision |
 |---|---|---|---|
-| Copernicus DEM GLO-30 | DEM for ray casting | NOT VERIFIED (the collection page refused the connection) | **Do not use in a product** until the licence is read. Retry or find the official terms URL |
-| Sentinel-2 imagery | satellite map imagery | NOT VERIFIED (the legal notice URL returned HTTP 404) | **Do not use in a product** until the terms are read |
+| Copernicus DEM GLO-30 | DEM for ray casting | VERIFIED from the ESA user licence PDF (`copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf`, Copernicus Data Space): Article 4 grants reproduction, distribution, communication and adaptation; Article 5: free of charge; no non-commercial clause in the GLO-30 part. Article 6: notice required: '© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved', plus a no-liability sentence and no-endorsement wording | Permitted, with notices | VERIFIED (Copernicus-owned PDF) | **Use**, with the Article 6 notices in every product, documentation and map package. Confirm the 'Public' user category applies to us (not checked here) |
+| Sentinel-2 imagery | satellite map imagery | VERIFIED from the European Commission legal notice on the use of Copernicus Sentinel Data (`Sentinel_Data_Legal_Notice`, sentinels.copernicus.eu, text extracted): free, full and open access; grants reproduction, distribution, communication to the public, adaptation and combination; notice 'Copernicus Sentinel data [Year]', and 'Contains modified Copernicus Sentinel data [Year]' when modified. No non-commercial clause. The Copernicus Data Space portal terms say portal content is non-commercial; that does not govern the Sentinel data itself | Permitted, with notices | VERIFIED (Commission legal notice) | **Use**, with the notices in every product and map package |
 | Our own orthomosaic | local map (flown by us) | Our data. Mapping software is ODM (AGPLv3, per `docs/imagery_sources_india.md`), which is a tool, not part of the product | Use our imagery. Keep ODM out of the shipped product |
 | UAV-VisLoc (used in Track B) | prototype data | Not checked here | Prototype only, not in the product |
 
-## 7. Summary: what is blocked
+## 7. Summary: what is still open
 
-| Blocked until verified | Component |
-|---|---|
-| Pure product use | pymavlink, pyzmq, ONNX Runtime, TensorRT (NVIDIA licence), Copernicus DEM GLO-30, Sentinel-2 |
-| Weights | LoFTR weights, Efficient LoFTR weights, DKM weights (per training set), GIM weights, RoMa weights |
-| Partial reads (LICENSE text not read) | ALIKED (BSD-3), LightGlue (Apache-2.0), XFeat and LighterGlue (Apache-2.0), Basalt (BSD-3) |
+| Still open | Component | Owner |
+|---|---|---|
+| JETSON ACTION (pending) | TensorRT licence text, read from the installed Jetson package docs | Jetson session (`docs/jetson_handoff.md`) |
+| PARTIAL (LICENSE text not read) | ALIKED (BSD-3), LightGlue (Apache-2.0), XFeat and LighterGlue (Apache-2.0), Basalt (BSD-3) | Phase 1, next step |
+| PARTIAL (weights not stated) | LoFTR outdoor weights (backup, per operator), Efficient LoFTR weights, DKM weights (by training data), GIM weights, RoMa weights | Phase 1 before A3 |
+| Registration | Efficient LoFTR: IG Defence registers the project (optional) | Operator |
+| Sentinel-2 and DEM notices | Attribution text must appear in every product and map package | Phase 2 (`deploy` and map builder) |
 
-## 8. Corrections to the v2 brief
+## 8. Corrections and decisions recorded
 
-1. **cuVSLAM** is described in the brief as non-commercial. The verified licence (NVIDIA Community License) says "Works are commercially usable" on NVIDIA hardware. The exclusion still stands on technical grounds (stereo, no JetPack 7 Orin wheels), but not on licence grounds.
-2. **OpenVINS** is GPL-3.0. It is fine for internal development. A closed product that links it is not allowed, which the brief already states.
-3. The brief says SuperPoint is non-commercial. **Verified:** the LICENSE is a non-commercial research agreement, and it covers the weights by inference.
-
-## 9. Next steps to close the table
-
-1. Read the LICENSE text (not just the sidebar) for ALIKED, LightGlue, XFeat, Basalt.
-2. Find the default-branch URLs for pymavlink and pyzmq, and the ONNX Runtime licence on the correct branch.
-3. Read the NVIDIA TensorRT licence (the SLA URL is no longer valid; find the current one from the TensorRT documentation).
-4. Find working Copernicus DEM GLO-30 and Sentinel-2 licence pages (the URLs above failed).
-5. Decide the Efficient LoFTR registration question with the operator (per project, free).
+1. **cuVSLAM**: the v2 brief called it non-commercial. The verified licence (NVIDIA Community License) says "Works are commercially usable" on NVIDIA hardware. Excluded on technical grounds only (operator accepted, 27 Nov 2026).
+2. **OpenVINS** is GPL-3.0: internal development only. A closed product must not link it.
+3. **SuperPoint** is a non-commercial research agreement. Verified from the LICENSE file. Weights are covered by inference.
+4. **Matcher backup**: LoFTR outdoor weights (operator decision). Their licence is not stated on the repo; PARTIAL until confirmed.
+5. **Efficient LoFTR**: optional until IG Defence registers the project.
+6. **Copernicus DEM GLO-30 and Sentinel-2**: VERIFIED from Copernicus-owned documents (the ESA user licence PDF and the Commission legal notice). Both allow commercial use with attribution notices.
+7. **Installed packages** (pymavlink, pyzmq, ONNX Runtime): verified from the installed metadata on the VPS, as the operator asked. The web pages had returned 404.

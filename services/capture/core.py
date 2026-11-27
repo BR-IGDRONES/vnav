@@ -60,7 +60,8 @@ class CaptureChecker:
         self.last_seq, self.last_t_ns = seq, t_ns
         if gap > self.p.max_gap_frames:
             return FrameVerdict(True, "DEGRADED", "SEQ_GAP", gap, interval_ms)
-        if interval_ms > 0 and (1000.0 / interval_ms) / self.p.nominal_fps < self.p.min_fps_ratio:
+        per_frame_ms = interval_ms / (gap + 1) if interval_ms > 0 else 0.0   # a dropped frame spans two intervals
+        if per_frame_ms > 0 and (1000.0 / per_frame_ms) / self.p.nominal_fps < self.p.min_fps_ratio:
             # measured fps (1000 / interval) below the minimum ratio of nominal: frames arrive too slowly
             return FrameVerdict(True, "DEGRADED", "RATE_LOW", gap, interval_ms)
         if mean_grey is not None and mean_grey >= self.p.bright_max:

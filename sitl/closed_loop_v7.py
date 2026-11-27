@@ -32,6 +32,7 @@ import vnav_pf as pf
 import vnav_health as vh
 import vnav_world as vw
 import vnav_coast as vcoast
+import vnav_honest as vhon
 
 HOME = (12.9716, 77.5946, 920.0)
 ENU = vnav_geo.LocalENU(*HOME)
@@ -210,6 +211,9 @@ def main():
     ap.add_argument("--route-scale", type=float, default=1.0, help="scale of the 1.8 km route (short runs: 0.5)")
     ap.add_argument("--pf-scale-sd", type=float, default=0.02, help="FIXED filter prior (not equal to the injected error)")
     ap.add_argument("--pf-heading-deg", type=float, default=1.5, help="FIXED filter prior (not equal to the injected error)")
+    ap.add_argument("--honest", action="store_true",
+                    help="HONEST SIMULATION (N-1): view differs from map; boresight 1.5/-1.0 deg (render only); AGL scale bias 2 %%; VPS stamp jitter 30 ms")
+    ap.add_argument("--decoy", action="store_true", help="LOOK-ALIKE map (N-2): copy of a 320 m block written 110 m east in the MAP only")
     ap.add_argument("--legacy-filter", action="store_true", help="original filter prior (0, 0) for comparison")
     ap.add_argument("--vio", choices=["image", "model"], default="image",
                     help="image: image-based VIO (vnav_vio). model: VIO ERROR MODEL on SIM truth displacement (labelled, not image-based)")
@@ -231,6 +235,14 @@ def main():
     cx, cy = prof["intrinsics"]["cx_px"], prof["intrinsics"]["cy_px"]
     K = np.array([[fpx, 0, cx], [0, fpx, cy], [0, 0, 1.0]])
     world_map, _ = vw.make_world(size_px=(WORLD_PX, WORLD_PX), r_m_per_px=MAP_R, seed=1)
+    # camera view (truth) and VPS map are the same raster unless --honest / --decoy (N-1, N-2; SYNTHETIC)
+    world_view = world_map
+    if args.honest:
+        world_view = vhon.make_view_world(world_map, MAP_R, seed=args.seed + 11)
+    decoy_meta = None
+    if args.decoy:
+        world_map, decoy_meta = vhon.make_lookalike_map(world_map, E0, N_TOP, MAP_R, (300.0, 300.0))
+    BORESIGHT_RAD = np.radians(np.array(vhon.BORESIGHT_DEG)) if args.honest else np.zeros(3)
 
     m = s.connect(os.environ.get("VNAV_CONN", "tcp:127.0.0.1:5760"))   # demo: MAVProxy hub on udpin:127.0.0.1:14560
     mlock = threading.Lock()
@@ -352,7 +364,7 @@ def main():
             tU_true = te_[2] if te_ else 0.0
             t_frame_ns = int(t_loop * 1e9)
             # the chain sees a measured AGL (simulated baro/AGL = truth + noise), not truth
-            agl = max(0.0, tU_true + rng.normal(0, 0.15))
+            agl = max(0.0, tU_true * (1.0 + (vhon.AGL_SCALE_BIAS if args.honest else 0.0)) + rng.normal(0, 0.15))
             # the error model needs no image texture, so it runs from takeoff; image VIO keeps its minimum height
             render_ms = 0.0
             vio_on = (tr is not None and st["att"] is not None) if args.vio == "model" else (agl >= VIO_MIN_AGL and tr is not None and st["att"] is not None)
@@ -361,13 +373,15 @@ def main():
             if vio_on:
                 tE_t, tN_t = te_[0], te_[1]
                 ra = ren_att(*att_true)
+                # render uses the real mounting (boresight); the pipeline attitude does not know it (honest only)
+                ra_render = ren_att(*(a + b for a, b in zip(att_true, BORESIGHT_RAD)))
                 t_r0 = time.monotonic()
                 reduced = bool(args.render_on_demand) and args.vio == "model"
                 need_img = (not reduced) or (k % VPS_EVERY == 0) or (k % 5 == 0)
                 img = None
                 if need_img:
-                    img = vw.render_view(world_map, E0, N_TOP, MAP_R, K, (W, H), (tE_t, tN_t, tU_true),
-                                         roll=ra[0], pitch=ra[1], yaw=ra[2], ground_speed=(0.0, 0.0),
+                    img = vw.render_view(world_view, E0, N_TOP, MAP_R, K, (W, H), (tE_t, tN_t, tU_true),
+                                         roll=ra_render[0], pitch=ra_render[1], yaw=ra_render[2], ground_speed=(0.0, 0.0),
                                          exposure_s=0.002, noise_sd=2.0, seed=args.seed * 100000 + k)
                 model_out = None
                 if args.vio == "model":
@@ -424,7 +438,8 @@ def main():
                         vps_reasons["outside_envelope"] = vps_reasons.get("outside_envelope", 0) + 1
                     elif jobs.empty():
                         est0 = filt.estimate(t_frame_ns)
-                        jobs.put((v.last_warped.copy(), t_frame_ns, agl, (est0.E, est0.N), max(est0.sigma_m, 5.0), (tE_t, tN_t)))
+                        t_job = t_frame_ns + (int(rng.normal(0, vhon.VPS_STAMP_JITTER_S) * 1e9) if args.honest else 0)
+                        jobs.put((v.last_warped.copy(), t_job, agl, (est0.E, est0.N), max(est0.sigma_m, 5.0), (tE_t, tN_t)))
                     else:
                         vps_busy += 1
             else:
@@ -601,7 +616,8 @@ def main():
     if bins and os.path.getmtime(bins[-1]) >= t_start_wall - 5:
         bin_copy = os.path.join(out, "dataflash.BIN")
         shutil.copy(bins[-1], bin_copy)
-    summary = {"name": args.name, "labels": ["SITL", "SYNTHETIC world", "calculated OV9281 2.8 mm profile", ("VIO ERROR MODEL, not image-based VIO" if args.vio == "model" else "image-based VIO (vnav_vio)"), f"VIO attitude: {args.vio_attitude}" + (" (IMU stand-in: truth + random walk 1e-4 rad/tick)" if args.vio_attitude == "imu" else "")] + (["REDUCED RENDERING (render on demand): not for latency claims"] if (args.render_on_demand and args.vio == "model") else []),
+    honest_labels = ([vhon.HONEST_LABEL, f"boresight {vhon.BORESIGHT_DEG} deg (render only)", f"AGL scale bias {vhon.AGL_SCALE_BIAS*100:.0f} %", f"VPS stamp jitter {vhon.VPS_STAMP_JITTER_S*1000:.0f} ms"] if args.honest else []) + (["LOOK-ALIKE map (copy 110 m east, in the map only)"] if args.decoy else [])
+    summary = {"name": args.name, "honest": bool(args.honest), "decoy": bool(args.decoy), "labels": ["SITL", "SYNTHETIC world", "calculated OV9281 2.8 mm profile"] + honest_labels + [("VIO ERROR MODEL, not image-based VIO" if args.vio == "model" else "image-based VIO (vnav_vio)"), f"VIO attitude: {args.vio_attitude}" + (" (IMU stand-in: truth + random walk 1e-4 rad/tick)" if args.vio_attitude == "imu" else "")] + (["REDUCED RENDERING (render on demand): not for latency claims"] if (args.render_on_demand and args.vio == "model") else []),
                "render_on_demand": bool(args.render_on_demand and args.vio == "model"),
                "stop_reason": end_reason, "ticks": len(recs), "route_ticks": len(route),
                "drop_share": args.drop, "lost_window_s": [args.lost_from, args.lost_for],

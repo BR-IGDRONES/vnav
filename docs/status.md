@@ -2,9 +2,9 @@
 
 ## RESUME HERE (VNAV v2, 27 Nov 2026)
 
-**Read first:** this section, `docs/decisions.md` (D-001 signing option absent in SITL; D-002 SITL clock free-running, determinism by replay), `docs/system_design_v2.md`, `docs/requirements.md`, `docs/hazard_analysis.md`, `docs/phase1_review.md`.
+**Read first:** this section, `docs/decisions.md` (D-001 signing option absent; D-002 SITL clock free-running, determinism by replay), `docs/system_design_v2.md`, `docs/requirements.md`, `docs/hazard_analysis.md`, `docs/phase1_review.md`.
 
-**Operating mode (operator brief):** work autonomously; the Jetson run is done by the operator (`git pull` there). The only STOPs: sending to a flight controller, Jetson system apt installs, a blocking licence, moving tags, secrets.
+**Operating mode (operator brief):** work autonomously; the Jetson run is done by the operator (`git pull` there). STOPs: sending to a flight controller, Jetson system apt installs, blocking licence, moving tags, secrets.
 
 **Phase status:**
 
@@ -12,23 +12,32 @@
 |---|---|
 | 0 Setup and audit | Done |
 | 1 Design, licences, P1 safety case, self-review | Done |
-| 2 Clean repo and services | **In progress.** All 12 service CORES written and unit-tested (134 v2 tests pass): capture, imu, vio (interim, flat ground, labelled), vps (SIFT tested; ONNX and TensorRT backends untested), map (checksum, HMAC signature, coverage no-go), fusion (particle filter, 3-sigma gate, protection level, ladder L0-L5, smoother), fc_bridge (GPS_INPUT rules, signing key from file outside git), flight_memory, recorder (rotation, retention, replay, post-flight report), supervisor (pre-flight BIT, shedding order, watchdog, RTA), gcs_status, web_view (localhost default, token). CI: lint and types green on the last push. **Not yet:** service RUNNERS with systemd units (sd_notify, WatchdogSec, Restart, StartLimit, resource limits), config YAML per platform/airframe/profile/band, the integrated pipeline, the sim harness, the demo-v4 gate, the determinism test, the pre-flight BIT run in SITL |
+| 2 Clean repo and services | **In progress.** Done: all 12 service cores with unit tests (140 v2 tests pass); systemd units for 12 services + target + journald limits (`deploy/systemd`, not yet installed or run); platform, camera, band and airframe config (`deploy/config`); installer with tests; CI workflow (last pushed run green, lint and types); synthetic world; pipeline composition; closed-loop SITL harness (`sim/v2/live.py`); deterministic replay tool (`sim/v2/replay.py`). **Not yet:** the service RUNNERS (`services/<name>/__main__.py`) that the systemd units call; the gate evidence (`docs/phase2_gate.md`) |
 | 3 Honest benchmark | Not started |
 | 4 Algorithms A1-A10 | Not started |
 | 5 Check twice, Jetson handoff | Not started |
 
-**Measured (VPS, relative):** SITL 4.7.3 smoke PASS (arm, takeoff, land). Signing enforced in SITL. IPC: ZeroMQ messages 0.076 ms median; shared-memory frames 0.17 ms median. SITL clock ratio 1.000 at speedup 1, 4.004 at speedup 4 (free-running).
+**Phase 2 gate status (`docs/phase2_gate.md` to be written with evidence):**
+- Nominal route with landing in v2 closed loop against SITL: **in progress**. First attempts did not arm within the pre-arm window (run 1 with 1 Hz truth: arming failed, `gate_nominal/result.json`). Run 2 (10 Hz truth, 240 s window, STATUSTEXT captured) is running at `/srv/victim/sitl_work/gate_nominal2/`. Read its `result.json` (fields `armed`, `prearm_statustext`, `error`) before changing anything.
+- Stream-stop failsafe to LAND: **not yet run** (`sim/v2/live.py --mode failsafe`).
+- Same seed, same result twice: replay-vs-replay check implemented (`sim/v2/replay.py`, unit-tested). Not yet run on a live recording. Live-vs-replay: time is recorded rounded in run 1 and 2 (live.py was patched to full precision after run 2 started; the rounding must be checked and reported).
+- Installer dry-run, install, rollback, uninstall: tested (7 tests). Re-run on the final tree: pending.
+- Pre-flight BIT: checklist and no-go logic implemented and unit-tested (`services/supervisor/core.py`). Not yet run against SITL with injected faults.
+- Coverage >= 85 % in vnav_core and fusion: not measured yet.
 
-**Open (not yet done) for the Phase 2 gate:**
-1. Service runners and systemd units; P6 config files.
-2. Integrated pipeline and sim harness: synthetic world render, VIO error model and flow, VPS SIFT, fusion, fc_bridge to SITL GPS_INPUT. Gate: nominal route plus landing and stream-stop failsafe LAND (demo-v4 behaviour).
-3. Determinism: record every input with its timestamp in a live run, replay on SimClock, compare logged outputs bit-for-bit.
-4. Pre-flight BIT in SITL, and failing correctly on injected faults.
-5. Coverage >= 85 % in vnav_core and fusion (not yet measured).
+**Measured so far (VPS, relative):** SITL 4.7.3 smoke PASS (arm, takeoff, land). Signing enforced in SITL. IPC: messages 0.076 ms median; frames 0.17 ms median (shared-memory ring). SITL clock 1.000 (speedup 1) and 4.004 (speedup 4) of wall time.
 
-**Blocked / STOP items (none pending):** Jetson TensorRT licence text (Jetson action); XFeat and ALIKED weight licences (PARTIAL, recorded).
+**Decisions this session:** D-001, D-002 in `docs/decisions.md`.
 
-**Running:** nothing of mine in the background.
+**Environment:** a process kill was denied by the auto-mode permission check (attempted to stop my own stale run to fix a timestamp precision issue). Nothing was retried or worked around. That run was left to finish on its own; its records use millisecond time, so its live-vs-replay comparison carries that rounding.
+
+**Next actions:**
+1. Read run 2's result. If it arms and lands: record the numbers in `docs/phase2_gate.md`. If it fails: record the failure with numbers, fix the cause (not the arming check), rerun.
+2. Run the failsafe mode, then the replay check on the recorded run.
+3. Write the service runners and the pre-flight BIT run against SITL.
+4. Phase 3 onward per the brief.
+
+**Running:** the nominal closed-loop SITL run (my background process, run 2). Its result file will be checked.
 
 ---
 

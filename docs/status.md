@@ -4,42 +4,47 @@
 
 **Read first:** this section, then `docs/architecture_v2.md`, `docs/system_design_v2.md`, `docs/production_readiness.md`, `docs/requirements.md`, `docs/hazard_analysis.md`, `docs/phase1_review.md`, `docs/licences.md`.
 
-**Machines:** VPS = code machine (`/srv/victim/vnav2`, branch `v2`). Jetson = target: pulls and tests only, installs nothing without approval. Machine record: `deploy/vps/setup.md`. Jetson packages and dry-runs: `deploy/jetson/required_packages.md`, run via `docs/jetson_handoff.md` (not yet written).
+**Machines:** VPS = code machine (`/srv/victim/vnav2`, branch `v2`). Jetson = target: pulls and tests only, installs nothing without approval. Machine record: `deploy/vps/setup.md`. Jetson packages: `deploy/jetson/required_packages.md`. Jetson handoff (`docs/jetson_handoff.md`): not written yet.
 
 **Phase table (v2):**
 
 | Phase | Title | Status |
 |---|---|---|
 | 0 | Setup and audit | Done |
-| 1 | Design, licences, P1 safety case, self-review | Done (`docs/phase1_review.md`). Open licence items: TensorRT (Jetson action) |
-| 2 | Clean repo and service architecture | In progress. Done: `libs/vnav_core` (frames with v1 parity, simulated clock, schemas, config, JSON logs) with 27 tests; SITL build and checks; IPC measured. **Not yet:** services (12), sim harness with deterministic replay and fault injection, `deploy/install.sh` (dry-run, rollback, uninstall), CI workflow, demo-v4 reproduction gate |
+| 1 | Design, licences, P1 safety case, self-review | Done (`docs/phase1_review.md`). Open: TensorRT licence (Jetson action) |
+| 2 | Clean repo and service architecture | **In progress.** Done: `libs/vnav_core` (frames with v1 parity, simulated clock, schemas, config, JSON logs); transport decision (measured); SITL build and checks; installer (`deploy/install.sh`, dry-run/install/rollback/uninstall/self-test, 7 tests); CI workflow (lint, types, unit, contract, installer, traceability, secret scan). **Not yet:** the 12 services with heartbeat and systemd units; the sim harness on the simulated clock with deterministic replay and fault injection; the demo-v4 reproduction gate; the determinism test |
 | 3 | Honest benchmark as the judge | Not started |
 | 4 | Algorithms A1-A10 one at a time | Not started |
 | 5 | Check twice, Jetson handoff | Not started |
 
-**VPS results (27 Nov 2026), all SITL or relative, labels in each file:**
-- ArduCopter 4.7.3 SITL built (`/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter`). Headless smoke `sim/sitl_smoke.py`: PASS (arm, takeoff 9.2 m, land, disarm; arming checks on). `sim/results/sitl_smoke_vps.json`.
-- `sim/sitl_checks.py`: PASS. Parameter names used by the design exist (`GPS1_DELAY_MS`, `FS_DR_*`, `EK3_SRC1_POSXY`, `FS_EKF_*`, `EK3_GPS_CHECK`); `GPS_DELAY_MS` absent. MAVLink 2 signing enforced: unsigned command not acknowledged, signed acknowledged. `sim/results/sitl_checks_vps.json`.
-- IPC (`sim/bench_ipc.py`, VPS, relative only): small JSON messages over ZeroMQ median 0.076 ms; 1280x800 frames via ZeroMQ copy median 1.48 ms (receiver 0.37 ms CPU per frame); via shared-memory ring + ZeroMQ doorbell median 0.17 ms (0.08 ms CPU). **Decision:** ZeroMQ for messages, shared-memory ring for images (architecture §14).
-- Unit tests: `tests/test_v2_*.py` (frames, core, contracts), plus the existing suite. Run with `/srv/victim/venvs/vnav2/bin/python -I -m unittest discover -s tests -t .`
+**Results on the VPS (27 Nov 2026), labels in each file:**
+- ArduCopter 4.7.3 SITL built. Headless smoke `sim/sitl_smoke.py`: PASS (arm, takeoff 9.2 m, land, disarm; arming checks on). `sim/results/sitl_smoke_vps.json`.
+- `sim/sitl_checks.py`: PASS. The parameter names the design uses exist (`GPS1_DELAY_MS`, `FS_DR_*`, `EK3_SRC1_POSXY`, `FS_EKF_*`, `EK3_GPS_CHECK`); `GPS_DELAY_MS` is absent. MAVLink 2 signing is enforced on a second link (unsigned not acknowledged, signed acknowledged). `sim/results/sitl_checks_vps.json`.
+- IPC (`sim/bench_ipc.py`, relative only): messages over ZeroMQ median 0.076 ms; frames via ZeroMQ copy median 1.48 ms; frames via shared-memory ring + ZeroMQ doorbell median 0.17 ms. **Decision:** ZeroMQ for messages, shared-memory ring for images (`docs/architecture_v2.md` §14).
+- Unit tests: 34 v2 tests pass (`tests/test_v2_*.py`); 7 installer tests included. Lint (ruff) and types (mypy on `libs/vnav_core`) pass. Secret scan: 0 hits.
 
-**Decisions recorded (27 Nov 2026):**
-- Dropped the full ArduPilot prerequisites (wxPython GUI); SITL-only packages recorded.
-- `GPS_DELAY_MS` is retired in 4.7.3; use `GPS1_DELAY_MS` (master guide, system prompt and design corrected).
-- MAVLink signing mechanism verified in source (`system_design_v2` §4.1). The GCS option bit's parameter name is NOT confirmed (no `SRn_OPTIONS` in the list); not relied on.
-- LoFTR outdoor weights: covered by the repo's Apache-2.0 by the operator rule; the source does not say so explicitly (recorded in `docs/licences.md`).
+**Environment changes (27 Nov 2026):**
+- ArduPilot's prerequisites had added `source /srv/victim/venv-ardupilot/bin/activate` to `/srv/victim/.profile`. The operator asked for it to be removed; the line is removed (backup `/srv/victim/.profile.bak-before-ardupilot-activate-removal`). Project commands use explicit venv paths.
+- wxPython build (GUI for MAVProxy, not needed for SITL) was stopped by PID; the SITL-only packages are recorded in `deploy/vps/setup.md` §7.
+
+**Decisions recorded:**
+- `GPS_DELAY_MS` is retired in 4.7.3; use `GPS1_DELAY_MS` (corrected in master guide, system prompt, design).
+- MAVLink signing: mechanism verified in source and confirmed in SITL. The parameter that holds the GCS option bit `MAVLINK2_SIGNING_DISABLED` is NOT confirmed (no `SRn_OPTIONS` in the list); not relied on.
+- LoFTR outdoor weights: covered by the repo's Apache-2.0 by the operator's rule; the source does not state it explicitly (`docs/licences.md`).
+- Lint is gated for v2 code only; legacy `tests/` (72 findings) are gated after they move to `legacy/`.
 
 **Open items:**
-1. Jetson action: TensorRT licence text from the installed Jetson package docs; NVIDIA package holds (the Jetson session reports them).
-2. XFeat weights and ALIKED weights: no weight licence stated in their repos (PARTIAL).
-3. Sentinel-2 and Copernicus DEM notices: must appear in every product and map package (Phase 2 map builder).
-4. Efficient LoFTR: optional until IG Defence registers the project.
+1. Jetson action: TensorRT licence text from the Jetson's installed package docs; NVIDIA package holds (the Jetson session reports them).
+2. Weights PARTIAL: XFeat, ALIKED (no weight licence stated in their repos).
+3. Sentinel-2 and Copernicus DEM notices must appear in every product and map package (map builder, Phase 2).
+4. Efficient LoFTR optional until IG Defence registers the project.
+5. Not built: services, sim harness, fault injection, determinism test, demo-v4 gate (see next actions).
 
 **Next actions (Phase 2, in order):**
-1. `deploy/install.sh` with dry-run, versioned release folders, rollback, uninstall; test on the VPS (`tests/` run through the installer). OR-01..03 in `docs/requirements.md`.
-2. Services with heartbeat and systemd units; sim harness on the simulated clock; deterministic replay; fault injection (`sim/faults/`).
-3. Demo-v4 reproduction gate: nominal route and landing, stream-stop failsafe LAND, same seed gives the same result twice.
-4. CI workflow (lint, types, unit, contract, determinism, SITL smoke).
+1. Sim harness on the simulated clock: deterministic replay of the v1 scenario (nominal route, stream-stop failsafe) against the SITL binary in lockstep. This is the demo-v4 reproduction gate. Check first whether ArduPilot SITL can be driven in lockstep; if not, record that and use the simulated clock only for the v2 services.
+2. Services (capture, imu, vio, vps, map, fusion, fc_bridge, flight_memory, recorder, supervisor, gcs_status, web_view) with heartbeat, health and systemd units (P4), built one at a time with tests.
+3. Determinism test (same seed, same result, twice) added to CI; SITL smoke as a nightly job on the VPS.
+4. Phases 3-5 as in the v2 brief.
 
 **Running:** nothing of mine in the background.
 

@@ -1,0 +1,1 @@
+ ref_solo_full reg_failsafe reg_forced_lost reg_nominal rep1_drop25 rep1_drop50 rep1_drop75 rep1_nominal rep2_drop25 rep2_drop50 rep2_drop75 rep2_nominal rep3_drop25 rep3_drop50 rep3_drop75 rep3_nominal sw_reduced_forced_lost sw_reduced_h0.5_s1.5 sw_reduced_h1.0_s0.5 sw_reduced_h1.0_s1.5 sw_reduced_h1.0_s3.0 sw_reduced_h2.0_s1.5

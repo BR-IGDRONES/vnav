@@ -61,7 +61,10 @@ def gps_input_fields(f: FixInputs, t_usec: int, unix_s: float, hz: float) -> dic
     uere_m = 5.0
     hdop = min(max(horiz / uere_m, 0.5), 99.0)
     vdop = min(max(vert / uere_m, 0.5), 99.0)
-    ignore = 0
+    # Vertical fields are NOT measured here: ignore GPS altitude, GPS vertical velocity and vertical accuracy, so the
+    # autopilot takes height from its barometer and no vertical velocity from GPS (D-023). The constants are the MAVLink
+    # GPS_INPUT_IGNORE_FLAG_* values: ALT=1, VEL_VERT=16, VERTICAL_ACCURACY=128. HDOP (2) and VDOP (4) are provided.
+    ignore = 1 | 16 | 128
     return {
         "time_usec": int(t_usec), "gps_id": 0, "ignore_flags": ignore,
         "time_week_ms": ms, "time_week": week, "fix_type": 3,

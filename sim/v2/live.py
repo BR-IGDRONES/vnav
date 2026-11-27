@@ -234,7 +234,8 @@ def main():
     try:
         m = connect()
         link = Link(m)
-        for name, val in (("SIM_GPS1_ENABLE", 0), ("GPS1_TYPE", 14), ("GPS1_DELAY_MS", 85)):
+        for name, val in (("SIM_GPS1_ENABLE", 0), ("GPS1_TYPE", 14), ("GPS1_DELAY_MS", 85),
+                          ("EK3_SRC1_POSZ", 1), ("EK3_SRC1_VELZ", 0)):   # height from baro; no GPS vertical velocity (D-023)
             result.setdefault("params_set", {})[name] = set_param(m, link, name, val)
         tkey = int((time.time() - 1420070400) * 1e5)
         m.mav.setup_signing_send(m.target_system, m.target_component, list(key), tkey)

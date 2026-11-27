@@ -231,3 +231,17 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Result: fails the nominal criterion that the vehicle disarms after landing. Cause not yet known. Candidates: the landed
   detector (EKF vertical state after the GPS glitch sequence), or the GPS glitch messages that continued after landing.
 - Evidence: `docs/evidence/phase2_nominal_run33_result.json`. Criterion unchanged.
+
+## D-023 Vertical fields: height from the barometer, no GPS vertical velocity (27 Nov 2026)
+- Evidence, run 33 dataflash (`/srv/victim/sitl_work/n33/sitl/logs/00000001.BIN`): after touchdown the land detector's
+  flags stayed at 112 (descent rate low, rangefinder check, weight on wheels) and never set motor-at-lower-limit,
+  throttle-mix-at-min or accel-stationary (`ArduCopter/land_detector.cpp`, flags in `Copter.h`). The position target
+  was 3.6 m below the origin and the vehicle was 0.01 m above ground, so the position controller kept commanding down.
+- Found in our own output: GPS_INPUT sent the altitude as the constant home altitude (584 m) for the whole flight, and a
+  vertical velocity of zero. Neither is measured. We had sent ignore_flags = 0, so the autopilot used both.
+- Correction to D-003: the ignore bits used earlier (1<<3 and 1<<4) are VEL_HORIZ and VEL_VERT, not HDOP and VDOP. The
+  HDOP and VDOP constants are 2 and 4. The fix in D-003 (providing HDOP and VDOP) is right, but the test checked the wrong bits.
+- Decision: GPS_INPUT ignores ALT (1), VEL_VERT (16) and VERTICAL_ACCURACY (128). Harness sets, and records in the result,
+  EK3_SRC1_POSZ = 1 (barometer) and EK3_SRC1_VELZ = 0 (none), so the EKF has no GPS vertical velocity. The parameter values
+  come from `libraries/AP_NavEKF/AP_NavEKF_Source.h` (SourceZ: NONE 0, BARO 1, GPS 3). No check or failsafe is disabled.
+- Tests: `TestDilution` in `tests/test_v2_svc_fc_bridge.py` checks the flag constants.

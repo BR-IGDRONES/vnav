@@ -123,9 +123,15 @@ if __name__ == "__main__":
 
 
 class TestDilution(unittest.TestCase):
-    def test_hdop_vdop_provided_not_ignored(self):
+    def test_hdop_vdop_provided_and_vertical_fields_ignored(self):
+        # MAVLink GPS_INPUT_IGNORE_FLAG_*: ALT=1, HDOP=2, VDOP=4, VEL_HORIZ=8, VEL_VERT=16, SPEED_ACC=32,
+        # HORIZONTAL_ACC=64, VERTICAL_ACC=128. HDOP and VDOP must be provided; altitude and vertical data ignored (D-023).
         f = gps_input_fields(fi("L0", sigma=2.0), 1, 1.7e9, 5)
-        self.assertEqual(f["ignore_flags"] & (1 << 3), 0)
-        self.assertEqual(f["ignore_flags"] & (1 << 4), 0)
+        self.assertEqual(f["ignore_flags"] & 2, 0)        # HDOP provided
+        self.assertEqual(f["ignore_flags"] & 4, 0)        # VDOP provided
+        self.assertEqual(f["ignore_flags"] & 8, 0)        # horizontal velocity provided
+        self.assertTrue(f["ignore_flags"] & 1)            # altitude ignored (barometer is the height source)
+        self.assertTrue(f["ignore_flags"] & 16)           # vertical velocity ignored
+        self.assertTrue(f["ignore_flags"] & 128)          # vertical accuracy ignored
         self.assertAlmostEqual(f["hdop"], max(f["horiz_accuracy"] / 5.0, 0.5), places=6)
         self.assertGreater(f["vdop"], 0)

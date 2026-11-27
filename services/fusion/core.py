@@ -158,7 +158,8 @@ class Ladder:
 
 
 def target_level(*, vps_age_s: float, vio_ok: bool, coast_dist_m: float, nonfinite: bool,
-                 hpl_over_alert: bool, p: FusionParams, memory_ok: bool = False, dr_ok: bool = True) -> tuple[int, str]:
+                 hpl_over_alert: bool, p: FusionParams, memory_ok: bool = False, dr_ok: bool = True,
+                 vio_lost_s: float = 0.0) -> tuple[int, str]:
     """Map evidence to the level it supports. Returns (level, reason).
 
     A short VIO loss (for example no trackable features while the vehicle is still close to the ground) is a
@@ -169,7 +170,8 @@ def target_level(*, vps_age_s: float, vio_ok: bool, coast_dist_m: float, nonfini
         return 4, "DIVERGED"
     if hpl_over_alert:
         return 3, "WRONG_FIX_RISK"
-    if not vio_ok and vps_age_s > p.coast_lost_s:
+    # dead reckoning only after the VIO itself has been lost longer than coast_lost_s (D-005, D-011)
+    if not vio_ok and vio_lost_s > p.coast_lost_s:
         return (4 if dr_ok else 5), "NO_INPUT"
     if vps_age_s <= p.coast_degraded_s and vio_ok:
         return 0, "NONE"
@@ -219,6 +221,7 @@ class Fusion:
         self.t0 = 0.0
         self.coast_dist = 0.0
         self.vio_ok = True
+        self.t_last_vio_ok = 0.0
         self.last_fix_reason = "NONE"
 
     def predict(self, dE: float, dN: float, vio_ok: bool = True) -> None:
@@ -241,8 +244,11 @@ class Fusion:
         m, cov = self.pf.mean_cov()
         pl, sig = protection_level(cov, self.p.hpl_k)
         hpl_over = pl > self.p.alert_limit_m
+        if self.vio_ok:
+            self.t_last_vio_ok = now
         target, reason = target_level(vps_age_s=age, vio_ok=self.vio_ok, coast_dist_m=self.coast_dist,
-                                      nonfinite=self.pf.nonfinite, hpl_over_alert=hpl_over, p=self.p)
+                                      nonfinite=self.pf.nonfinite, hpl_over_alert=hpl_over, p=self.p,
+                                      vio_lost_s=now - self.t_last_vio_ok)
         # evidence is 'good' for stepping up whenever it supports a level BETTER than the current one (a target of 0 is
         # not required; a coasting target of 3 from L4 is an improvement). Otherwise the ladder can never recover.
         good = target < self.ladder.level

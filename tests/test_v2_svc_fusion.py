@@ -105,9 +105,9 @@ class TestLadder(unittest.TestCase):
                                       hpl_over_alert=False, p=p), (1, "FEATURES_LOW"))
         # a VIO loss longer than coast_lost_s steps down to ArduPilot dead reckoning
         self.assertEqual(target_level(vps_age_s=p.coast_lost_s + 1, vio_ok=False, coast_dist_m=0, nonfinite=False,
-                                      hpl_over_alert=False, p=p)[0], 4)
+                                      hpl_over_alert=False, p=p, vio_lost_s=p.coast_lost_s + 1)[0], 4)
         self.assertEqual(target_level(vps_age_s=p.coast_lost_s + 1, vio_ok=False, coast_dist_m=0, nonfinite=False,
-                                      hpl_over_alert=False, p=params(), dr_ok=False)[0], 5)
+                                      hpl_over_alert=False, p=params(), dr_ok=False, vio_lost_s=p.coast_lost_s + 1)[0], 5)
         self.assertEqual(target_level(vps_age_s=1, vio_ok=True, coast_dist_m=0, nonfinite=True,
                                       hpl_over_alert=False, p=p)[1], "DIVERGED")
 
@@ -180,4 +180,16 @@ class TestRecoveryFromDeepLevel(unittest.TestCase):
             f.predict(0.0, 0.0, vio_ok=True)
             levels.append(f.step(t).ladder)
         self.assertNotEqual(levels[-1], "L4")
+
+
+class TestVioBriefDropout(unittest.TestCase):
+    def test_brief_vio_dropout_does_not_drop_to_dead_reckoning(self):
+        p = params()
+        # no VPS fix for a long time, but the VIO dropped only for a moment: a coast, never L4
+        lvl, _ = target_level(vps_age_s=60.0, vio_ok=False, coast_dist_m=0, nonfinite=False,
+                              hpl_over_alert=False, p=p, vio_lost_s=0.5)
+        self.assertNotEqual(lvl, 4)
+        lvl2, _ = target_level(vps_age_s=60.0, vio_ok=False, coast_dist_m=0, nonfinite=False,
+                               hpl_over_alert=False, p=p, vio_lost_s=p.coast_lost_s + 1)
+        self.assertEqual(lvl2, 4)
 

@@ -103,3 +103,12 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Label: SITL 4.7.3, VPS.
 - Correction (same day): SIM_STATE is message id 108. Run 13 requested id 107 and got no truth, so arming failed
   ("GPS 1: Bad fix", no GPS_INPUT sent). `docs/sitl_params.md` lists 108 and the interval command works with it.
+
+## D-011 Dead reckoning is based on the VIO loss duration (27 Nov 2026)
+- Evidence (run 14, `/srv/victim/sitl_work/gate_nominal14`): VIO missed a few ticks at about 3 m AGL during the climb. The
+  ladder went to L4 because the time since the last VPS fix exceeded coast_lost_s (the VPS had not run below 146 m).
+  GPS_INPUT stopped for 7.3 s, GLOBAL "GPS Glitch or Compass error" and "EKF variance" followed, and the EKF failsafe
+  landed the vehicle at about 90 m.
+- Decision: L4 and L5 apply only after the VIO has itself been lost longer than coast_lost_s (time since it last
+  worked). The VPS age still drives the L1..L3 coast levels. This is the rule D-005 states; the code now follows it.
+- Test: `TestVioBriefDropout` in `tests/test_v2_svc_fusion.py`.

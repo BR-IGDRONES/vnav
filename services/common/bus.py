@@ -49,7 +49,9 @@ class Publisher:
         return self.seq
 
     def close(self) -> None:
-        self.sock.close(0)
+        # linger briefly so the last messages (for example a 'crashed' notice) are delivered before the socket closes
+        self.sock.setsockopt(zmq.LINGER, 500)
+        self.sock.close()
 
 
 class Subscriber:

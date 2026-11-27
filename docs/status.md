@@ -49,7 +49,14 @@ controller, Jetson system apt installs, a blocking licence, moving tags, secrets
 - Track 2, Stage B: ZeroMQ bus (`services/common/bus.py`) with schema-checked messages, committed and tested.
   Runners for the 12 services are next; each wraps its core and is unit-tested without SITL.
 
-**Running:** nominal run 34 as unit `vnav-nominal34`.
+**Phase 2 gate, error-model mode (27 Nov 2026), see `docs/phase2_gate.md`:**
+- Nominal PASSED on the strict criteria in runs 35, 37 and 38 (seeds 7, 7, 8): zero EKF failsafe messages, all VPS fixes
+  accepted, route complete, LAND, disarm after landing.
+- Failsafe PASSED: LAND 8.0 s after the stream stop (demo-v4 8.2 s), disarm 137 s after the stop (demo-v4 135 s).
+- Still open: the image-VIO mode (Stage D, A5); services as separate processes (Stage B, bus written, runners next); fault
+  injection; pre-flight BIT in SITL; coverage; installer re-run on the final tree; the 3-lane parallel repeat.
+
+**Running:** nothing of mine in the background.
 
 ---
 

@@ -3,3 +3,4 @@ stills/
 *.mp4
 *.raw
 .venv/
+__pycache__/

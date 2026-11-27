@@ -190,3 +190,13 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
   hypot(scale_sd x distance, heading_sd x distance), with the demo-v4 filter prior values (1 % scale, 1.5 deg heading).
   Uses the prior values the filter already declares, not the injected values. Coverage must be checked (Stage A).
 - Label: SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (demo-v4 parameters).
+
+## D-019 Transient EKF failsafe flag under investigation; criteria unchanged (27 Nov 2026)
+- Run 26 (model VIO, commit 588c5d2): 199 of 199 VPS fixes accepted; one "EKF Failsafe" flag that cleared with no
+  LAND mode change before the route ended. The strict criterion counts it, so the nominal gate is not passed.
+- Tail calibration of the reported sigma on run 26 (`/srv/victim/sitl_work/s26`): 0.29 % of ticks have error above 2 sigma,
+  0 above 3 sigma (sigma here is the major-axis sigma, so the reported uncertainty is conservative in the tails). The
+  flag is therefore not explained by a 1-sigma position miss alone.
+- Next: add wall-clock time to every record, so each EKF message can be matched to its tick. Then check the EKF's own
+  messages (glitch, yaw reset, variance) against the velocity and heading of the fused output.
+- Criteria are not relaxed.

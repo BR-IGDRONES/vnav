@@ -115,3 +115,29 @@ no rewrite); the push rule (BR-IGDRONES as active gh account) is recorded in doc
 | 2 separate-process gates (nominal 7 and 8, failsafe), latency, fault injection, SITL BIT | NOT RUN | blocked by 1a |
 
 Labels: all results above are unit tests on the VPS. No SITL run in this update. Nothing here is a flight result.
+
+## Update 6 (27 Nov 2026): split processes (D-026), stage S1 — NOT PASSED
+
+Stage S1 (fast path as separate processes: sim_bridge, sim_camera, sim_vio error model, fusion, fc_bridge, recorder, director)
+has not passed. Arming fails with "PreArm: GPS 1: Bad fix" in every flight (runs s1d to s1i; evidence in
+docs/evidence/phase2_split_*_director.json).
+
+Established on SITL 4.7.3 (each one measured, not assumed):
+- SITL opens port 2 and port 3 only after port 1 is connected; port 1 must never be probed with a connect-then-close (the
+  simulator clock stops). fc_bridge owns port 1 and stays connected. [fixed]
+- The flight link must request GLOBAL_POSITION_INT and EXTENDED_SYS_STATE. [fixed]
+- Once a signing key is set, the autopilot rejects UNSIGNED commands on every link, so the simulator bridge and the director
+  sign (sign_mavlink_link). [fixed; simulator link then streams SIM_STATE and GLOBAL_POSITION_INT]
+- The first stream request right after connect is dropped; requests are sent after a 2 s settle. [fixed]
+- GPS_INPUT time_usec is UNIX time, as MAVLink specifies. [fixed]
+- Parameters set by the director are held by the autopilot (read-back: SIM_GPS1_ENABLE 0, GPS1_TYPE 14, GPS1_DELAY_MS 85,
+  EK3_SRC1_POSZ 1, EK3_SRC1_VELZ 0).
+- Sent GPS_INPUT: 5.0 Hz (1277 messages in 272 s), 0 suppressed, fix 3, 10 satellites, horizontal accuracy about 1.0 m.
+- The autopilot's own GPS_RAW_INT in the flight reports fix type 1 and 3 satellites for the whole flight.
+
+Not yet established: why the autopilot does not use the GPS_INPUT stream inside the full flight. Tested and ARMED
+(so these are ruled out as the sole cause): the fc_bridge body alone with a recorded fused state; the same with GUIDED mode;
+with the director's parameter path; with a second signed client on port 2; the fc_bridge process run as its own unit;
+arming delayed to 160 s. The remaining differences are the other flight processes running during the flight (sim camera,
+sim VIO, fusion, recorder) and the flight-time content of the messages. Next step: run the flight with those processes
+removed one at a time to find the one that changes the autopilot's GPS view.

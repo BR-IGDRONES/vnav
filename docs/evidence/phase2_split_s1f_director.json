@@ -1,0 +1,265 @@
+{
+  "stage": "S1",
+  "labels": [
+    "SITL 4.7.3",
+    "SYNTHETIC world",
+    "HONEST SIMULATION",
+    "VIO ERROR MODEL",
+    "split processes (D-026)",
+    "not a flight result"
+  ],
+  "cruise_agl_m": 40.0,
+  "params_set": {
+    "SIM_GPS1_ENABLE": true,
+    "GPS1_TYPE": true,
+    "GPS1_DELAY_MS": true,
+    "EK3_SRC1_POSZ": true,
+    "EK3_SRC1_VELZ": true
+  },
+  "armed": false,
+  "t_arm_s": 272.22,
+  "passed": false,
+  "error": "arming failed (arming checks left on)",
+  "statustext": [
+    [
+      159.42,
+      "PreArm: GPS 1: Bad fix"
+    ],
+    [
+      160.62,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      162.62,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      164.62,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      166.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      168.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      170.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      172.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      174.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      176.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      178.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      180.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      182.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      184.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      186.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      188.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      190.42,
+      "PreArm: GPS 1: Bad fix"
+    ],
+    [
+      190.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      192.72,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      194.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      196.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      198.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      200.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      202.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      204.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      206.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      208.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      210.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      212.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      214.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      216.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      218.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      220.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      221.42,
+      "PreArm: GPS 1: Bad fix"
+    ],
+    [
+      222.82,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      224.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      226.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      228.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      230.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      232.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      234.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      236.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      238.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      240.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      242.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      244.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      246.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      248.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      250.92,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      252.42,
+      "PreArm: GPS 1: Bad fix"
+    ],
+    [
+      253.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      255.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      257.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      259.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      261.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      263.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      265.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      267.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      269.02,
+      "Arm: GPS 1: Bad fix"
+    ],
+    [
+      271.02,
+      "Arm: GPS 1: Bad fix"
+    ]
+  ]
+}

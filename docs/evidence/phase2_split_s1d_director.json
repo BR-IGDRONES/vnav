@@ -1,0 +1,23 @@
+{
+  "stage": "S1",
+  "labels": [
+    "SITL 4.7.3",
+    "SYNTHETIC world",
+    "HONEST SIMULATION",
+    "VIO ERROR MODEL",
+    "split processes (D-026)",
+    "not a flight result"
+  ],
+  "cruise_agl_m": 40.0,
+  "params_set": {
+    "SIM_GPS1_ENABLE": true,
+    "GPS1_TYPE": true,
+    "GPS1_DELAY_MS": true,
+    "EK3_SRC1_POSZ": true,
+    "EK3_SRC1_VELZ": true
+  },
+  "armed": false,
+  "t_arm_s": 272.22,
+  "passed": false,
+  "error": "arming failed (arming checks left on)"
+}

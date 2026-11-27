@@ -2,45 +2,46 @@
 
 ## RESUME HERE (VNAV v2, 27 Nov 2026)
 
-**Read first, then continue:** this section, `docs/architecture_v2.md`, `docs/system_design_v2.md`, `docs/production_readiness.md`, `docs/licences.md`, and the operator's decisions below.
+**Read first:** this section, then `docs/architecture_v2.md`, `docs/system_design_v2.md`, `docs/production_readiness.md`, `docs/requirements.md`, `docs/hazard_analysis.md`, `docs/phase1_review.md`, `docs/licences.md`.
 
-**Machines:** VPS = code machine (`/srv/victim/vnav2`, branch `v2`). Jetson = target, pulls and tests only; it installs nothing without approval, and its own session performs the package holds. Machine record: `deploy/vps/setup.md`. Jetson packages and dry-runs: `deploy/jetson/required_packages.md`.
+**Machines:** VPS = code machine (`/srv/victim/vnav2`, branch `v2`). Jetson = target: pulls and tests only, installs nothing without approval. Machine record: `deploy/vps/setup.md`. Jetson packages and dry-runs: `deploy/jetson/required_packages.md`, run via `docs/jetson_handoff.md` (not yet written).
 
 **Phase table (v2):**
 
 | Phase | Title | Status |
 |---|---|---|
-| 0 | Setup and audit | ✅ Done (`docs/v2_audit.md`, `deploy/vps/setup.md`) |
-| 1 | Design | ▶️ Mostly done. Written: architecture, system design, production readiness. Licences: done except the items below. **Not written yet:** `docs/requirements.md`, `docs/traceability.md`, `docs/hazard_analysis.md` (P1) |
-| 2 | Clean repo and service architecture (libs, services, sim, deploy, tests, demos) | Not started. ArduPilot SITL build in progress (§ below) |
-| 3 | Honest benchmark as the judge (port bench2, extend bands) | Not started |
-| 4 | Algorithms A1-A10, one at a time against the baseline | Not started |
-| 5 | Check twice, Jetson handoff (`docs/jetson_handoff.md`) | Not started |
+| 0 | Setup and audit | Done |
+| 1 | Design, licences, P1 safety case, self-review | Done (`docs/phase1_review.md`). Open licence items: TensorRT (Jetson action) |
+| 2 | Clean repo and service architecture | In progress. Done: `libs/vnav_core` (frames with v1 parity, simulated clock, schemas, config, JSON logs) with 27 tests; SITL build and checks; IPC measured. **Not yet:** services (12), sim harness with deterministic replay and fault injection, `deploy/install.sh` (dry-run, rollback, uninstall), CI workflow, demo-v4 reproduction gate |
+| 3 | Honest benchmark as the judge | Not started |
+| 4 | Algorithms A1-A10 one at a time | Not started |
+| 5 | Check twice, Jetson handoff | Not started |
 
-**Phase 1 done (27 Nov 2026):**
-- `docs/licences.md`: operator decisions applied. cuVSLAM correction accepted (excluded on technical grounds only). LoFTR outdoor is the backup (weights PARTIAL until the weight source is confirmed). Efficient LoFTR optional until IG Defence registers it. pymavlink, pyzmq and ONNX Runtime verified from installed package metadata. Copernicus DEM GLO-30 and Sentinel-2 verified from Copernicus-owned PDFs (commercial use allowed with attribution notices). TensorRT: **Jetson action, pending**.
-- `docs/architecture_v2.md`, `docs/system_design_v2.md`, `docs/production_readiness.md` written. ArduPilot 4.7.3 names verified in source: `FS_DR_ENABLE`, `FS_DR_TIMEOUT`, `EK3_SRC1_*`, `EK3_SRC_OPTIONS`, `FS_EKF_ACTION`, `FS_EKF_THRESH`, `EK3_GPS_CHECK`; RC option 90 = `EKF_SOURCE_SET`. **Correction:** the GPS delay parameter is `GPS1_DELAY_MS` (`GPS_DELAY_MS` no longer exists).
+**VPS results (27 Nov 2026), all SITL or relative, labels in each file:**
+- ArduCopter 4.7.3 SITL built (`/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter`). Headless smoke `sim/sitl_smoke.py`: PASS (arm, takeoff 9.2 m, land, disarm; arming checks on). `sim/results/sitl_smoke_vps.json`.
+- `sim/sitl_checks.py`: PASS. Parameter names used by the design exist (`GPS1_DELAY_MS`, `FS_DR_*`, `EK3_SRC1_POSXY`, `FS_EKF_*`, `EK3_GPS_CHECK`); `GPS_DELAY_MS` absent. MAVLink 2 signing enforced: unsigned command not acknowledged, signed acknowledged. `sim/results/sitl_checks_vps.json`.
+- IPC (`sim/bench_ipc.py`, VPS, relative only): small JSON messages over ZeroMQ median 0.076 ms; 1280x800 frames via ZeroMQ copy median 1.48 ms (receiver 0.37 ms CPU per frame); via shared-memory ring + ZeroMQ doorbell median 0.17 ms (0.08 ms CPU). **Decision:** ZeroMQ for messages, shared-memory ring for images (architecture §14).
+- Unit tests: `tests/test_v2_*.py` (frames, core, contracts), plus the existing suite. Run with `/srv/victim/venvs/vnav2/bin/python -I -m unittest discover -s tests -t .`
 
-**VPS state (27 Nov 2026):**
-- Unit suite: 100 tests, all OK, 3 skipped (Jetson-only camera and GStreamer checks, with reasons). OpenCV 4.8.1 wheel in the venv (operator decision 1).
-- `scripts/make_dji_synthetic.py` falls back to `mp4v` when H.264 is not available.
-- ArduPilot Copter-4.7.3 (commit d9c5097) cloned to `/srv/victim/src/ardupilot-4.7.3`. Prerequisites and SITL build running in the background (log `/srv/victim/src/ardupilot_build.log`). The build is slow (wxPython, for MAVProxy's GUI, which SITL does not need). Status goes into `deploy/vps/setup.md` §7 when done.
+**Decisions recorded (27 Nov 2026):**
+- Dropped the full ArduPilot prerequisites (wxPython GUI); SITL-only packages recorded.
+- `GPS_DELAY_MS` is retired in 4.7.3; use `GPS1_DELAY_MS` (master guide, system prompt and design corrected).
+- MAVLink signing mechanism verified in source (`system_design_v2` §4.1). The GCS option bit's parameter name is NOT confirmed (no `SRn_OPTIONS` in the list); not relied on.
+- LoFTR outdoor weights: covered by the repo's Apache-2.0 by the operator rule; the source does not say so explicitly (recorded in `docs/licences.md`).
 
-**Operator decisions applied (27 Nov 2026):** OpenCV 4.8 wheel on the VPS; KB correction approved (CUDA 13.2.2, cuDNN 9.20, TensorRT 10.16.2 installed on the Jetson); NVIDIA holds are a Jetson action; Jetson dry-runs approved (run through `docs/jetson_handoff.md`); LoFTR outdoor backup; cuVSLAM stays excluded on technical grounds; ArduPilot SITL approved.
+**Open items:**
+1. Jetson action: TensorRT licence text from the installed Jetson package docs; NVIDIA package holds (the Jetson session reports them).
+2. XFeat weights and ALIKED weights: no weight licence stated in their repos (PARTIAL).
+3. Sentinel-2 and Copernicus DEM notices: must appear in every product and map package (Phase 2 map builder).
+4. Efficient LoFTR: optional until IG Defence registers the project.
 
-**Open decisions and actions:**
-1. **Jetson action (pending):** read the TensorRT licence from the installed package docs on the Jetson, and do the NVIDIA holds (`docs/cuda_tensorrt_dryrun.md` §5, decision 2). Mark done only when the Jetson reports it.
-2. **PARTIAL licences:** read the LICENSE text for ALIKED, LightGlue, XFeat and Basalt; confirm the LoFTR outdoor weight licence. (`docs/licences.md` §7)
-3. **KB edit:** APPLIED (27 Nov 2026): CUDA 13.2.2, cuDNN 9.20.0 and TensorRT 10.16.2 are in `docs/knowledge_base.md` §3 as verified by dpkg. The NVIDIA holds stay a Jetson action.
-4. **Efficient LoFTR:** optional until IG Defence registers the project (operator).
+**Next actions (Phase 2, in order):**
+1. `deploy/install.sh` with dry-run, versioned release folders, rollback, uninstall; test on the VPS (`tests/` run through the installer). OR-01..03 in `docs/requirements.md`.
+2. Services with heartbeat and systemd units; sim harness on the simulated clock; deterministic replay; fault injection (`sim/faults/`).
+3. Demo-v4 reproduction gate: nominal route and landing, stream-stop failsafe LAND, same seed gives the same result twice.
+4. CI workflow (lint, types, unit, contract, determinism, SITL smoke).
 
-**Next actions:**
-1. Finish the ArduPilot SITL build; record it in `deploy/vps/setup.md` §7.
-2. Write `docs/requirements.md`, `docs/traceability.md` (plus a CI check) and `docs/hazard_analysis.md` (P1).
-3. Phase 2: libs/vnav_core, services, simulator on a simulated clock, deploy, tests, demos (the production items in `docs/production_readiness.md` built in from the start). The brief's gate for Phase 2 is the demo-v4 SITL behaviour reproduced on the simulated clock, with a determinism check.
-4. Phases 3-5 as in the v2 brief.
-
-**Running:** the ArduPilot prerequisites and SITL build (my process, background). Other processes on this host are not mine and are not touched.
+**Running:** nothing of mine in the background.
 
 ---
 

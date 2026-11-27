@@ -217,7 +217,7 @@ def main():
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
                                 0, 33, 100000, 0, 0, 0, 0, 0)     # GLOBAL_POSITION_INT 10 Hz (time base)
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
-                                0, 107, 100000, 0, 0, 0, 0, 0)    # SIM_STATE 10 Hz (physical truth)
+                                0, 108, 100000, 0, 0, 0, 0, 0)    # SIM_STATE (msg id 108) 10 Hz (physical truth)
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
                                 0, 245, 500000, 0, 0, 0, 0, 0)    # EXTENDED_SYS_STATE 2 Hz (landed state)
         lock = threading.Lock()

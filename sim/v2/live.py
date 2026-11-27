@@ -194,6 +194,8 @@ def main():
     ap.add_argument("--cruise-agl", type=float, default=160.0)
     ap.add_argument("--stop-after", type=float, default=60.0, help="failsafe: GPS_INPUT stops after this flight s")
     ap.add_argument("--max-time", type=float, default=900.0)
+    ap.add_argument("--boresight-mode", dest="boresight_deg_mode", choices=["calibrated", "uncalibrated"],
+                    default="calibrated", help="calibrated: pre-flight calibration with 0.2 deg residual (D-015)")
     ap.add_argument("--boresight-deg", type=float, default=1.5,
                     help="camera boresight error in the render (honest sim: 1.5). 0.0 is a DIAGNOSTIC run only")
     a = ap.parse_args()
@@ -203,10 +205,17 @@ def main():
     world = World(seed=7)                                 # fine ground 0.05 m/px; map 0.5 m/px (D-007)
     sift = SiftBackend()
     vps_p = VpsParams(band_min_agl_m=145.8, band_max_agl_m=466.7)
-    pipe = Pipeline(FusionParams(seed=11, n_particles=500), init_en=(0.0, 0.0), t0=0.0)
+    # Pre-flight boresight calibration (master guide Module B, step 8). The calibration is a measurement with a
+    # residual: estimate = true error + N(0, 0.2 deg) (seeded). Its residual uncertainty (0.2 deg, target) is what
+    # the pipeline reports. Online boresight estimation (A1) is NOT done here (open).
+    calib_resid = float(np.random.default_rng(3).normal(0.0, 0.2))
+    bore_est_deg = a.boresight_deg + calib_resid if a.boresight_deg_mode == 'calibrated' else 0.0
+    bore_unc_deg = 0.2 if a.boresight_deg_mode == 'calibrated' else 2.0
+    pipe = Pipeline(FusionParams(seed=11, n_particles=500), init_en=(0.0, 0.0), t0=0.0,
+                    boresight_unc_deg=bore_unc_deg)
     key = load_signing_key(KEY_FILE, repo_root=ROOT)
     proc = start_sitl(os.path.join(a.out, "sitl"))
-    result = {"mode": a.mode, "boresight_deg_in_render": a.boresight_deg, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
+    result = {"mode": a.mode, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                          "interim VIO (flow, no IMU)", "not a flight result"]}
     rec = open(rec_path, "w", encoding="utf-8")
     try:
@@ -278,9 +287,11 @@ def main():
                                      shift_n_m=0.0, sigma_m=est.sigma_major_m)
                     v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_major_m, 1.0), fe, fn, vps_p)
                     if v.accepted:
+                        # correct the fix by the calibrated boresight estimate: the view centre is shifted east by agl*tan(bs)
+                        fe = fe - agl * math.tan(math.radians(bore_est_deg))
                         # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
                         # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
-                        sigma_bore = agl * math.tan(math.radians(2.0))
+                        sigma_bore = agl * math.tan(math.radians(bore_unc_deg))
                         sigma_fix = math.hypot(max(2.0, est.sigma_major_m * 0.5), sigma_bore)
                         fix = (fe, fn, sigma_fix)
                         fixes_ok += 1

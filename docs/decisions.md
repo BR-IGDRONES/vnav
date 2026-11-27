@@ -142,3 +142,16 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Decision: GPS_INPUT velocity is the change in the fused position between ticks (clamped to plus or minus 20 m/s). It
   is an estimate, not a measurement, and is labelled as derived from the position.
 - Label: SITL 4.7.3, VPS machine.
+
+## D-015 Boresight is calibrated pre-flight; the residual (0.2 deg, target) is what is reported (27 Nov 2026)
+- Evidence: the boresight-zero diagnostic (`/srv/victim/sitl_work/diag_bore0`, LABELLED DIAGNOSTIC, not the honest sim)
+  kept the estimate within 0.1 to 0.35 m, but the reported accuracy was 5.6 to 6.0 m at 160 m (the uncalibrated
+  2 deg uncertainty), above the EKF's GPS acceptance, and the EKF failed over at 115 s. With the honest 1.5 deg error
+  the same accuracy budget caused the failure in runs 18 and 19.
+- Decision: the boresight is a pre-flight calibration (master guide Module B step 8). The honest simulation's 1.5 deg
+  error is treated as calibrated with a residual of 0.2 deg (target, to be measured on the bench). The calibration
+  estimate is the true error plus a residual drawn from N(0, 0.2 deg), seeded. The VPS fix is corrected by that
+  estimate (the view centre is east of the camera by AGL x tan(bs)). The reported accuracy uses 0.2 deg.
+- Still open: ONLINE boresight estimation (A1). The uncalibrated path (2 deg) is kept as an option and is what the
+  EKF rejects at 160 m, so a flight without a calibration must stay below about 143 m AGL (5 m / tan 2 deg).
+- Label: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION (with the calibration residual stated), VPS machine.

@@ -34,10 +34,12 @@ class Output:
 
 class Pipeline:
     def __init__(self, params: FusionParams, init_en=(0.0, 0.0), t0: float = 0.0,
-                 unix_t0: float = 1.7e9, lat0: float = -35.363261, lon0: float = 149.165230):
+                 unix_t0: float = 1.7e9, lat0: float = -35.363261, lon0: float = 149.165230,
+                 boresight_unc_deg: float = 2.0):
         self.f = Fusion(params, init_en=init_en)
         self.f.t0 = t0
         self.unix_t0 = unix_t0
+        self.boresight_unc_deg = boresight_unc_deg
         self.lat0 = lat0
         self.lon0 = lon0
         from vnav_core.frames import LocalENU
@@ -77,7 +79,7 @@ class Pipeline:
             # the boresight is not estimated yet (A1): its 2 deg uncertainty at this height is part of the honest
             # horizontal accuracy reported to the autopilot, always (D-013)
             import math as _m
-            sigma_out = _m.hypot(e.sigma_major_m, x.agl_m * _m.tan(_m.radians(2.0)))
+            sigma_out = _m.hypot(e.sigma_major_m, x.agl_m * _m.tan(_m.radians(self.boresight_unc_deg)))
         if fields is not None:
             fields["horiz_accuracy"] = max(fields["horiz_accuracy"], sigma_out)
         return Output(x.t_s, e.east_m, e.north_m, sigma_out, e.protection_level_m, e.ladder, e.reason, fields)

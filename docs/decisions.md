@@ -267,3 +267,26 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
   vertical velocity. Test: `TestVerticalHonesty`.
 - Before/after: runs 35, 37, 38 and 36 are the reference with placeholder values. The re-test below is with the sentinel.
 - The 584 m placeholder never affected the EKF because ALT was ignored, which is why the earlier passing runs were valid.
+
+## D-026 Split the simulator into free-running processes; determinism by replay, not lockstep (27 Nov 2026)
+- Why: the monolithic harness (sim/v2/live.py) is one lockstep loop; the real drone has free-running sources that stamp
+  their own clocks. Services must consume the latest data as they would on the Jetson.
+- Layout (sim/v2/split/, live.py unchanged as the validated reference):
+  - SITL port 1 (TCP 5760): owned by fc_bridge (real service). Sends signed GPS_INPUT and publishes FC-side data on the
+    flight bus: armed, mode, landed state, AGL as the FC reports it (GLOBAL_POSITION_INT relative_alt, EKF height).
+  - SITL port 2 (TCP 5762): owned by sim_bridge (simulator only). Reads SIM_STATE truth and GLOBAL_POSITION_INT (time base
+    only). Truth is published on a SEPARATE simulator bus, never on the flight bus.
+  - SITL port 3 (TCP 5763, if present): the ground-station role (director): parameters, arming, takeoff, route, landing.
+  - sim_camera (simulator bus truth): renders the view at camera rate into the camera ring, stamped with SITL time of the
+    pose; honest-simulation errors (boresight 1.5 deg, render jitter) as in the reference.
+  - sim_imu: 200 Hz IMU from truth, stated noise and bias model, clean timestamps.
+  - sim_vio (error-model mode only): publishes the VioSample message from truth deltas with the demo-v4 error model. Labelled.
+    Image mode uses the real vio service on the camera ring.
+- Timestamps: every flight message carries t_s = SITL boot time (ms from GLOBAL_POSITION_INT / 1000), the same time base the
+  reference pipeline uses. No service stamps with its own wall clock for the estimator.
+- fusion = the validated sim/v2/pipeline.py Pipeline (same code path as the reference), ticked on each VioSample.
+- Determinism: a run is recorded (flight bus messages with their t_s). Replaying the recorded messages through fusion gives
+  identical outputs twice; this is the determinism check, not lockstep.
+- Stages: S1 fast path (sim_bridge, sim_camera, sim_imu, sim_vio, fusion, fc_bridge, director); S2 add map, vps, capture;
+  S3 add supervisor (BIT), recorder, flight_memory, gcs_status, web_view, imu service. Each stage gets a short SITL flight.
+- Units: every process is a named transient systemd user unit (vnav-s<stage>-<name>); stopped by name only.

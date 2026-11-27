@@ -1,0 +1,612 @@
+{
+  "mode": "failsafe",
+  "boresight_deg_in_render": 1.5,
+  "boresight_mode": "calibrated",
+  "labels": [
+    "SITL 4.7.3",
+    "SYNTHETIC world",
+    "HONEST SIMULATION",
+    "interim VIO (flow, no IMU)",
+    "not a flight result"
+  ],
+  "params_set": {
+    "SIM_GPS1_ENABLE": true,
+    "GPS1_TYPE": true,
+    "GPS1_DELAY_MS": true
+  },
+  "armed": true,
+  "mode_at_arm": 4,
+  "prearm_messages": [
+    [
+      "text",
+      1795789981.31,
+      "Arm: Gyros inconsistent"
+    ],
+    [
+      "text",
+      1795789981.31,
+      "Arm: AHRS: waiting for home"
+    ],
+    [
+      "text",
+      1795789982.52,
+      "EKF3 IMU1 origin set"
+    ],
+    [
+      "text",
+      1795789982.53,
+      "EKF3 IMU0 origin set"
+    ],
+    [
+      "text",
+      1795789982.57,
+      "Field Elevation Set: 584m"
+    ],
+    [
+      "ack",
+      1795789983.37,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789983.37,
+      "Arm: Gyros inconsistent"
+    ],
+    [
+      "text",
+      1795789983.37,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789985.41,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789985.41,
+      "Arm: Gyros inconsistent"
+    ],
+    [
+      "text",
+      1795789985.41,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789987.47,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789987.47,
+      "Arm: Gyros inconsistent"
+    ],
+    [
+      "text",
+      1795789987.47,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789989.51,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789989.51,
+      "Arm: Gyros inconsistent"
+    ],
+    [
+      "text",
+      1795789989.51,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789991.55,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789991.55,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789993.6,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789993.6,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789995.65,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789995.65,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789997.69,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789997.7,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "text",
+      1795789998.38,
+      "PreArm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789999.74,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789999.74,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795790001.79,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795790001.79,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795790003.83,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795790003.83,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795790005.88,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795790005.88,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795790007.93,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795790007.93,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "text",
+      1795790009.51,
+      "EKF3 IMU1 is using GPS"
+    ],
+    [
+      "text",
+      1795790009.73,
+      "EKF3 IMU0 is using GPS"
+    ],
+    [
+      "ack",
+      1795790009.97,
+      400,
+      0
+    ],
+    [
+      "text",
+      1795790009.97,
+      "Arming motors"
+    ]
+  ],
+  "takeoff_acks": [
+    [
+      "ack",
+      1795790055.49,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790058.52,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790061.57,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790064.61,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790067.65,
+      22,
+      4
+    ]
+  ],
+  "takeoff_max_agl_m": 144.01,
+  "stream_stop_sim_s": 161.92,
+  "land_commanded_sim_s": 301.62,
+  "gps_gap_ms_max": 202.9,
+  "gps_gap_ms_mean": 200.0,
+  "ekf_failsafe_messages": 1,
+  "route_points": 1000,
+  "route_index_reached": 999,
+  "gps_input_sent": 798,
+  "vps_attempts": 82,
+  "vps_accepted": 82,
+  "max_agl_m": 163.8,
+  "land_mode_sim_s": 301.619,
+  "disarm_sim_s": 301.619,
+  "flight_messages": [
+    [
+      "ack",
+      1795789997.69,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789997.7,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "text",
+      1795789998.38,
+      "PreArm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795789999.74,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795789999.74,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795790001.79,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795790001.79,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795790003.83,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795790003.83,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795790005.88,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795790005.88,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "ack",
+      1795790007.93,
+      400,
+      4
+    ],
+    [
+      "text",
+      1795790007.93,
+      "Arm: Need Position Estimate"
+    ],
+    [
+      "text",
+      1795790009.51,
+      "EKF3 IMU1 is using GPS"
+    ],
+    [
+      "text",
+      1795790009.73,
+      "EKF3 IMU0 is using GPS"
+    ],
+    [
+      "ack",
+      1795790009.97,
+      400,
+      0
+    ],
+    [
+      "text",
+      1795790009.97,
+      "Arming motors"
+    ],
+    [
+      "ack",
+      1795790010.03,
+      22,
+      0
+    ],
+    [
+      "ack",
+      1795790013.07,
+      22,
+      0
+    ],
+    [
+      "text",
+      1795790016.01,
+      "EKF3 IMU1 MAG0 in-flight yaw alignment complete"
+    ],
+    [
+      "text",
+      1795790016.01,
+      "EKF3 IMU0 MAG0 in-flight yaw alignment complete"
+    ],
+    [
+      "ack",
+      1795790016.11,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790019.14,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790022.2,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790025.2,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790028.21,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790031.24,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790034.26,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790037.29,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790040.32,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790043.35,
+      22,
+      4
+    ],
+    [
+      "text",
+      1795790044.78,
+      "GPS Glitch or Compass error"
+    ],
+    [
+      "ack",
+      1795790046.38,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790049.44,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790052.44,
+      22,
+      4
+    ],
+    [
+      "text",
+      1795790054.78,
+      "Glitch cleared"
+    ],
+    [
+      "ack",
+      1795790055.49,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790058.52,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790061.57,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790064.61,
+      22,
+      4
+    ],
+    [
+      "ack",
+      1795790067.65,
+      22,
+      4
+    ],
+    [
+      "text",
+      1795790068.98,
+      "GPS Glitch or Compass error"
+    ],
+    [
+      "text",
+      1795790081.18,
+      "Vibration compensation ON"
+    ],
+    [
+      "text",
+      1795790101.12,
+      "EKF3 lane switch 1"
+    ],
+    [
+      "text",
+      1795790101.12,
+      "EKF primary changed:1"
+    ],
+    [
+      "text",
+      1795790111.12,
+      "EKF3 lane switch 0"
+    ],
+    [
+      "text",
+      1795790111.12,
+      "EKF primary changed:0"
+    ],
+    [
+      "text",
+      1795790116.32,
+      "EKF3 lane switch 1"
+    ],
+    [
+      "text",
+      1795790116.32,
+      "EKF primary changed:1"
+    ],
+    [
+      "text",
+      1795790126.32,
+      "EKF3 lane switch 0"
+    ],
+    [
+      "text",
+      1795790126.32,
+      "EKF primary changed:0"
+    ],
+    [
+      "text",
+      1795790137.98,
+      "EKF variance"
+    ],
+    [
+      "text",
+      1795790137.98,
+      "EKF Failsafe: changed to Land Mode"
+    ],
+    [
+      "text",
+      1795790141.19,
+      "Vibration compensation OFF"
+    ],
+    [
+      "text",
+      1795790145.01,
+      "EKF3 IMU0 stopped aiding"
+    ],
+    [
+      "text",
+      1795790145.01,
+      "EKF3 IMU1 stopped aiding"
+    ],
+    [
+      "text",
+      1795790145.01,
+      "Glitch cleared"
+    ],
+    [
+      "text",
+      1795790151.98,
+      "SmartRTL deactivated: bad position"
+    ],
+    [
+      "text",
+      1795790263.58,
+      "SIM Hit ground at 0.497004 m/s"
+    ],
+    [
+      "text",
+      1795790265.66,
+      "Disarming motors"
+    ]
+  ],
+  "passed": true,
+  "gps_sent": 798
+}

@@ -220,7 +220,12 @@ def main():
                     boresight_unc_deg=bore_unc_deg)
     key = load_signing_key(KEY_FILE, repo_root=ROOT)
     proc = start_sitl(os.path.join(a.out, "sitl"))
-    result = {"mode": a.mode, "vio_mode": a.vio_mode, "seed": a.seed, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
+    try:
+        _commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                                 timeout=10).stdout.strip()
+    except Exception:  # noqa: BLE001
+        _commit = "unknown"
+    result = {"code_commit": _commit, "mode": a.mode, "vio_mode": a.vio_mode, "seed": a.seed, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                          "interim VIO (flow, no IMU)", "not a flight result"]}
     rec = open(rec_path, "w", encoding="utf-8")
     try:

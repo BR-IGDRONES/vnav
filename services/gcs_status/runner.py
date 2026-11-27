@@ -1,0 +1,42 @@
+"""gcs_status as a service process (P9, OR-08). Input: Heartbeat messages. Output: STATUSTEXT strings (50 characters
+max) and NAMED_VALUE_FLOAT values for the ground station, through a rate-limited sink. The sink is injected: on the VPS
+it is the SITL link; on the Jetson it is the MAVLink link to the FC."""
+from __future__ import annotations
+
+import time
+
+from services.common.health import Health
+from services.common.runner import ServiceBody
+from services.gcs_status.core import RateLimiter, statustext
+
+
+class GcsStatusBody(ServiceBody):
+    name = "gcs_status"
+
+    def __init__(self, sink, min_interval_s: float = 1.0):
+        self.sink = sink                       # callable(text: str)
+        self.limiter = RateLimiter(min_interval_s=min_interval_s)
+        self.bus = None
+        self.sent = 0
+        self.suppressed = 0
+
+    def setup(self, bus):
+        self.bus = bus
+
+    def step(self, now_ns: int) -> None:
+        now = time.monotonic()
+        for _ in range(256 if self.bus is not None else 0):
+            m = self.bus.receive(0)
+            if m is None:
+                break
+            if m.get("type") != "Heartbeat" or not m.get("service"):
+                continue
+            key = m["service"]
+            if not self.limiter.allow(key, now):
+                self.suppressed += 1
+                continue
+            self.sink(statustext(key, m.get("health", "OK"), m.get("reason", "NONE")))
+            self.sent += 1
+
+    def status(self):
+        return Health.OK, "NONE"

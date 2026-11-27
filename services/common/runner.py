@@ -55,8 +55,11 @@ class Runner:
         self.steps = 0
 
     # --- public helpers for the body --------------------------------------------------------------
-    def publish(self, msg_type: str, body: dict) -> int:
-        return self.pub.send(msg_type, body, health=self.health.value, reason=self.reason)
+    def publish(self, msg_type: str, body: dict, health: str | None = None, reason: str | None = None) -> int:
+        """Publish a message. health/reason default to this service's current state."""
+        h = health if health is not None else self.health.value
+        r = reason if reason is not None else self.reason
+        return self.pub.send(msg_type, body, health=h, reason=r)
 
     def receive(self, timeout_ms: int = 0) -> dict | None:
         return self.sub.recv(timeout_ms) if self.sub else None

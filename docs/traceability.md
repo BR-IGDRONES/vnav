@@ -30,7 +30,7 @@ Requirement -> design section -> test ID -> status. Source: `docs/requirements.m
 | SR-06 | system_design §6 | T-SR-06 | DESIGNED | yes |
 | SR-07 | system_design §2 | T-SR-07 | DESIGNED |  |
 | SR-08 | benchmark_suite §3 | T-SR-08 (bench) | DESIGNED | yes |
-| SR-09 | system_design §3 | T-SR-09-F1..F22 | DESIGNED |  |
+| SR-09 | system_design §3 | T-SR-15 to T-SR-36 (one per failure row) | DESIGNED |  |
 | SR-10 | production_readiness P2 | T-SR-10 | DESIGNED |  |
 | SR-11 | production_readiness P4 | T-SR-11 | DESIGNED |  |
 | SR-12 | architecture §12 | T-SR-12 | DESIGNED |  |

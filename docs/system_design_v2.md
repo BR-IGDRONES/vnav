@@ -38,28 +38,28 @@ Each row needs: detection, our action, FC action, operator message, a test (SITL
 
 | # | Failure | Detection | Our action | FC action | Operator message | Test |
 |---|---|---|---|---|---|---|
-| F1 | No VPS match for a long time | no accepted fix for coast limit | L1, then L2 | EKF uses GPS_INPUT with growing accuracy, then dead reckoning | "VPS lost: coasting" | SITL fault injection (drop fixes) |
-| F2 | Wrong VPS match (look-alike) | protection level, PnP residuals, consistency with VIO and flight memory | exclude fix (fault exclusion) | none directly; output not affected | "Rejected fix (look-alike)" | honest sim: look-alike map |
-| F3 | VIO failure (tracking lost, few features) | feature count, residuals, IMU/vision consistency | L1 with VIO flag off | GPS_INPUT stops if no valid estimate | "VIO lost" | injected VIO fault |
-| F4 | Camera fault (no frames, stall) | frame sequence, timestamps | VIO and VPS off; L4 if long | dead reckoning after `FS_DR_TIMEOUT` | "Camera fault" | capture fault injection |
-| F5 | Camera blocked, clouds, fog, dirt | sharpness gate, brightness, feature count | VPS off; L1 | none directly | "Image quality low" | synthetic degradations |
-| F6 | IMU fault | rate and timestamp check, consistency | VIO off; L4 | dead reckoning from FC IMU | "IMU fault" | injected IMU fault |
-| F7 | Service crash (any) | systemd watchdog, heartbeat | supervisor restarts it; others continue | depends on the service: VPS → L1; fusion → L4 | "Service restarted" | kill test per service |
-| F8 | Jetson reboot mid-flight | boot without a clean shutdown marker | resume from the state file; L3 until confirmed | GPS_INPUT stops during reboot; EKF dead reckoning | "Companion rebooted" | reboot injection in SITL |
-| F9 | MAVLink link loss | no heartbeat from FC or GCS | keep navigating; log; notify | FC GCS failsafe per config | "Link lost" | link drop injection |
-| F10 | FC reboot | FC heartbeat gap, time sync reset | re-sync time; resend GPS_INPUT | EKF restarts | "FC rebooted" | FC restart in SITL |
-| F11 | Clock jump | monotonic vs wall-clock check | use monotonic only; log | none | "Clock jump" | clock injection |
-| F12 | Rangefinder out of range or spikes | range limits, median filter, jump check | AGL from barometer and DEM | none | "AGL source changed" | rangefinder fault injection |
-| F13 | Outside the camera envelope | altitude and speed vs profile band | VPS off | none | "Outside envelope" | mission check test |
-| F14 | Thermal throttling or overload | temperature, frame rate, latency | shed load: VPS rate first, then recording; never the fast path | none | "Load shed" | soak with load |
-| F15 | Map edge | route outside the package | VPS off at the edge | none | "Map edge" | route check test |
-| F16 | Stale map | map date vs mission | warn at pre-flight; VPS on with warning | none | "Map older than limit" | pre-flight test |
-| F17 | DEM error | DEM check at pre-flight; AGL vs barometer disagreement | DEM not used; barometer and rangefinder | none | "DEM check failed" | DEM fault injection |
-| F18 | GPS spoofing (vision vs GPS beyond the protection level) | consistency check | GPS excluded from our reference; warn | EKF GPS check (`EK3_GPS_CHECK`) | "GPS inconsistent" | spoofing injection (SITL) |
-| F19 | GPS returning | GPS quality back | re-check consistency before use | source switch with no jump (§6) | "GPS back" | GPS return test |
-| F20 | Low battery during recovery | battery telemetry | prefer return or land | ArduPilot battery failsafe | "Battery low" | battery injection |
-| F21 | Geofence | geofence breach | none | ArduPilot geofence | "Geofence" | geofence test |
-| F22 | Disk full | free space check | stop recording; keep navigating | none | "Disk low" | disk fill test |
+| F1 | No VPS match for a long time | no accepted fix for coast limit | L1, then L2 | EKF uses GPS_INPUT with growing accuracy, then dead reckoning | "VPS lost: coasting" | T-SR-15: SITL fault injection (drop fixes) |
+| F2 | Wrong VPS match (look-alike) | protection level, PnP residuals, consistency with VIO and flight memory | exclude fix (fault exclusion) | none directly; output not affected | "Rejected fix (look-alike)" | T-SR-16: honest sim: look-alike map |
+| F3 | VIO failure (tracking lost, few features) | feature count, residuals, IMU/vision consistency | L1 with VIO flag off | GPS_INPUT stops if no valid estimate | "VIO lost" | T-SR-17: injected VIO fault |
+| F4 | Camera fault (no frames, stall) | frame sequence, timestamps | VIO and VPS off; L4 if long | dead reckoning after `FS_DR_TIMEOUT` | "Camera fault" | T-SR-18: capture fault injection |
+| F5 | Camera blocked, clouds, fog, dirt | sharpness gate, brightness, feature count | VPS off; L1 | none directly | "Image quality low" | T-SR-19: synthetic degradations |
+| F6 | IMU fault | rate and timestamp check, consistency | VIO off; L4 | dead reckoning from FC IMU | "IMU fault" | T-SR-20: injected IMU fault |
+| F7 | Service crash (any) | systemd watchdog, heartbeat | supervisor restarts it; others continue | depends on the service: VPS → L1; fusion → L4 | "Service restarted" | T-SR-21: kill test per service |
+| F8 | Jetson reboot mid-flight | boot without a clean shutdown marker | resume from the state file; L3 until confirmed | GPS_INPUT stops during reboot; EKF dead reckoning | "Companion rebooted" | T-SR-22: reboot injection in SITL |
+| F9 | MAVLink link loss | no heartbeat from FC or GCS | keep navigating; log; notify | FC GCS failsafe per config | "Link lost" | T-SR-23: link drop injection |
+| F10 | FC reboot | FC heartbeat gap, time sync reset | re-sync time; resend GPS_INPUT | EKF restarts | "FC rebooted" | T-SR-24: FC restart in SITL |
+| F11 | Clock jump | monotonic vs wall-clock check | use monotonic only; log | none | "Clock jump" | T-SR-25: clock injection |
+| F12 | Rangefinder out of range or spikes | range limits, median filter, jump check | AGL from barometer and DEM | none | "AGL source changed" | T-SR-26: rangefinder fault injection |
+| F13 | Outside the camera envelope | altitude and speed vs profile band | VPS off | none | "Outside envelope" | T-SR-27: mission check test |
+| F14 | Thermal throttling or overload | temperature, frame rate, latency | shed load: VPS rate first, then recording; never the fast path | none | "Load shed" | T-SR-28: soak with load |
+| F15 | Map edge | route outside the package | VPS off at the edge | none | "Map edge" | T-SR-29: route check test |
+| F16 | Stale map | map date vs mission | warn at pre-flight; VPS on with warning | none | "Map older than limit" | T-SR-30: pre-flight test |
+| F17 | DEM error | DEM check at pre-flight; AGL vs barometer disagreement | DEM not used; barometer and rangefinder | none | "DEM check failed" | T-SR-31: DEM fault injection |
+| F18 | GPS spoofing (vision vs GPS beyond the protection level) | consistency check | GPS excluded from our reference; warn | EKF GPS check (`EK3_GPS_CHECK`) | "GPS inconsistent" | T-SR-32: spoofing injection (SITL) |
+| F19 | GPS returning | GPS quality back | re-check consistency before use | source switch with no jump (§6) | "GPS back" | T-SR-33: GPS return test |
+| F20 | Low battery during recovery | battery telemetry | prefer return or land | ArduPilot battery failsafe | "Battery low" | T-SR-34: battery injection |
+| F21 | Geofence | geofence breach | none | ArduPilot geofence | "Geofence" | T-SR-35: geofence test |
+| F22 | Disk full | free space check | stop recording; keep navigating | none | "Disk low" | T-SR-36: disk fill test |
 
 ## 4. ArduPilot configuration plan
 

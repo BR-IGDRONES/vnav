@@ -8,6 +8,8 @@ Give a multicopter a trustworthy absolute position, with calibrated uncertainty 
 
 ## 2. Altitude-adaptive modes
 
+Band limits (T, A, B, C) are FINAL in the v2 brief and are not re-opened without benchmark data.
+
 | Band | Altitude AGL | Position source | VPS | Notes |
 |---|---|---|---|---|
 | T | take-off to about 150 m | range-aided VIO + rangefinder + known start point | off | No map match below the VPS lower limit of the active profile |
@@ -91,7 +93,7 @@ GTSAM is BSD (VERIFIED). Its bundled MPL-2 parts need care at redistribution (`d
 
 ## 11. Flight memory
 
-- Keyframes every 20-50 m, plus the take-off point.
+- Keyframes every 20-50 m (**target**, from the v2 brief), plus the take-off point.
 - GPS-tagged keyframes are absolute fixes. Non-GPS keyframes are loop-closure constraints only.
 - Same verification as VPS fixes.
 - Multi-flight library, and teach-and-repeat return.
@@ -125,7 +127,7 @@ Each service has a heartbeat, a health state, graceful degradation, a systemd re
 - Shared-memory ring buffer for images (zero copy).
 - Measure the IPC cost. If the fast path (capture to GPS_INPUT) misses its budget, co-locate vio, fusion and fc_bridge in one process with the same module boundaries, and record the decision with numbers.
 
-## 15. Latency budget (per stage, Jetson)
+## 15. Latency budget (per stage, Jetson) — **all values are targets**, measured in Phase 4 and on the Jetson
 
 | Stage | Target |
 |---|---|

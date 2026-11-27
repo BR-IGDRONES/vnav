@@ -37,28 +37,28 @@ Each row: cause, effect, detection, our action, FC action (as in the failure mat
 
 | # | Failure | Effect | Detection | Our action | FC action | Sev | Like (target) | Residual | Test (planned) |
 |---|---|---|---|---|---|---|---|---|---|
-| F1 | No VPS match for a long time | position drifts | no accepted fix for the coast limit | L1, then L2 | EKF GPS_INPUT growing accuracy, then dead reckoning | S3 | L3 | A | T-SR-09-F1 |
-| F2 | Wrong VPS match (look-alike) | wrong position, if accepted | protection level, PnP residual, memory check | exclude the fix | none | S1 | L2 | R until benchmark wrong fixes = 0 | T-SR-09-F2 (honest sim look-alike) |
-| F3 | VIO failure | drift, no VIO flag | feature count, residuals | L1, VIO flag off | GPS_INPUT stops if no estimate | S2 | L3 | A | T-SR-09-F3 |
-| F4 | Camera fault (no frames) | VIO and VPS starve | frame sequence check | VIO and VPS off; L4 if long | dead reckoning after FS_DR_TIMEOUT | S2 | L2 | A | T-SR-09-F4 |
-| F5 | Blocked camera, cloud, fog, dirt | VPS fails, may give wrong fix | sharpness and brightness gate, feature count | VPS off, L1 | none | S3 | L3 | A (wrong fix covered by F2 gate) | T-SR-09-F5 (synthetic degradation) |
-| F6 | IMU fault | VIO wrong | rate and timestamp check | VIO off, L4 | dead reckoning from FC IMU | S2 | L2 | A | T-SR-09-F6 |
-| F7 | Service crash | depends on service (see §1) | watchdog, heartbeat | supervisor restarts; others continue | per §1 | S2 | L3 | A after restart test | T-SR-09-F7 (kill test each service) |
-| F8 | Jetson reboot mid-flight | position lost during boot | boot without clean shutdown marker | resume from state file, L3 until confirmed | GPS_INPUT stops; dead reckoning | S2 | L2 | R (state file must be tested) | T-SR-09-F8 |
-| F9 | MAVLink link loss | no GPS_INPUT; no GCS | heartbeat timeout | keep navigating; log | GCS failsafe per config | S2 | L3 | A | T-SR-09-F9 |
-| F10 | FC reboot | EKF restarts | FC heartbeat gap, time sync reset | re-sync; resend GPS_INPUT | EKF restart | S2 | L2 | A | T-SR-09-F10 |
-| F11 | Clock jump | timestamps wrong | monotonic vs wall-clock check | use monotonic only; log | none | S3 | L2 | A | T-SR-09-F11 |
-| F12 | Rangefinder out of range or spikes | AGL wrong, scale wrong | range limit, median filter, jump check | AGL from baro and DEM | none | S3 | L3 | A | T-SR-09-F12 |
-| F13 | Outside the camera envelope | VPS geometry wrong | altitude and speed vs profile band | VPS off | none | S3 | L3 | A | T-SR-14 |
-| F14 | Thermal throttle or overload | latency rises | temperature, frame rate, latency | shed VPS rate, then recording; never fast path | none | S2 | L3 | R until Jetson soak | T-SR-13 (Jetson soak) |
-| F15 | Map edge | no VPS coverage | route check | VPS off at the edge | none | S3 | L2 | A (route check) | T-IR-04 |
-| F16 | Stale map | older imagery, wrong features | map date vs limit | warn at pre-flight; VPS on with warning | none | S3 | L2 | A | T-IR-04 |
-| F17 | DEM error | AGL and ray casting wrong | DEM check, AGL vs baro disagreement | DEM not used; baro and rangefinder | none | S2 | L2 | R until DEM check tested | T-IR-04 (DEM check) |
-| F18 | GPS spoofing | wrong GPS used by FC | vision vs GPS beyond protection level | exclude GPS from our reference; warn | EKF GPS check (EK3_GPS_CHECK) | S1 | L2 | R (depends on the EKF check and the switch rule) | T-SR-09-F18 (SITL spoof) |
-| F19 | GPS returns | source switch may jump | GPS quality back | consistency check before use | switch with no jump (smoothness) | S3 | L2 | A after jump test | T-SR-06 |
-| F20 | Low battery during recovery | no time to recover | battery telemetry | prefer return or land | ArduPilot battery failsafe | S2 | L2 | A | T-SR-09-F20 |
-| F21 | Geofence breach | aircraft leaves area | geofence | none | ArduPilot geofence | S2 | L2 | A (ArduPilot) | T-SR-09-F21 |
-| F22 | Disk full | log loss | disk check | stop recording; navigate | none | S4 | L3 | A | T-SR-13 |
+| F1 | No VPS match for a long time | position drifts | no accepted fix for the coast limit | L1, then L2 | EKF GPS_INPUT growing accuracy, then dead reckoning | S3 | L3 | A | T-SR-15 |
+| F2 | Wrong VPS match (look-alike) | wrong position, if accepted | protection level, PnP residual, memory check | exclude the fix | none | S1 | L2 | R until benchmark wrong fixes = 0 | T-SR-16 |
+| F3 | VIO failure | drift, no VIO flag | feature count, residuals | L1, VIO flag off | GPS_INPUT stops if no estimate | S2 | L3 | A | T-SR-17 |
+| F4 | Camera fault (no frames) | VIO and VPS starve | frame sequence check | VIO and VPS off; L4 if long | dead reckoning after FS_DR_TIMEOUT | S2 | L2 | A | T-SR-18 |
+| F5 | Blocked camera, cloud, fog, dirt | VPS fails, may give wrong fix | sharpness and brightness gate, feature count | VPS off, L1 | none | S3 | L3 | A (wrong fix covered by F2 gate) | T-SR-19 |
+| F6 | IMU fault | VIO wrong | rate and timestamp check | VIO off, L4 | dead reckoning from FC IMU | S2 | L2 | A | T-SR-20 |
+| F7 | Service crash | depends on service (see §1) | watchdog, heartbeat | supervisor restarts; others continue | per §1 | S2 | L3 | A after restart test | T-SR-21 |
+| F8 | Jetson reboot mid-flight | position lost during boot | boot without clean shutdown marker | resume from state file, L3 until confirmed | GPS_INPUT stops; dead reckoning | S2 | L2 | R (state file must be tested) | T-SR-22 |
+| F9 | MAVLink link loss | no GPS_INPUT; no GCS | heartbeat timeout | keep navigating; log | GCS failsafe per config | S2 | L3 | A | T-SR-23 |
+| F10 | FC reboot | EKF restarts | FC heartbeat gap, time sync reset | re-sync; resend GPS_INPUT | EKF restart | S2 | L2 | A | T-SR-24 |
+| F11 | Clock jump | timestamps wrong | monotonic vs wall-clock check | use monotonic only; log | none | S3 | L2 | A | T-SR-25 |
+| F12 | Rangefinder out of range or spikes | AGL wrong, scale wrong | range limit, median filter, jump check | AGL from baro and DEM | none | S3 | L3 | A | T-SR-26 |
+| F13 | Outside the camera envelope | VPS geometry wrong | altitude and speed vs profile band | VPS off | none | S3 | L3 | A | T-SR-27 |
+| F14 | Thermal throttle or overload | latency rises | temperature, frame rate, latency | shed VPS rate, then recording; never fast path | none | S2 | L3 | R until Jetson soak | T-SR-28 |
+| F15 | Map edge | no VPS coverage | route check | VPS off at the edge | none | S3 | L2 | A (route check) | T-SR-29 |
+| F16 | Stale map | older imagery, wrong features | map date vs limit | warn at pre-flight; VPS on with warning | none | S3 | L2 | A | T-SR-30 |
+| F17 | DEM error | AGL and ray casting wrong | DEM check, AGL vs baro disagreement | DEM not used; baro and rangefinder | none | S2 | L2 | R until DEM check tested | T-SR-31 |
+| F18 | GPS spoofing | wrong GPS used by FC | vision vs GPS beyond protection level | exclude GPS from our reference; warn | EKF GPS check (EK3_GPS_CHECK) | S1 | L2 | R (depends on the EKF check and the switch rule) | T-SR-32 |
+| F19 | GPS returns | source switch may jump | GPS quality back | consistency check before use | switch with no jump (smoothness) | S3 | L2 | A after jump test | T-SR-33 |
+| F20 | Low battery during recovery | no time to recover | battery telemetry | prefer return or land | ArduPilot battery failsafe | S2 | L2 | A | T-SR-34 |
+| F21 | Geofence breach | aircraft leaves area | geofence | none | ArduPilot geofence | S2 | L2 | A (ArduPilot) | T-SR-35 |
+| F22 | Disk full | log loss | disk check | stop recording; navigate | none | S4 | L3 | A | T-SR-36 |
 
 ## 3. Summary of residual risk
 

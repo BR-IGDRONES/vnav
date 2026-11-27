@@ -46,7 +46,7 @@ Labels: targets (`(target)`) are proposals measured in Phase 4. Nothing here is 
 | SR-06 | Output position shall not jump by more than the smoothness limit in one tick (target: to be measured in A6; the S-2 case of 18.2 m must fail). | system_design §6 | T-SR-06 | DESIGNED |
 | SR-07 | Every output shall carry a horizontal protection level; a protection level above the alert limit shall drop health at once. | system_design §2 | T-SR-07 | DESIGNED |
 | SR-08 | Coverage of the reported 95 % ellipse shall be at least 90 % over the route; NEES shall not be far below 2 without cause. | benchmark_suite §3 | T-SR-08 (bench) | DESIGNED |
-| SR-09 | The system shall detect a camera fault, IMU fault, VIO failure, service crash, link loss, FC reboot and clock jump, and act as in the failure matrix. | system_design §3 | T-SR-09-F1..F22 | DESIGNED |
+| SR-09 | The system shall detect a camera fault, IMU fault, VIO failure, service crash, link loss, FC reboot and clock jump, and act as in the failure matrix. | system_design §3 | T-SR-15 to T-SR-36 (one per failure row) | DESIGNED |
 | SR-10 | The system shall not start a flight unless the pre-flight built-in test passes (no-go on any failed check). | production_readiness P2 | T-SR-10 | DESIGNED |
 | SR-11 | The system shall keep navigating through a non-critical service crash and report it. | production_readiness P4 | T-SR-11 | DESIGNED |
 | SR-12 | The Run-Time Assurance monitor shall be independent of the complex pipeline (a simple monitor and ArduPilot's own failsafes). | architecture §12 | T-SR-12 | DESIGNED |

@@ -1,4 +1,50 @@
-# Today in plain language (26 Nov 2026)
+# Today in plain language (27 Nov 2026)
+
+Status: 27 Nov 2026. Demo-v4 is **pending** (dry-run and tag are updated at the end of this file). Everything below is simulation or synthetic unless stated.
+
+## What changed today
+- **Soak finished.** 35 simulated cases. The 30 nominal flights all completed the 1.8 km route. None fell into the EKF failsafe. The earlier single failsafe (S-1) is marked "fixed, monitored", not "proven": see the honest note below.
+- **Code consolidated.** One closed-loop runner and one particle filter are now on dev. The old versions are in `archive/`. A check from the merged code gave the same result as the soak (within run-to-run variation).
+- **OpenVINS evaluated (not in the pipeline).** Accuracy and timing numbers below. Labelled clearly: the accuracy run is the built-in simulator feeding feature points, and the timing run uses synthetic images with a simulated IMU.
+- **OV9281 exposure read-back.** The camera's exposure (681) and gain (100) are read at the start of each run. The units of the exposure value are **not yet verified**, so the exposure control must not be used for flight.
+- **Linger enabled** (`loginctl enable-linger jetson`, verified `Linger=yes`). Long runs started as systemd user units now survive a session end.
+
+## Numbers
+**Simulation soak (SITL, synthetic world, VIO error model, calculated 2.8 mm profile)**
+- Nominal, 30 cases: route complete 30 of 30; EKF failsafe 0 of 30.
+- Seed-1 short cases: 5 of 5 complete.
+- Filter coverage of the 95 % ellipse: minimum 90.8 %, median 100 %. Mean NEES (nominal) median 1.31, range 0.79–3.34.
+- Honest note: if the failsafe rate were 7 % per flight, 0 in 30 would still happen about 11 % of the time (0.93^30). So 0 of 30 is evidence that the cause was found and removed (truth-position jumps, fix S-3), not a proof. The failsafe count stays in every future run.
+
+**Consolidation check** (one case rerun from merged dev, seed 1, heading 1.0°): route 965 ticks vs 966 before; mean NEES 1.42 vs 1.43; coverage 100 % both; filter median error 0.50 vs 0.51 m.
+
+**OpenVINS (built-in simulator, feature points, not images; ov_eval, ATE)**
+- Position RMSE 0.045 m (no alignment), 0.029 m (position+yaw alignment).
+- Orientation RMSE 0.18° (no alignment), 0.15° (aligned).
+- Caveat: the filter starts from ground truth, so this is not a cold-start test.
+
+**OpenVINS (synthetic 1280×800 images, simulated 200 Hz IMU, 20 Hz camera, one CPU thread)**
+- Per-frame time after initialisation: median 23.6 ms, p99 27.0 ms, max 45.9 ms. Budget 50 ms.
+- Initialisation (one-time): frames before it up to 68 ms.
+- Peak memory 51 MB. Estimated real-time load about 0.47 of one core.
+- Not a real camera or IMU; the rotation direction used for initialisation is not checked against the true geometry.
+
+## What is still open
+- Filter uncertainty: still too wide at 50 % and 75 % removal (re-fit on real flight data).
+- S-2: 18 m EKF step when fixes resume after 30 s loss (step test postponed).
+- S-1b: dataflash logging stops at 352.5 s in one run (plan: a logging-health check in the runner).
+- OV9281 exposure units: not verified (mains-flicker method in `docs/exposure_units.md`).
+- Lens focal length: pending the operator's lens answer.
+- OpenVINS: not in the pipeline. Real IMU rate, noise, camera-IMU extrinsics and time offset are all needed first (`docs/openvins_install_record.md` §3d).
+- IMX477 is not connected (bench camera only).
+
+## Next steps
+1. Test-site day: own orthomosaic mapping flight, then a downward test flight with per-frame GPS, then real-footage VPS (`docs/next_phase_plan.md`).
+2. IMU decision for OpenVINS: bench test with props off, receive-only, of the Cube Orange+ MAVLink IMU versus a dedicated IMU.
+3. Shadow-flight hardware: NVMe, vibration-isolated mount, flight-grade Jetson power, FC UART link, rangefinder.
+4. Automatic camera calibration (chart calibration as fallback).
+
+# Previous day: 26 Nov 2026
 
 Status: FINAL for 26 Nov 2026 (demo-v2 NOT tagged: the merge condition is not met, see the EOD report).
 

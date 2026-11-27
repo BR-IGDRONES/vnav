@@ -1,4 +1,26 @@
-# Results summary (simulation only, 24-25 Nov 2026)
+# Results summary (simulation and synthetic only, 24-27 Nov 2026)
+
+## 27 Nov 2026: soak, consolidation, OpenVINS, exposure read-back
+
+Labels: SITL, synthetic world, VIO error model (not image VIO), calculated 2.8 mm profile for the flight runs. OpenVINS numbers carry their own labels in the table. Nothing was sent to a flight controller. Full records: `docs/health_board.md`, `docs/openvins_install_record.md`, `docs/exposure_units.md`.
+
+| Test | Result | Key numbers | Label |
+|---|---|---|---|
+| Soak, nominal (30 cases) | Route complete 30 of 30; EKF failsafe 0 of 30 | Coverage min 90.8 %, median 100 %; mean NEES median 1.31 (range 0.79–3.34) | SITL, synthetic world, VIO error model |
+| Soak, seed-1 short (5 cases) | Complete 5 of 5 | — | same |
+| Consolidation check (1 case, seed 1, heading 1.0°) | Matches the soak within run-to-run variation | route 965 vs 966 ticks; NEES 1.42 vs 1.43; coverage 100 % both; filter median error 0.50 vs 0.51 m | same |
+| S-1 EKF failsafe | "Fixed, monitored" (not proven) | 0 of 30 is also what a 7 % failure rate gives 11 % of the time; the evidence is the cause found and removed (S-3, truth-position jumps) plus the soak | same |
+| OpenVINS accuracy (ov_eval, ATE) | Position RMSE 0.045 m (none) / 0.029 m (posyaw); orientation RMSE 0.18° / 0.15° | Built-in simulator, **feature points, not images**; filter starts from ground truth | OpenVINS built-in simulator, feature points, not images |
+| OpenVINS timing | Per frame after init: median 23.6 ms, p99 27.0 ms, max 45.9 ms (budget 50 ms at 20 Hz); peak RSS 51 MB | 1280×800 synthetic frames, 200 Hz simulated IMU, one thread, 90 s simulated | OpenVINS, synthetic images, simulated IMU |
+| OV9281 exposure read-back | Exposure 681, gain 100 read at run start | Units **not verified**; do not use the exposure control for flight | OV9281 (uncalibrated) |
+
+**What this says, plainly**
+- The 30 nominal soak flights are the best evidence so far that the failsafe no longer fires in nominal flight. It is not a statistical proof; the failsafe count continues in every run.
+- The filter's uncertainty is still not a pass at high removal; the consolidated code reproduces the earlier numbers but does not change that.
+- OpenVINS accuracy here is from its own simulator with feature points. It says the estimator core is working; it does not say how it performs on our camera. Its image timing (23.6 ms median per frame) fits the 50 ms budget on this board, but only on synthetic images and a simulated IMU.
+- OpenVINS needs real IMU rate and noise, camera-IMU extrinsics and time offset before it can be judged on our hardware (`docs/openvins_install_record.md` §3d).
+
+## Filter coverage, corrected metric (25 Nov 2026)
 
 > **FILTER UNCERTAINTY: NOT A PASS.** Coverage of the 95 % ellipse is below the 90 % target in every run so far (MoP 9.2).
 > The accuracy fields sent to ArduPilot come from this uncertainty, so EKF3 currently trusts the position too much.

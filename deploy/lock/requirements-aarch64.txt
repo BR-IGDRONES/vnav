@@ -1,0 +1,3 @@
+# Per-architecture lock for the VNAV v2 venv (aarch64, Jetson). Filled by the Jetson session after its dry-run (docs/jetson_handoff.md). Not yet verified.
+pymavlink==2.4.50
+PyYAML==6.0.1

@@ -12,6 +12,8 @@ re-read those three first.
 - Nothing is sent to a real flight controller. No arming check and no failsafe is disabled. No secrets in git. No file over 50 MB.
 - Never move or delete a tag. Plain commit messages, no co-author trailer. Commit after each step; push after each stage.
 - Every result file records: code commit, mode (error-model or image VIO), boresight setting, speed-up, seed.
+- Before every push: `gh auth status` must show BR-IGDRONES as the active account; if not, `gh auth switch --hostname github.com --user BR-IGDRONES`.
+- Repo-local git identity: "IG Defence VNAV" <239567890+BR-IGDRONES@users.noreply.github.com>. Existing commits are not rewritten.
 - Parallel SITL lanes: up to 3, only when the speed headroom allows (sim time per wall time, measured and recorded).
 
 ## Time-box

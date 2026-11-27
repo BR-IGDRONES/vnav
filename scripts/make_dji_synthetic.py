@@ -43,9 +43,13 @@ def main():
     K = np.array([[F_PX, 0, (W - 1) / 2], [0, F_PX, (H - 1) / 2], [0, 0, 1.0]])
     enu = vnav_geo.LocalENU(LAT0, LON0, 0.0)
     vw_path = os.path.join(a.out, "flight.mp4")
+    # H.264 ('avc1') is preferred. The OpenCV 4.8 pip wheel has no H.264 encoder, so fall back to
+    # MPEG-4 part 2 ('mp4v') in the same .mp4 container. The file name does not change.
     writer = cv2.VideoWriter(vw_path, cv2.VideoWriter_fourcc(*"avc1"), a.fps, (W, H), isColor=False)
     if not writer.isOpened():
-        raise SystemExit("OpenCV H.264 writer not available")
+        writer = cv2.VideoWriter(vw_path, cv2.VideoWriter_fourcc(*"mp4v"), a.fps, (W, H), isColor=False)
+    if not writer.isOpened():
+        raise SystemExit("no OpenCV MP4 writer available (tried avc1, mp4v)")
     srt = []
     n = int(a.seconds * a.fps)
     for k in range(n):

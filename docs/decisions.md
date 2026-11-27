@@ -93,3 +93,11 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Decision: evidence counts as good for stepping up whenever it supports a level better than the current one. The
   confirmation time and minimum dwell still apply. Test: `TestRecoveryFromDeepLevel`.
 - Label: SITL 4.7.3, synthetic world, VPS machine.
+
+## D-010 Physical truth comes from SIM_STATE, not from GLOBAL_POSITION_INT (27 Nov 2026)
+- Evidence (run 12, `/srv/victim/sitl_work/gate_nominal12`): during the EKF failsafe the reported position jumped by
+  hundreds of metres within one second (for example 106 m, then -212 m, then -254 m), while the view-based estimate
+  stayed near 106 m. GLOBAL_POSITION_INT is the autopilot's own EKF estimate, so it is not the physical position.
+- Decision: the camera view, the VPS truth and the logged truth come from SIM_STATE (physical lat/lon as int32, AGL =
+  altitude minus home altitude), as the v1 closed loop does. GLOBAL_POSITION_INT is used only as the flight time base.
+- Label: SITL 4.7.3, VPS.

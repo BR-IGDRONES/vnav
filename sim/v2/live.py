@@ -2,7 +2,7 @@
 """Closed-loop v2 run against ArduCopter 4.7.3 SITL (SITL ONLY; never a real flight controller).
 
 Per tick (simulated time = SITL time, docs/decisions.md D-002):
-  truth (SITL GLOBAL_POSITION_INT, 10 Hz) -> camera view rendered from truth (synthetic world, honest differences)
+  truth (SITL SIM_STATE, physical position, 10 Hz) -> camera view rendered from truth (synthetic world, honest differences)
   -> VIO: interim flow in flight; on the ground the autopilot's own landed state gives a zero-motion reading
      (EXTENDED_SYS_STATE.landed_state, so the vehicle is not assumed static from the image)
   -> VPS: SIFT against the map window around the prior, verified (once per second, inside the band only)
@@ -62,10 +62,11 @@ class Link:
         self.armed = False
         self.landed = None
         self.mode = None
-        self.truth = None      # latest (e, n, agl, t_boot_s) in ENU about HOME
+        self.truth = None      # latest (e, n, agl, t_boot_s) in ENU about HOME: from SIM_STATE
+        self.t_boot = None
 
     def pump(self, timeout: float, enu: LocalENU):
-        """Read messages for up to timeout seconds; update truth on each GLOBAL_POSITION_INT."""
+        """Read messages for up to timeout seconds; update truth on each SIM_STATE (GLOBAL_POSITION_INT is the EKF estimate; it is the time base only)."""
         end = time.time() + timeout
         while True:
             msg = self.m.recv_match(blocking=True, timeout=max(0.001, end - time.time()))
@@ -73,8 +74,14 @@ class Link:
                 return
             t = msg.get_type()
             if t == "GLOBAL_POSITION_INT":
-                e, n, _ = enu.to_enu(msg.lat / 1e7, msg.lon / 1e7, 0.0)
-                self.truth = (e, n, msg.relative_alt / 1000.0, msg.time_boot_ms / 1000.0)
+                # time base only. Its position is the autopilot's EKF estimate, NOT the physical position
+                self.t_boot = msg.time_boot_ms / 1000.0
+            elif t == "SIM_STATE":
+                # physical truth from the simulator (v1 closed loop does the same). int32 lat/lon for precision.
+                e, n, _ = enu.to_enu(msg.lat_int / 1e7, msg.lon_int / 1e7, 0.0)
+                agl = msg.alt - HOME[2]
+                if self.t_boot is not None:
+                    self.truth = (e, n, agl, self.t_boot)
             elif t == "HEARTBEAT":
                 self.armed = bool(msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
                 self.mode = msg.custom_mode
@@ -208,7 +215,9 @@ def main():
         m.mav.setup_signing_send(m.target_system, m.target_component, list(key), tkey)
         m.setup_signing(bytearray(key), initial_timestamp=tkey)
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
-                                0, 33, 100000, 0, 0, 0, 0, 0)     # GLOBAL_POSITION_INT 10 Hz
+                                0, 33, 100000, 0, 0, 0, 0, 0)     # GLOBAL_POSITION_INT 10 Hz (time base)
+        m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
+                                0, 107, 100000, 0, 0, 0, 0, 0)    # SIM_STATE 10 Hz (physical truth)
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
                                 0, 245, 500000, 0, 0, 0, 0, 0)    # EXTENDED_SYS_STATE 2 Hz (landed state)
         lock = threading.Lock()

@@ -1,0 +1,100 @@
+"""sim_bridge (simulator only, D-026): owns SITL port 2 (TCP 5762). Reads SIM_STATE (physical truth) and
+GLOBAL_POSITION_INT (time base only) and publishes SimTruth {t_s, e, n, agl} on the SIMULATOR bus. Truth never goes on the
+flight bus. SITL only; never a flight controller."""
+from __future__ import annotations
+
+import os
+import time
+import sys
+
+from services.common.health import Health
+from services.common.service import Service
+from vnav_core.frames import LocalENU
+
+HOME = (-35.363261, 149.165230, 584.0)
+MSG_SIM_STATE = 108
+MSG_GLOBAL_POSITION_INT = 33
+
+
+class SimBridgeBody(Service):
+    name = "sim"
+
+    def __init__(self, link, home=HOME):
+        super().__init__()
+        self.link = link
+        self.enu = LocalENU(home[0], home[1], home[2])
+        self.home_alt = home[2]
+        self.t_boot = None
+        self.truth_count = 0
+
+    def step(self, now_ns: int) -> None:
+        for kind, f in self.link.pump():
+            if kind == "GLOBAL_POSITION_INT":
+                self.t_boot = f["t_boot_s"]            # time base only; its position is the EKF estimate
+            elif kind == "SIM_STATE" and self.t_boot is not None:
+                e, n, _ = self.enu.to_enu(f["lat"], f["lon"], 0.0)
+                agl = f["alt"] - self.home_alt
+                self.truth_count += 1
+                self.publish("SimTruth", {"t_s": self.t_boot, "e": e, "n": n, "agl": agl})
+
+    def assess(self):
+        if self.truth_count == 0:
+            return Health.DEGRADED, "NO_INPUT"
+        return Health.OK, "NONE"
+
+
+class MavSimLink:
+    """Reads SIM_STATE and GLOBAL_POSITION_INT on one SITL link (port 2). Requests both at 10 Hz."""
+
+    def __init__(self, url: str, key: bytes | None = None):
+        os.environ.setdefault("MAVLINK20", "1")
+        os.environ.setdefault("MAVLINK_DIALECT", "ardupilotmega")
+        from pymavlink import mavutil
+        from services.fc_bridge.core import sign_mavlink_link
+        mavutil.set_dialect("ardupilotmega")
+        self.m = mavutil.mavlink_connection(url, source_system=253, source_component=190)
+        self.m.wait_heartbeat(timeout=60)
+        if key is not None:
+            sign_mavlink_link(self.m, key, mavutil)     # SITL rejects unsigned commands once a key is set
+        self._seen = set()
+        self._last_req = -1e9
+        time.sleep(2.0)                # SITL needs the new link to settle before it accepts requests
+        self._request()
+
+    def _request(self):
+        """SITL drops the first stream request sent right after the heartbeat. Re-send until each message arrives."""
+        for mid in (MSG_SIM_STATE, MSG_GLOBAL_POSITION_INT):
+            if mid not in self._seen:
+                self.m.mav.command_long_send(self.m.target_system, self.m.target_component, 511, 0, mid, 100000,
+                                             0, 0, 0, 0, 0)
+        self._last_req = time.time()
+
+    def pump(self):
+        out = []
+        if time.time() - self._last_req >= 1.0 and len(self._seen) < 2:
+            self._request()
+        while True:
+            msg = self.m.recv_match(blocking=True, timeout=0.02)   # non-blocking reads miss SITL's stream here
+            if msg is None:
+                break
+            t = msg.get_type()
+            if t == "GLOBAL_POSITION_INT":
+                self._seen.add(MSG_GLOBAL_POSITION_INT)
+                out.append(("GLOBAL_POSITION_INT", {"t_boot_s": msg.time_boot_ms / 1000.0}))
+            elif t == "SIM_STATE":
+                self._seen.add(MSG_SIM_STATE)
+                out.append(("SIM_STATE", {"lat": msg.lat_int / 1e7, "lon": msg.lon_int / 1e7, "alt": msg.alt}))
+        return out
+
+
+def main() -> int:
+    from sim.v2.split.transport import SplitTransport
+    from services.fc_bridge.core import load_signing_key
+    key = load_signing_key(os.environ["VNAV_KEY_FILE"], repo_root=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
+    body = SimBridgeBody(MavSimLink(os.environ.get("VNAV_SIM_URL", "tcp:127.0.0.1:5762"), key))
+    body.attach(SplitTransport(os.environ["VNAV_SIM_BUS_DIR"], "sim", []))
+    return body.run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

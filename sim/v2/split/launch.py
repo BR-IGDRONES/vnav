@@ -1,0 +1,154 @@
+"""Launcher for the split runs (D-026). Starts SITL and each process of a stage as a NAMED systemd user unit
+(vnav-<tag>-<name>), waits for the flight link, runs the director in the foreground, collects each unit's journal, and
+stops every unit by name. Nothing is killed by PID or pattern. SITL only; never a flight controller.
+
+  python -m sim.v2.split.launch --stage s1 --tag s1a --out /srv/victim/sitl_work/split-s1a --seed 7
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+PY = "/srv/victim/venvs/vnav2/bin/python"
+BIN = "/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter"
+DEFAULTS = "/srv/victim/src/ardupilot-4.7.3/Tools/autotest/default_params/copter.parm"
+HOME = (-35.363261, 149.165230, 584.0)
+KEY_FILE = "/srv/victim/keys/sitl_test.key"
+
+# stage -> ordered process list: (unit suffix, module)
+STAGES = {
+    "s1": [("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
+           ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
+           ("fusion", "services.fusion"), ("recorder", "services.recorder")],
+}
+
+
+def _port_heartbeat(url: str, timeout: float) -> bool:
+    os.environ.setdefault("MAVLINK20", "1")
+    from pymavlink import mavutil
+    mavutil.set_dialect("ardupilotmega")
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            m = mavutil.mavlink_connection(url, source_system=251, source_component=190)
+            m.wait_heartbeat(timeout=3)
+            m.close()
+            return True
+        except Exception:  # noqa: BLE001
+            time.sleep(1)
+    return False
+
+
+def systemd_run(unit: str, cmd: list, env: dict, cwd: str) -> None:
+    args = ["systemd-run", "--user", f"--unit={unit}", "--collect", f"--working-directory={cwd}"]
+    for k, v in env.items():
+        args.append(f"--setenv={k}={v}")
+    subprocess.run(args + cmd, check=True, capture_output=True, text=True)
+
+
+def _listening(port: int) -> bool:
+    import socket
+    s = socket.socket()
+    s.settimeout(0.5)
+    try:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+    finally:
+        s.close()
+
+
+def wait_listening(port: int, timeout: float) -> bool:
+    """SITL opens its serial ports in order and only after the previous link is connected. Wait with a plain socket
+    check, never a MAVLink connection that closes again (that stalls SITL's port sequence)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if _listening(port):
+            return True
+        time.sleep(1)
+    return False
+
+
+def unit_state(unit: str) -> str:
+    r = subprocess.run(["systemctl", "--user", "show", unit, "--property=ActiveState"], capture_output=True, text=True)
+    return r.stdout.strip().split("=", 1)[-1]
+
+
+def stop_units(units: list) -> None:
+    for u in units:
+        subprocess.run(["systemctl", "--user", "stop", u], capture_output=True, text=True)
+
+
+def journal(unit: str, path: str) -> None:
+    r = subprocess.run(["journalctl", "--user", "-u", unit, "--no-pager", "-n", "400"], capture_output=True, text=True)
+    with open(path, "w") as f:
+        f.write(r.stdout + r.stderr)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stage", choices=sorted(STAGES), required=True)
+    ap.add_argument("--tag", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--cruise-agl", type=float, default=40.0)
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    uid = os.getuid()
+    base = f"/run/user/{uid}/vnav-{a.tag}"
+    fb, sb = os.path.join(base, "fb"), os.path.join(base, "sb")
+    for d in (fb, sb):
+        os.makedirs(d, exist_ok=True)
+    env = {"VNAV_RUN_ID": a.tag, "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
+           "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
+           "VNAV_FC_URL": "tcp:127.0.0.1:5760", "VNAV_SIM_URL": "tcp:127.0.0.1:5762",
+           "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
+           "MAVLINK_DIALECT": "ardupilotmega", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
+    sitl_unit = f"vnav-{a.tag}-sitl"
+    units = [sitl_unit]
+    result = {"tag": a.tag, "stage": a.stage, "seed": a.seed, "cruise_agl_m": a.cruise_agl,
+              "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "VIO ERROR MODEL",
+                         "split processes (D-026)", "not a flight result"]}
+    try:
+        sitl_dir = os.path.join(a.out, "sitl")
+        os.makedirs(sitl_dir, exist_ok=True)
+        systemd_run(sitl_unit, [BIN, "-S", "--model", "+", "--speedup", "1", "--home",
+                                f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", DEFAULTS, "-w", "-I0"],
+                    {}, sitl_dir)
+        # fc_bridge owns port 1 and stays connected: SITL opens ports 2 and 3 only after that link is up
+        # No socket probes on any SITL port: a probe connects and closes, and SITL's clock stops until a client holds port 1.
+        order = sorted(STAGES[a.stage], key=lambda sm: 0 if sm[0] == "fcbridge" else 1)
+        for suffix, module in order:
+            unit = f"vnav-{a.tag}-{suffix}"
+            units.append(unit)
+            systemd_run(unit, [PY, "-m", module], env, ROOT)
+            time.sleep(4.0)                              # fc_bridge connects and must stay connected
+            if suffix == "fcbridge" and "active" != unit_state(unit).lower():
+                raise RuntimeError("fc_bridge did not stay connected to SITL port 5760")
+        time.sleep(8)                                    # subscriptions connect before the flight
+        d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", "tcp:127.0.0.1:5763",
+                            "--out", os.path.join(a.out, "director.json"), "--cruise-agl", str(a.cruise_agl),
+                            "--key-file", KEY_FILE],
+                           cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
+                           timeout=1500)
+        result["director_rc"] = d.returncode
+        result["director_out"] = d.stdout[-800:] + d.stderr[-800:]
+        result["unit_states"] = {u: unit_state(u) for u in units}
+    except Exception as ex:  # noqa: BLE001
+        result["error"] = repr(ex)
+    finally:
+        for u in units:
+            journal(u, os.path.join(a.out, f"{u}.journal.txt"))
+        stop_units(units)
+        result["stopped_units"] = units
+        with open(os.path.join(a.out, "launch.json"), "w") as f:
+            json.dump(result, f, indent=2, default=str)
+        print(json.dumps({k: result.get(k) for k in ("director_rc", "error")}), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

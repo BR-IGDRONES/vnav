@@ -25,6 +25,7 @@ from .metrics import Metrics
 class Service:
     name = "service"
     subscribes: list = []          # publisher names this service receives from (ZeroMQ bus)
+    idle_sleep_s = 0.001           # yield the CPU between steps (sources are paced by their own clocks)
 
     def __init__(self, clock=None, heartbeat_s: float = 1.0):
         self.clock = clock
@@ -108,6 +109,8 @@ class Service:
             while not self._stop and not (should_stop and should_stop()):
                 self.step(self.now_ns())
                 steps += 1
+                if self.idle_sleep_s:
+                    time.sleep(self.idle_sleep_s)
                 now_s = time.monotonic()
                 if self.heartbeat_due(now_s):
                     self.heartbeat(now_s)
@@ -148,7 +151,7 @@ class BusTransport:
 
 
 ALL_SERVICES = ["capture", "imu", "vio", "vps", "map", "flight_memory", "recorder", "supervisor", "gcs_status",
-                "web_view", "fusion", "fc_bridge"]
+                "web_view", "fusion", "fc_bridge", "camera"]
 SIM = "sim"        # the harness on the VPS (simulated camera, IMU and SITL link); on the Jetson it is the drivers
 
 

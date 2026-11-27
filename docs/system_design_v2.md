@@ -96,7 +96,12 @@ Design consequences (P7):
 - The Jetson signs its outgoing MAVLink 2 messages with the same key and a link id, and must keep its own timestamp monotonic.
 - A signing test in SITL: set the key, check that unsigned GPS_INPUT is rejected on a non-zero channel, check that signed GPS_INPUT is accepted, and check that the key survives a restart.
 
-**To confirm on the built SITL (not yet done):** the GCS options parameter prefix (the `_OPTIONS` group is registered without its prefix in `GCS.cpp:66`; the full name is read from the SITL parameter list), and the Jetson side library (pymavlink signing API, `mavlink_signing`).
+**Confirmed on the built SITL (27 Nov 2026, `sim/results/sitl_checks_vps.json`):**
+- `SETUP_SIGNING` on link 0 while disarmed is accepted (no signing ERROR STATUSTEXT).
+- With the key set, an unsigned `COMMAND_LONG` on link 1 (TCP 5762) gets no `COMMAND_ACK`; a signed one with the same key gets an ACK. Signing is enforced.
+- The parameter names used in §4 exist in the 4.7.3 binary; `GPS_DELAY_MS` does not.
+
+**Not confirmed:** the parameter that holds the GCS options bit `MAVLINK2_SIGNING_DISABLED`. The parameter list shows no `SRn_OPTIONS` (the only match is `SRTL_OPTIONS`), so the name is unknown. Do not rely on this bit until it is read from the source with the parameter prefix or from the parameter list. The Jetson side (pymavlink `setup_signing`, bytearray key) is confirmed by the same test.
 
 RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes are never disabled to make a test pass.
 

@@ -1,0 +1,25 @@
+{
+  "label": "SITL, ArduCopter 4.7.3 binary, VPS. Parameter names and MAVLink 2 signing behaviour. Not a flight result. Not sent to any flight controller.",
+  "params": {
+    "GPS1_DELAY_MS": true,
+    "FS_DR_ENABLE": true,
+    "FS_DR_TIMEOUT": true,
+    "EK3_SRC1_POSXY": true,
+    "FS_EKF_ACTION": true,
+    "FS_EKF_THRESH": true,
+    "EK3_GPS_CHECK": true,
+    "EK3_SRC_OPTIONS": true,
+    "GPS1_TYPE": true,
+    "GPS_DELAY_MS (must be absent)": false
+  },
+  "signing": {
+    "setup_accepted": true,
+    "unsigned_command_acked": false,
+    "signed_command_acked": true
+  },
+  "passed": true,
+  "param_count": 1370,
+  "gcs_options_names": [
+    "SRTL_OPTIONS"
+  ]
+}

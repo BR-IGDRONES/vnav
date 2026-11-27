@@ -1,6 +1,48 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (27 Nov 2026, EOD)
+## RESUME HERE (VNAV v2, 27 Nov 2026)
+
+**Read first, then continue:** this section, `docs/architecture_v2.md` (Phase 1, not yet written), `docs/system_design_v2.md` (Phase 1, not yet written), and the v2 brief in the operator's message.
+
+**Machines:** VPS = code machine (`/srv/victim/vnav2`, branch `v2`). Jetson = target, pulls and tests only, installs nothing without approval. Machine record: `deploy/vps/setup.md`. Jetson packages: `deploy/jetson/required_packages.md`.
+
+**Phase table (v2):**
+
+| Phase | Title | Status |
+|---|---|---|
+| 0 | Setup and audit | ✅ Done 27 Nov 2026 (`docs/v2_audit.md`, `deploy/vps/setup.md`) |
+| 1 | Design (architecture_v2, system_design_v2, licences) | ▶️ Next. Licence checks first (no design decision may rest on an unverified licence) |
+| 2 | Clean repo and service architecture | Not started |
+| 3 | Honest benchmark as the judge (v2 baseline) | Not started |
+| 4 | Algorithms A1-A10, one at a time, each against the baseline | Not started |
+| 5 | Check twice, then hand off (`docs/jetson_handoff.md`) | Not started |
+
+**Phase 0 done (27 Nov 2026):**
+- Fresh clone at `~/vnav2` (`/srv/victim/vnav2`) from `BR-IGDRONES/vnav`. `dev` created from `origin/dev` (c4106cf). Branch `v2` created from `dev`. No existing tag or branch moved or deleted (demo-v1..v4 verified).
+- VPS: Ubuntu 24.04.4, x86_64, AMD EPYC 7763 (8 vCPU), 31 GiB RAM, no GPU, Python 3.12.3. Installs recorded in `deploy/vps/setup.md` §3.
+- Unit suite on the VPS: 93 tests, 87 pass, 4 errors (OpenCV 4.6 vs 4.8 aruco API, in `test_calib.py`), 2 skipped. Details in `deploy/vps/setup.md` §4.
+- Audit: the honest baseline (bench2) fails its safety gates: 6-15 wrong VPS fixes per nominal run (gate: 0), coverage 71-76 % (gate: 90 %). The consensus gate starved the filter (3-6 % acceptance). The VIO is an interim tracker, and the benchmark uses an error model. No integrity, no DEM, no PnP, no factor graph. Full list in `docs/v2_audit.md`.
+
+**Open decisions for the operator (Phase 0):**
+1. OpenCV on the VPS: build 4.8 from source with GStreamer (recommended, Phase 2), or accept 4.6 and mark 4 tests as environment errors.
+2. KB correction: CUDA 13.2.2, cuDNN 9.20 and TensorRT 10.16.2 are installed (dpkg). The KB and the v1 section below say "not installed". Approve the KB edit (`docs/cuda_tensorrt_dryrun.md` §5).
+3. Hold the JetPack, TensorRT and CUDA packages on the Jetson (`apt-mark hold`), so a 7.2.2 upgrade cannot happen by accident (`docs/cuda_tensorrt_dryrun.md` §5 decision 2). Not done.
+4. Jetson package list (`deploy/jetson/required_packages.md` J1-J9): approve the dry-run checks there. Nothing is installed on the Jetson.
+
+**Next actions (Phase 1):**
+1. Verify licences from primary sources (list in `docs/licences.md`, to be written). Write `docs/licences.md`.
+2. Write `docs/architecture_v2.md` and `docs/system_design_v2.md` with the decisions from the v2 brief (Phase 1 list).
+3. Commit and push branch `v2` after each step (no Co-Authored-By trailer). Tag only at the v2.0-rc1 gate.
+
+**Running:** nothing.
+
+---
+
+## v1 status (27 Nov 2026, EOD). Archived in place, not the v2 plan
+
+_The text below was the v1 RESUME HERE. It describes the `dev` branch (demo-v4) and the Jetson runs. Its CUDA line is out of date (see the open decisions above)._
+
+## RESUME HERE (v1, 27 Nov 2026, EOD)
 
 **Latest (27 Nov, end of day):**
 - **Linger enabled** (approved; `Linger=yes`). Long runs use systemd user units and survive a session end.

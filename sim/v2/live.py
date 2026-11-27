@@ -320,7 +320,7 @@ def main():
                                   "vio": vio, "fix": fix, "ladder": out.ladder, "reason": out.reason,
                                   "east_m": out.east_m, "north_m": out.north_m, "sigma_h_m": out.sigma_h_m,
                                   "pl_m": out.protection_level_m, "gps_input": out.gps_input is not None,
-                                  "armed": link.armed, "mode": link.mode}, sort_keys=True) + "\n")
+                                  "armed": link.armed, "mode": link.mode, "wall": time.time()}, sort_keys=True) + "\n")
             return out
 
         prev_view = None

@@ -43,8 +43,9 @@ def flow_displacement(prev: np.ndarray, cur: np.ndarray, agl_m: float, f_px: flo
     pts = cv2.goodFeaturesToTrack(prev, maxCorners=p.max_points, qualityLevel=0.01, minDistance=7)
     if pts is None or len(pts) < p.min_features:
         return VioOut(False, "DEGRADED", "FEATURES_LOW", 0.0, 0.0, 0 if pts is None else len(pts))
-    nxt, st, _ = cv2.calcOpticalFlowPyrLK(prev, cur, pts, None)
-    back, st2, _ = cv2.calcOpticalFlowPyrLK(cur, prev, nxt, None)
+    lk = dict(winSize=(31, 31), maxLevel=5)   # wider window and pyramid: larger per-frame motion is tracked
+    nxt, st, _ = cv2.calcOpticalFlowPyrLK(prev, cur, pts, None, **lk)
+    back, st2, _ = cv2.calcOpticalFlowPyrLK(cur, prev, nxt, None, **lk)
     ok = (st.reshape(-1) == 1) & (st2.reshape(-1) == 1)
     fb = np.linalg.norm((pts - back).reshape(-1, 2), axis=1)
     ok &= fb < p.max_fb_err_px

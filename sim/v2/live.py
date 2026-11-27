@@ -190,7 +190,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     rec_path = os.path.join(a.out, "inputs_outputs.jsonl")
     enu = LocalENU(HOME[0], HOME[1], HOME[2])
-    world = World(size_px=2400, r_m_per_px=MAP_R, seed=7, E0=-600.0, N_top=600.0)
+    world = World(seed=7)                                 # fine ground 0.05 m/px; map 0.5 m/px (D-007)
     sift = SiftBackend()
     vps_p = VpsParams(band_min_agl_m=145.8, band_max_agl_m=466.7)
     pipe = Pipeline(FusionParams(seed=11, n_particles=500), init_en=(0.0, 0.0), t0=0.0)

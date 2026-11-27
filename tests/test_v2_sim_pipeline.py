@@ -1,5 +1,7 @@
 """Pipeline and world tests: determinism of the pure pipeline, the synthetic renderer, route generator."""
-import os, sys, unittest
+import os
+import sys
+import unittest
 
 import numpy as np
 
@@ -40,14 +42,14 @@ class TestPipelineDeterminism(unittest.TestCase):
 
 class TestWorld(unittest.TestCase):
     def test_render_is_deterministic(self):
-        w = World(size_px=800, seed=3)
+        w = World(seed=3)
         a = render_view(w, 0.0, 0.0, 300.0, 900.0)
         b = render_view(w, 0.0, 0.0, 300.0, 900.0)
         self.assertTrue(np.array_equal(a, b))
         self.assertEqual(a.shape, (240, 320))
 
     def test_render_moves_with_position(self):
-        w = World(size_px=800, seed=3)
+        w = World(seed=3)
         a = render_view(w, 0.0, 0.0, 300.0, 900.0)
         b = render_view(w, 30.0, 0.0, 300.0, 900.0)
         self.assertFalse(np.array_equal(a, b))

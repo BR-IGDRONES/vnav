@@ -74,3 +74,13 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Limit (recorded): below about 10 m AGL the synthetic texture is still finer than a real scene can be expected to
   be only in scale, so VIO below that height may still coast. The VIO minimum height is measured in Phase 4.
 - Label: SYNTHETIC world, HONEST SIMULATION.
+
+## D-008 Camera render direction bug (27 Nov 2026): earlier camera views were geometrically wrong
+- Found while checking the VIO: a 1 m east move gave a 20 px shift at every altitude. Template matching of the rendered
+  views confirmed the render was wrong: `cv2.warpAffine` treats M as source-to-destination unless WARP_INVERSE_MAP is
+  set, and the render matrix maps destination to source.
+- Fixed in `sim/v2/world.py` (WARP_INVERSE_MAP). After the fix the rendered shift matches the expected value at 5, 20
+  and 160 m (match at x = 63, 203, 244 px against expected 63, 203, 244; scores 1.00, 1.00, 0.97).
+- Consequence: every closed-loop run before this fix (runs 1 to 10) used wrong camera geometry. Their VIO, VPS and
+  arming results are not evidence for the design. They are kept only as diagnosis history.
+- Label: SYNTHETIC world, HONEST SIMULATION.

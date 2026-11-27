@@ -11,16 +11,21 @@ import numpy as np
 
 
 class World:
-    """North-up raster in local ENU. Pixel (x, y) -> E = E0 + x*r, N = N_top - y*r."""
+    """Synthetic ground. The camera renders from a FINE texture (fine_r m/px). The VPS map is the same ground
+    downsampled to map_r m/px (D-007). Pixel (x, y) of the map -> E = E0 + x*map_r, N = N_top - y*map_r.
+    Extent: E from E0 to E0 + width_m, N from N_top - height_m to N_top."""
 
-    def __init__(self, size_px: int = 1600, r_m_per_px: float = 0.5, seed: int = 7,
-                 E0: float = -400.0, N_top: float = 400.0):
+    def __init__(self, width_m: float = 500.0, height_m: float = 400.0, fine_r: float = 0.05, map_r: float = 0.5,
+                 seed: int = 7, E0: float = -100.0, N_top: float = 300.0):
         rng = np.random.default_rng(seed)
-        base = rng.random((size_px // 8, size_px // 8)).astype(np.float32)
-        tex = cv2.resize(base, (size_px, size_px), interpolation=cv2.INTER_CUBIC)
-        blob = cv2.GaussianBlur((rng.random((size_px, size_px)) * 255).astype(np.uint8), (0, 0), 1.2)
-        self.raster = np.clip(0.6 * tex * 255 + 0.4 * blob, 0, 255).astype(np.uint8)
-        self.r = r_m_per_px
+        fw, fh = int(round(width_m / fine_r)), int(round(height_m / fine_r))
+        fine = rng.integers(0, 256, (fh, fw), dtype=np.uint8)
+        fine = cv2.GaussianBlur(fine, (0, 0), 1.6)                 # blobs of roughly 0.1 m
+        self.fine = fine
+        mw, mh = int(round(width_m / map_r)), int(round(height_m / map_r))
+        self.raster = cv2.resize(fine, (mw, mh), interpolation=cv2.INTER_AREA)   # the map: same ground, coarser
+        self.r = map_r
+        self.fine_r = fine_r
         self.E0 = E0
         self.N_top = N_top
 
@@ -45,11 +50,15 @@ def render_view(world: World, e: float, n: float, agl_m: float, f_px: float, siz
     h_img, w_img = size
     m_per_px_cam = agl_m / f_px
     shift_m = agl_m * math.tan(math.radians(boresight_deg))
-    cx, cy = world.px_of(e + shift_m, n)
-    scale = m_per_px_cam / world.r          # world pixels per camera pixel
+    # fine texture pixel of the (boresight-shifted) ground point
+    cx = (e + shift_m - world.E0) / world.fine_r
+    cy = (world.N_top - n) / world.fine_r
+    scale = m_per_px_cam / world.fine_r     # fine-texture pixels per camera pixel
     M = np.array([[scale, 0, cx - scale * (w_img / 2)],
                   [0, scale, cy - scale * (h_img / 2)]], dtype=np.float32)
-    view = cv2.warpAffine(world.raster, M, (w_img, h_img), flags=cv2.INTER_LINEAR,
+    # M maps camera (destination) pixels to fine-texture (source) pixels: WARP_INVERSE_MAP
+    view = cv2.warpAffine(world.fine, M, (w_img, h_img),
+                          flags=(cv2.INTER_AREA if scale > 1 else cv2.INTER_LINEAR) | cv2.WARP_INVERSE_MAP,
                           borderMode=cv2.BORDER_REFLECT)
     out = np.clip(view.astype(np.float32) * lighting_gain + lighting_offset, 0, 255).astype(np.uint8)
     return out

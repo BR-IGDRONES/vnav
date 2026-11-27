@@ -80,3 +80,26 @@ within a second, which confirms the placeholder never influenced the autopilot.
 
 Run 34 (vertical change without D-024) is NOT evidence about the vertical configuration: it still had the corner yaw
 resets that D-024 fixed, so its failure cannot be attributed to the vertical change.
+
+## Update 4 (27 Nov 2026): Stage B code and checks, partial
+
+Stage B criteria (finish_plan.md) and their status. Evidence is on the VPS, not on the Jetson.
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| 1a one service base, no behaviour change | PASSED | services/common/service.py is the only base; runner.py removed; full v2 suite green (commit c7d65d4) |
+| 1b shared-memory frame transport: seq, capture timestamp and epoch per frame; stale, overwritten, torn frames reported, never used; writer and reader restart tested | PASSED (unit tests) | services/common/frame_ring.py; tests/test_v2_frame_ring.py (10 tests, incl. writer restart, reader restart) |
+| 1c vio and vps start with the frame source and pass startup tests | PARTIAL | capture, vio read and write the rings (tests/test_v2_services_runners.py). vps reads the ring but its map tile source and matcher are NOT wired: its process entry stops with a named reason. |
+| 1 all 12 runners on the shared base, unit-tested without SITL | PASSED (unit tests) | tests/test_v2_services_runners.py, tests/test_v2_runner*.py |
+| Bug found and fixed | — | signing-key loader stripped whitespace bytes from raw random keys (about 5 % of keys shortened); fixed in c2062a1, a test that failed intermittently now passes every time |
+| B2 separate-process nominal (seeds 7, 8) and failsafe gates | NOT RUN | needs the SITL harness split into camera, IMU and state publishers, the map wiring for vps, and a BIT; not done |
+| B2 fast-path latency median and p99 | NOT MEASURED | depends on B2 |
+| B3 fault injection (vps, flight_memory, recorder, fusion) and recovery | NOT RUN | depends on B2 |
+| B4 pre-flight BIT against SITL, each injected fault | NOT WRITTEN | services/supervisor/core.py has preflight(); no SITL checks yet |
+| B5 coverage >= 85 % (vnav_core, fusion) | PASSED (measured, branch coverage, unit tests only) | vnav_core 95 % (235 statements, 12 missed); fusion package 89 % (317 statements, 35 missed; services/fusion/__main__.py 0 %, runner 75 %, core 95 %). Tool: coverage 7.6.1 on the VPS venv. |
+| B5 installer re-run on the tree | PASSED for the lifecycle, with the test-mode (--no-pip) install | dry-run; install and self-test (vnav_core 2.0.0.dev0); status; two-release install and rollback (current back to dev0, self-test PASS); guarded uninstall on a throwaway prefix. The full pip install from the lockfile was not run in this pass. |
+
+Speed headroom and VPS labels: no SITL run in this update. Nothing here is a flight result.
+
+Repository hygiene this update: repo identity set to "IG Defence VNAV" with the BR-IGDRONES noreply address (local config,
+no rewrite); the push rule (BR-IGDRONES as active gh account) is recorded in docs/finish_plan.md.

@@ -72,6 +72,16 @@ capture, imu, vio, vps, map, flight_memory, recorder, supervisor, gcs_status, we
 gate (B2), fault injection (B3), pre-flight BIT (B4), coverage (B5), installer re-run (B5). vio and vps need a frame
 source; the shared-memory frame reader is not written, so their process entry points stop with a named reason.
 
+**RESUME HERE (27 Nov 2026, after Stage B code work):**
+- Done and pushed: one service base (`services/common/service.py`); shared-memory frame ring (`services/common/frame_ring.py`);
+  capture, vio and vps on the rings; the signing-key bug fix; installer lifecycle and rollback test; coverage measured.
+- Gate status: `docs/phase2_gate.md` Update 4 lists every Stage B criterion and what is still open.
+- Next, in order: (1) split the SITL harness into a camera, IMU and SITL-link publisher, so the services run as separate
+  processes; (2) wire the vps map tile source and matcher; (3) write the pre-flight BIT and its SITL checks; (4) run B2 nominal
+  and failsafe gates as systemd user units; (5) fault injection; (6) only then Stage C, D and E.
+- Not started: Stage C benchmark, Stage D algorithms, Stage E handoff.
+- Git: push as BR-IGDRONES (see docs/finish_plan.md rules).
+
 **Running:** nothing of mine in the background.
 
 ---

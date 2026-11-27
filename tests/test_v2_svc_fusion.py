@@ -211,3 +211,16 @@ class TestCoastDrift(unittest.TestCase):
         for _ in range(2000):
             pf.predict(0.0, 0.0, stationary=True)
         self.assertLess(pf.spread(), s0 + 0.5)
+
+
+class TestCoastAccuracyGrows(unittest.TestCase):
+    def test_reported_sigma_grows_with_coast_distance(self):
+        f = Fusion(params(seed=31))
+        f.t_last_fix = 0.0
+        f.coast_dist = 0.0
+        s0 = f.step(0.0).sigma_major_m
+        f.coast_dist = 300.0
+        s1 = f.step(1.0).sigma_major_m
+        self.assertGreater(s1, s0 + 2.0)   # drift at 300 m: hypot(0.01*300, 1.5deg*300) = about 4.6 m
+        self.assertAlmostEqual(f.drift_m(), math.hypot(0.01 * 300, math.radians(1.5) * 300), places=6)
+

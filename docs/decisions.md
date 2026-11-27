@@ -181,3 +181,12 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Coast drift: while coasting, the filter's predict noise now includes the modelled drift: scale error x distance,
   heading error x distance, and the floor. Both modes use it, so reported accuracy grows with distance travelled.
 - Label: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (demo-v4 parameters) or interim image VIO.
+
+## D-018 Reported sigma includes the modelled coast drift (27 Nov 2026)
+- Evidence (model-VIO nominal run 25, `/srv/victim/sitl_work/s25`): the EKF glitched at about 123 s. The estimate was
+  2.2 m from truth while the reported accuracy was 1.2 m. The particle spread cannot show a systematic scale or
+  heading bias, so the filter was over-confident, the same finding as runs 17 to 19.
+- Decision: while coasting, the reported sigma and protection level add the modelled drift since the last accepted fix:
+  hypot(scale_sd x distance, heading_sd x distance), with the demo-v4 filter prior values (1 % scale, 1.5 deg heading).
+  Uses the prior values the filter already declares, not the injected values. Coverage must be checked (Stage A).
+- Label: SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (demo-v4 parameters).

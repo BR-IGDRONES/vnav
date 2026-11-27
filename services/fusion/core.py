@@ -238,6 +238,10 @@ class Fusion:
         self.coast_dist += math.hypot(dE, dN) if math.isfinite(dE + dN) else 0.0
         self.vio_ok = vio_ok
 
+    def drift_m(self) -> float:
+        """Modelled coast drift (1 sigma, metres): scale and heading uncertainty times distance since the last fix."""
+        return math.hypot(self.p.scale_sd_frac * self.coast_dist, math.radians(self.p.heading_sd_deg) * self.coast_dist)
+
     def fix(self, now: float, fE: float, fN: float, sigma_m: float) -> str:
         r = self.pf.update_fix(fE, fN, sigma_m)
         if r == "accepted":
@@ -252,6 +256,12 @@ class Fusion:
         age = now - self.t_last_fix
         m, cov = self.pf.mean_cov()
         pl, sig = protection_level(cov, self.p.hpl_k)
+        # coast drift is systematic (a scale or heading bias), so the particle spread cannot show it: add the
+        # modelled drift since the last accepted fix to the reported sigma and protection level (D-018)
+        drift = self.drift_m()
+        if drift > 0:
+            sig = math.hypot(sig, drift)
+            pl = self.p.hpl_k * sig
         hpl_over = pl > self.p.alert_limit_m
         if self.vio_ok:
             self.t_last_vio_ok = now

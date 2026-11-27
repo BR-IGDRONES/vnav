@@ -101,7 +101,9 @@ Design consequences (P7):
 - With the key set, an unsigned `COMMAND_LONG` on link 1 (TCP 5762) gets no `COMMAND_ACK`; a signed one with the same key gets an ACK. Signing is enforced.
 - The parameter names used in §4 exist in the 4.7.3 binary; `GPS_DELAY_MS` does not.
 
-**Not confirmed:** the parameter that holds the GCS options bit `MAVLINK2_SIGNING_DISABLED`. The parameter list shows no `SRn_OPTIONS` (the only match is `SRTL_OPTIONS`), so the name is unknown. Do not rely on this bit until it is read from the source with the parameter prefix or from the parameter list. The Jetson side (pymavlink `setup_signing`, bytearray key) is confirmed by the same test.
+**Checked on the built SITL (D-001, docs/decisions.md):** no `SR*_OPTIONS` parameter exists in this build, so the signing-disable bit cannot be set by parameter. v2 keeps signing on and does not rely on that bit.
+
+**Previously not confirmed:** the parameter that holds the GCS options bit `MAVLINK2_SIGNING_DISABLED`. The parameter list shows no `SRn_OPTIONS` (the only match is `SRTL_OPTIONS`), so the name is unknown. Do not rely on this bit until it is read from the source with the parameter prefix or from the parameter list. The Jetson side (pymavlink `setup_signing`, bytearray key) is confirmed by the same test.
 
 RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes are never disabled to make a test pass.
 

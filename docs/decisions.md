@@ -62,3 +62,15 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
   operator checklist: the take-off point must be surveyed to about 1 m before flight.
 - This does not change the arming checks.
 - Label: SITL 4.7.3 with the simulated home, VPS machine.
+
+## D-007 Fine ground texture for the camera; the map is a coarser copy (27 Nov 2026)
+- Evidence (run 10, `/srv/victim/sitl_work/gate_nominal10`): the vehicle reached 20.3 m AGL, but VIO returned
+  FEATURES_LOW on every flight tick (424 of 424 armed ticks). Measured: the view at 1 m AGL has std 2.6 (flat), at
+  160 m std 34 (features 300). The world texture was 0.5 m per pixel, which is coarser than the camera pixel at
+  any altitude below about 80 m, so the camera saw an upsampled blur.
+- Decision: the ground the camera sees is a fine texture at 0.05 m per pixel. The VPS map is that same ground
+  downsampled to 0.5 m per pixel (the real situation: a map is a lower-resolution copy of the ground). The map and
+  the camera view therefore differ in resolution and content, which the honest-simulation layer already requires.
+- Limit (recorded): below about 10 m AGL the synthetic texture is still finer than a real scene can be expected to
+  be only in scale, so VIO below that height may still coast. The VIO minimum height is measured in Phase 4.
+- Label: SYNTHETIC world, HONEST SIMULATION.

@@ -19,8 +19,14 @@ class World:
                  seed: int = 7, E0: float = -100.0, N_top: float = 300.0):
         rng = np.random.default_rng(seed)
         fw, fh = int(round(width_m / fine_r)), int(round(height_m / fine_r))
-        fine = rng.integers(0, 256, (fh, fw), dtype=np.uint8)
-        fine = cv2.GaussianBlur(fine, (0, 0), 1.6)                 # blobs of roughly 0.1 m
+        # multi-scale ground: fine detail (about 0.1 m), medium structure (about 0.5 m) and coarse structure (about 3 m).
+        # A map that is the same ground downsampled keeps the medium and coarse structure, so it has features.
+        def blobs(sigma_px, seed_off):
+            n = np.random.default_rng(seed + seed_off).standard_normal((fh, fw)).astype(np.float32)
+            b = cv2.GaussianBlur(n, (0, 0), sigma_px)
+            return b / (b.std() + 1e-6)
+        comp = 0.35 * blobs(1.6, 1) + 0.45 * blobs(max(1.0, 0.5 / fine_r), 2) + 0.9 * blobs(max(1.0, 3.0 / fine_r), 3)
+        fine = np.clip(128 + 40 * comp, 0, 255).astype(np.uint8)
         self.fine = fine
         mw, mh = int(round(width_m / map_r)), int(round(height_m / map_r))
         self.raster = cv2.resize(fine, (mw, mh), interpolation=cv2.INTER_AREA)   # the map: same ground, coarser

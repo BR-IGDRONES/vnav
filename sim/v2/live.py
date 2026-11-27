@@ -275,7 +275,11 @@ def main():
                                      shift_n_m=0.0, sigma_m=est.sigma_major_m)
                     v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_major_m, 1.0), fe, fn, vps_p)
                     if v.accepted:
-                        fix = (fe, fn, max(2.0, est.sigma_major_m * 0.5))
+                        # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
+                        # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
+                        sigma_bore = agl * math.tan(math.radians(2.0))
+                        sigma_fix = math.hypot(max(2.0, est.sigma_major_m * 0.5), sigma_bore)
+                        fix = (fe, fn, sigma_fix)
                         fixes_ok += 1
             if vio_override is not None:
                 vio = vio_override

@@ -112,3 +112,14 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Decision: L4 and L5 apply only after the VIO has itself been lost longer than coast_lost_s (time since it last
   worked). The VPS age still drives the L1..L3 coast levels. This is the rule D-005 states; the code now follows it.
 - Test: `TestVioBriefDropout` in `tests/test_v2_svc_fusion.py`.
+
+## D-012 Synthetic ground has structure at every scale; VPS fix sigma includes the unknown boresight (27 Nov 2026)
+- Evidence (run 15, `/srv/victim/sitl_work/gate_nominal15`): the VPS made 18 attempts and accepted none. Reproduced
+  offline: the map is the fine ground downsampled 10 by 10. Averaging white noise that way leaves a nearly flat map,
+  so SIFT found no features (`homography None`). The ground needs structure at metre scales too, as real ground has.
+- Fix: the ground has fine detail (about 0.1 m), medium structure (about 0.5 m) and coarse structure (about 3 m). The
+  offline check then gives 465 inliers, an accepted fix, and a position 4 m from truth: that is the 1.5 deg boresight
+  error of the honest simulation, which the pipeline does not yet estimate (A1).
+- Consequence: the fix sigma now includes the unknown boresight (2 deg, target): sigma = hypot(match sigma, agl x tan 2 deg).
+  Without this the fix was over-confident by about 4 m, which is what the EKF rejected as a GPS glitch.
+- Label: SYNTHETIC world, HONEST SIMULATION, VPS machine.

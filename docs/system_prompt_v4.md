@@ -121,7 +121,7 @@ The Jetson is a companion computer, not a replacement for the flight controller.
 4. Core Design Rules (from the Master Guide)
 
 - Nothing slow ever sits in the fast path. VPS results are applied at their capture time and shifted to the present using VIO motion from the pose buffer, so they add no control latency.
-- Fast-path target: capture → FC < 100 ms typical, < 150 ms p99. ArduPilot's external-position delay limit is 250 ms; configure the FC delay parameter to the measured value.
+- Fast-path target: capture → FC < 100 ms typical, < 150 ms p99. ArduPilot's external-position delay limit is 250 ms; configure the FC delay parameter (`GPS1_DELAY_MS` in ArduPilot 4.7.3; formerly `GPS_DELAY_MS`) to the measured value.
 - Every measurement carries the time it was taken, not the time it arrived. End-of-frame camera timestamps are corrected for exposure and readout.
 - A VPS fix is used only after verification (inlier count, inlier ratio, homography sanity, gating against the filter). Thresholds are chosen on our own correct-place vs wrong-place test pairs for zero false accepts. A matcher that matches wrong places is rejected regardless of benchmark scores.
 - Use a particle filter for fusion, because map-matching errors are multi-modal and heavy-tailed. Start with a 2-D east/north state; add heading-bias and scale states later.

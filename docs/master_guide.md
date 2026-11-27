@@ -332,7 +332,7 @@ All calibration results are versioned files recording mode, resolution, lens, fo
 - Health mapping: GOOD → valid 3D fix with true accuracy; DEGRADED → valid fix with larger accuracy; LOST → no-fix, so EKF3 stops trusting it.
 - Set ignore flags for any field not provided. Verify ArduPilot's handling of every field in SITL before hardware.
 - Configure the FC's GPS type to MAVLink input. Check the exact parameter names for the installed firmware version in the official docs (names change between versions).
-- Set the GPS delay parameter to the **measured** fast-path latency. It must stay well below ArduPilot's 250 ms limit.
+- Set the GPS delay parameter to the **measured** fast-path latency: `GPS1_DELAY_MS` in ArduPilot 4.7.3. It must stay well below ArduPilot's 250 ms limit. *Rename note (27 Nov 2026): the older name `GPS_DELAY_MS` no longer exists in 4.7.3 (source comment: "18 was GPS_DELAY_MS"); the parameter is group GPS, index 1, name DELAY_MS.*
 - If a real GPS is fitted, use EKF3 source sets with an RC switch for manual selection during testing.
 
 **Pass criteria:** in SITL and on the bench (props off), EKF3 stays healthy, reports the expected position, and correctly falls back when the stream degrades or stops.
@@ -454,7 +454,7 @@ Speeds for altitudes below a lens's VPS lower limit apply to VIO only, not VPS.
 | **Slow path** (background) | Normalise + match + verify (VPS) | 100–300 ms, asynchronous |
 | | Effect on control latency | **None** — applied at its capture time, shifted to now via the VIO buffer |
 
-Hard limit: ArduPilot accepts external position delay up to 250 ms. Measure the real fast-path latency in Phase 10 and configure the FC delay parameter to match.
+Hard limit: ArduPilot accepts external position delay up to 250 ms. Measure the real fast-path latency in Phase 10 and configure `GPS1_DELAY_MS` (4.7.3; formerly `GPS_DELAY_MS`) to match.
 
 ---
 

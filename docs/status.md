@@ -1,24 +1,27 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (26 Nov 2026, 17:45)
+## RESUME HERE (27 Nov 2026, 10:40)
 
-**Demo:** tag `demo-v3` on dev (commit 470329a). Dry-run from a clean checkout PASSED: camera headless 30 s (0 missing), nominal flight (route complete, report and video), failsafe flight (LAND 8 s after the stream stop, disarmed_in_route). `demo-v1` and `demo-v2` unchanged. `~/vnav-demo` = frozen worktree on branch `demo-v3-frozen`.
-Demo commands (from ~/vnav-demo, the frozen copy):
-- Camera window (Jetson desktop): `cd ~/vnav-demo && demo/run_camera_demo.sh`
-- Camera headless test: `cd ~/vnav-demo && SECONDS_RUN=30 demo/run_camera_demo.sh --headless`
-- Nominal flight: `cd ~/vnav-demo && demo/run_sitl_demo.sh <laptop-IP>`
-- Failsafe flight: `cd ~/vnav-demo && demo/run_failsafe_demo.sh <laptop-IP>`
-Known for the demo: the nominal flight can (rarely) trigger an EKF failsafe LAND (S-1); the failsafe demo shows an 18 m EKF jump at re-acquisition after a 30 s loss (S-2).
+**Soak (S-1 evidence):** the first soak (started 26 Nov 17:49) was KILLED at the session end (about 17:51): units were stopped with the login session because lingering is off. Partial folders kept as `logs/closed_loop/soak_nom_1_KILLED_session_end` (and _11, _21). A restart on 27 Nov 10:30 runs all 36 cases (30 nominal + 5 seed-1 short; the soak_s1 names in sweep/soak_lanes.sh). Lanes: units `vnav-soak2-w0..w2`; the script skips any case that already has summary.json, so a restart only redoes what is missing. Reduced rendering, VNAV_NO_VIDEO=1. Results will be written into docs/health_board.md (failsafe rate, route completion, coverage/NEES across repeats).
 
-**OpenVINS (approved with conditions):** both MoP checks re-run before install (check 2 printed nothing). Installed exactly the 8 approved packages (24 dependencies pulled in) with --no-install-recommends. Holds unchanged (68, incl. arducam-nvidia-l4t-kernel); kernel 6.8.12-1021-tegra; camera still works (786 frames, 0 missing, 10 s test). OpenVINS v2.7 (commit 93adc24) cloned to ~/OpenVINS (outside the repo). Build without ROS (ENABLE_ROS=OFF, the ROS path is optional in the CMake). Build running in unit vnav-openvins-build (-j2), memory log ~/OpenVINS-mem.log, build log ~/OpenVINS-build.log. Not integrated into the pipeline.
+**Linger (proposal only, not run):** `sudo loginctl enable-linger jetson` keeps the systemd user manager running after logout, so transient units (soak, flights, batch) survive a session end. Changes: nothing for interactive sessions; long jobs continue after the terminal or Claude session closes; the user manager starts at boot. Needs your approval (sudo, system setting).
 
-**Imagery doc:** own-drone orthomosaic recommended first; OpenDroneMap (AGPLv3; a PC, not the Jetson) with the steps from mapping flight to map package (docs/imagery_sources_india.md).
+**OpenVINS (2a):** upstream master (commit 69488123, after v2.7) guards the Ceres base class on the Ceres version (`CERES_VERSION_MAJOR == 2 && MINOR >= 2` uses `ceres::Manifold`); this is the only file with the old API, so a Ceres 2.2 build is plausible. NOT built yet. Plan (step 3, after the soak): pin 69488123, build with ENABLE_ARUCO_TAGS=OFF, -j2; if it fails, Ceres 2.1 user-space as approved.
 
-**Next:** (a) OpenVINS built-in simulator run: CPU, memory, time per frame, accuracy; (b) overnight soak: sweep/soak_lanes.sh (30 nominal repeats + 5 seed-1 short cases, 3 lanes, reduced rendering, VNAV_NO_VIDEO=1). Start it after the build.
+**Consolidation (2c):** worktree ~/vnav-consol, branch `consolidate` (commit ab0d10f): one runner (sitl/closed_loop_v7.py; older runners archived), one filter (src/vnav_pf.py = former vnav_pf_v4), tests 96 OK. NOT merged into dev until the soak finishes; then merge, full suite, and one short case compared with demo-v3 (single runs vary: F-1).
 
-**Open:** S-1 (EKF failsafe rate, to be measured by the soak), S-1b (LAND stop after 352.5 s), S-2 (step test postponed), filter width, exit code tests, lens focal length pending, IMX477 not connected, exposure option postponed, image VIO in simulation postponed.
+**Imagery doc:** own-drone orthomosaic section complete (ODM command verified).
 
-**Running:** the OpenVINS build (unit vnav-openvins-build).
+**Postponed (one line each, keep):**
+- S-2 step test: run the 18 m EKF step on a bench-like run to see whether the position controller tolerates it.
+- S-1b (dataflash stops at 352.5 s): add a logging check; find why the log writer stops.
+- Filter width: all repeats too wide at 50/75 % removal; re-fit on real flight data.
+- Image VIO in simulation: replace the error model with image VIO behind the same interface.
+- Lens focal length: pending the operator's lens answer; calibration measures it.
+- Field data: first own-drone mapping flight and real footage through scripts/footage_vps.py.
+- OV9281 exposure: read back into overlay/summary, and --exposure-us with verified units (camera step 4).
+
+**Running:** soak lanes vnav-soak2-w0..w2.
 
 ## 1. Project phase overview
 

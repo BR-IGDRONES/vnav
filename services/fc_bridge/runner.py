@@ -42,6 +42,10 @@ class FcBridgeBody(Service):
                 self.fc["armed"], self.fc["mode"] = msg["armed"], msg["mode"]
             elif kind == "EXTENDED_SYS_STATE":
                 self.fc["landed"] = msg["landed"]
+            elif kind == "GPS_RAW_INT":
+                self.fc["gps_fix_type"] = msg["fix_type"]
+                self.fc["gps_sats"] = msg["sats"]
+                self.fc["gps_eph_cm"] = msg["eph_cm"]
             elif kind == "GLOBAL_POSITION_INT":
                 self.fc["t_boot_s"] = msg["t_boot_s"]
                 self.fc["agl_m"] = msg["agl_m"]
@@ -101,7 +105,7 @@ class MavLinkFc:
         self.m.setup_signing(bytearray(key), initial_timestamp=tkey)
         # the FC must stream what the bridge needs: GLOBAL_POSITION_INT (height and time base) 10 Hz, EXTENDED_SYS_STATE
         # (landed state) 2 Hz. HEARTBEAT streams by default. Message 511 = SET_MESSAGE_INTERVAL (microseconds).
-        self._wanted = {33: 100000, 245: 500000}
+        self._wanted = {33: 100000, 245: 500000, 24: 200000}   # 24 = GPS_RAW_INT: the autopilot view of GPS 1 (diagnostics)
         self._seen = set()
         self._last_req = -1e9
         time.sleep(2.0)                # SITL needs the new link to settle before it accepts requests
@@ -133,6 +137,10 @@ class MavLinkFc:
             elif t == "EXTENDED_SYS_STATE":
                 self._seen.add(245)
                 out.append(("EXTENDED_SYS_STATE", {"landed": msg.landed_state}))
+            elif t == "GPS_RAW_INT":
+                self._seen.add(24)
+                out.append(("GPS_RAW_INT", {"fix_type": msg.fix_type, "sats": msg.satellites_visible,
+                                            "eph_cm": msg.eph, "vel_cms": msg.vel}))
             elif t == "GLOBAL_POSITION_INT":
                 self._seen.add(33)
                 out.append(("GLOBAL_POSITION_INT", {"t_boot_s": msg.time_boot_ms / 1000.0,

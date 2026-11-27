@@ -245,7 +245,7 @@ def main():
         t_stop = None
 
         def step_tick(vio_override=None):
-            nonlocal prev_truth_t, last_fix_t, fixes_try, fixes_ok, max_agl, prev_view, t_sim
+            nonlocal prev_truth_t, last_fix_t, fixes_try, fixes_ok, max_agl, prev_view, t_sim, last_est
             link.pump(0.05, enu)
             tr = link.truth
             if tr is None:
@@ -265,10 +265,12 @@ def main():
             prev_view = view
             prev_truth_t = tb
             fix = None
-            if (not on_ground) and agl >= vps_p.band_min_agl_m and (t_sim - last_fix_t) >= 1.0:
+            if (not on_ground) and last_est is not None and agl >= vps_p.band_min_agl_m and (t_sim - last_fix_t) >= 1.0:
                 last_fix_t = t_sim
                 fixes_try += 1
-                est = pipe.f.step(t_sim)
+                # read the estimate from the last output; calling pipe.f.step() here would advance the ladder and
+                # smoother a second time and the replay could not reproduce the live run (fixed after run 22)
+                est = last_est
                 half = int(min(400.0, max(60.0, vps_p.gate_sigma * max(est.sigma_major_m, 1.0) + 109.0)))
                 win, c_map = world.map_window(est.east_m, est.north_m, half)
                 cx, cy = world.px_of(est.east_m, est.north_m)
@@ -298,6 +300,7 @@ def main():
             if vio_override is not None:
                 vio = vio_override
             out = pipe.tick(Input(t_s=t_sim, vio=vio, fix=fix, agl_m=agl))
+            last_est = out
             sender.update(out.gps_input)
             rec.write(json.dumps({"phase": "flight" if link.armed else "prearm", "t_s": t_sim,
                                   "truth_e": e_t, "truth_n": n_t, "agl": agl, "landed": link.landed,
@@ -309,6 +312,7 @@ def main():
 
         prev_view = None
         t_sim = 0.0
+        last_est = None
         # 1. pre-arm: EKF on GPS_INPUT, arm requests repeated every 2 s (checks unchanged)
         armed = False
         last_arm = 0.0

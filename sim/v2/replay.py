@@ -39,8 +39,9 @@ def inputs_from(records):
     return out
 
 
-def run(inputs, seed=11):
-    p = Pipeline(FusionParams(seed=seed, n_particles=500), init_en=(0.0, 0.0), t0=0.0)
+def run(inputs, seed=11, boresight_unc_deg=0.2):
+    p = Pipeline(FusionParams(seed=seed, n_particles=500), init_en=(0.0, 0.0), t0=0.0,
+                 boresight_unc_deg=boresight_unc_deg)
     res = []
     for x in inputs:
         o = p.tick(x)
@@ -61,8 +62,14 @@ def compare_bitwise(a, b):
 def replay_check(path):
     recs = load_records(path)
     ins = inputs_from(recs)
-    r1 = run(ins)
-    r2 = run(ins)
+    # the boresight uncertainty must match the live run (calibrated 0.2 deg, D-015); read it from the run's result
+    res_path = os.path.join(os.path.dirname(path), "result.json")
+    bunc = 0.2
+    if os.path.exists(res_path):
+        with open(res_path, encoding="utf-8") as f:
+            bunc = 0.2 if json.load(f).get("boresight_mode", "calibrated") == "calibrated" else 2.0
+    r1 = run(ins, boresight_unc_deg=bunc)
+    r2 = run(ins, boresight_unc_deg=bunc)
     bitwise_diffs = compare_bitwise(r1, r2)
     live_max = {"east_m": 0.0, "north_m": 0.0, "sigma_h_m": 0.0}
     ladder_mismatch = 0
@@ -72,7 +79,7 @@ def replay_check(path):
         for k in live_max:
             if k in live:
                 live_max[k] = max(live_max[k], abs(float(live[k]) - float(rep[k])))
-    return {"records": len(recs), "replay_vs_replay_identical": not bitwise_diffs,
+    return {"records": len(recs), "boresight_unc_deg": bunc, "replay_vs_replay_identical": not bitwise_diffs,
             "first_difference_index": (bitwise_diffs[0] if bitwise_diffs else None),
             "live_vs_replay_max_abs_diff": live_max, "ladder_mismatches_live_vs_replay": ladder_mismatch,
             "labels": ["SITL-recorded inputs", "SYNTHETIC world", "HONEST SIMULATION"]}

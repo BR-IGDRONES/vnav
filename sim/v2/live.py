@@ -115,6 +115,9 @@ def main():
         m.mav.setup_signing_send(m.target_system, m.target_component, list(key), int((time.time() - 1420070400) * 1e5))
         m.setup_signing(bytearray(key), initial_timestamp=int((time.time() - 1420070400) * 1e5))
         m.mav.request_data_stream_send(m.target_system, m.target_component, 0, 10, 1)
+        # truth at 10 Hz (the default stream is ~1 Hz, too slow for 5 Hz GPS_INPUT)
+        m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
+                                0, 33, 100000, 0, 0, 0, 0, 0)
 
         rec = open(rec_path, "w", encoding="utf-8")
         prearm_rec = rec
@@ -141,7 +144,7 @@ def main():
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM,
                                 0, 1, 0, 0, 0, 0, 0, 0)
         t_wall = time.time()
-        while time.time() - t_wall < 90 and not armed:
+        while time.time() - t_wall < 240 and not armed:
             hb = m.recv_match(type="HEARTBEAT", blocking=True, timeout=1)
             armed = bool(hb and hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
             # keep sending a position estimate while waiting for EKF/arming (ladder L0 from start)

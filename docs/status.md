@@ -1,27 +1,30 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (27 Nov 2026, 10:40)
+## RESUME HERE (27 Nov 2026, 12:15)
 
-**Soak (S-1 evidence):** the first soak (started 26 Nov 17:49) was KILLED at the session end (about 17:51): units were stopped with the login session because lingering is off. Partial folders kept as `logs/closed_loop/soak_nom_1_KILLED_session_end` (and _11, _21). A restart on 27 Nov 10:30 runs all 36 cases (30 nominal + 5 seed-1 short; the soak_s1 names in sweep/soak_lanes.sh). Lanes: units `vnav-soak2-w0..w2`; the script skips any case that already has summary.json, so a restart only redoes what is missing. Reduced rendering, VNAV_NO_VIDEO=1. Results will be written into docs/health_board.md (failsafe rate, route completion, coverage/NEES across repeats).
+**Branch state:** `dev` (HEAD 2babc1c or later) contains: demo-v3 code, the S-1b/S-3 fixes, the consolidation (one runner `sitl/closed_loop_v7.py`, one filter `src/vnav_pf.py`, old versions in `archive/`), the exposure read-back, and the OpenVINS record. Unit suite: 98 tests OK (before the exposure test; the camera test passes on the camera). Tags: demo-v1 (8827908), demo-v2 (bc38c6e), demo-v3 (470329a). No demo-v4 tag.
 
-**Linger (proposal only, not run):** `sudo loginctl enable-linger jetson` keeps the systemd user manager running after logout, so transient units (soak, flights, batch) survive a session end. Changes: nothing for interactive sessions; long jobs continue after the terminal or Claude session closes; the user manager starts at boot. Needs your approval (sudo, system setting).
+**Soak (done, 27 Nov 11:30):** 35 cases; the first soak was killed at the session end (lingering off) and restarted; 30 nominal: route complete 30/30, EKF failsafe 0/30; seed-1 short 5/5 complete. Coverage min 90.8 %, median 100 %; nominal mean NEES median 1.31 (range 0.79-3.34). Details: docs/health_board.md.
 
-**OpenVINS (2a):** upstream master (commit 69488123, after v2.7) guards the Ceres base class on the Ceres version (`CERES_VERSION_MAJOR == 2 && MINOR >= 2` uses `ceres::Manifold`); this is the only file with the old API, so a Ceres 2.2 build is plausible. NOT built yet. Plan (step 3, after the soak): pin 69488123, build with ENABLE_ARUCO_TAGS=OFF, -j2; if it fails, Ceres 2.1 user-space as approved.
+**Consolidation check:** one soak-equivalent case rerun from merged dev (seed 1, h1.0): route 965 vs 966, mean NEES 1.42 vs 1.43, coverage 100 % both, filter median error 0.50 vs 0.51 m. Matches within run-to-run variation (F-1).
 
-**Consolidation (2c):** worktree ~/vnav-consol, branch `consolidate` (commit ab0d10f): one runner (sitl/closed_loop_v7.py; older runners archived), one filter (src/vnav_pf.py = former vnav_pf_v4), tests 96 OK. NOT merged into dev until the soak finishes; then merge, full suite, and one short case compared with demo-v3 (single runs vary: F-1).
+**OpenVINS:** upstream master 6948812 builds against system Ceres 2.2 (ROS off, ArUco off, -j2). Built-in simulator (config/rpng_sim/estimator_config.yaml, run from ~/OpenVINS-ws): exit 0, 100.6 s wall, 98 % of one core, 37 MB peak; end-point check 0.11 m (no RMSE; ov_eval not run). Not integrated.
 
-**Imagery doc:** own-drone orthomosaic section complete (ODM command verified).
+**Camera exposure:** read back at start (exposure 681, gain 100); `--exposure-ctrl` and `--analogue-gain-ctrl` added (raw). UNITS NOT VERIFIED: method (mains-flicker sweep) in docs/exposure_units.md. Do not use for flight until verified.
 
-**Postponed (one line each, keep):**
-- S-2 step test: run the 18 m EKF step on a bench-like run to see whether the position controller tolerates it.
-- S-1b (dataflash stops at 352.5 s): add a logging check; find why the log writer stops.
-- Filter width: all repeats too wide at 50/75 % removal; re-fit on real flight data.
-- Image VIO in simulation: replace the error model with image VIO behind the same interface.
-- Lens focal length: pending the operator's lens answer; calibration measures it.
-- Field data: first own-drone mapping flight and real footage through scripts/footage_vps.py.
-- OV9281 exposure: read back into overlay/summary, and --exposure-us with verified units (camera step 4).
+**Linger (proposal, not run):** `sudo loginctl enable-linger jetson` keeps the systemd user manager running after logout, so transient units (soaks, flights, batches) survive a session end. Nothing changes for interactive use. Needs your approval (sudo).
 
-**Soak finished (27 Nov, 11:30):** 30 nominal + 5 seed-1 short, all route_complete; EKF failsafe 0 of 30 nominal (S-1 not reproduced after the S-3 fix); coverage min 90.8 %, median 100 %; nominal mean NEES median 1.31 (range 0.79-3.34). Details in docs/health_board.md.
+**Imagery doc:** own-drone orthomosaic section complete (ODM command verified; AGPLv3; PC not Jetson).
+
+**Postponed (one line each):**
+- S-2 step test: run the 18 m EKF step on a dedicated run and check the controller's response; plan: an injected step at a set time, check the EKF and the commanded position.
+- S-1b (dataflash stops at 352.5 s): plan: add a logging-health check to the runner (writes per second), and check the SD write path during long runs.
+- Filter width: all repeats too wide at 50/75 % removal; plan: re-fit on real flight data (Phase 7-9), no tuning before then.
+- Image VIO in simulation: plan: replace the error model with image VIO behind the same VIO interface; full-rate rendering, solo runs.
+- Lens focal length: plan: pending the operator's lens answer; calibration (docs/calibration_ov9281.md) measures it.
+- Field data: plan: first own-drone mapping flight (docs/imagery_sources_india.md), then real footage through scripts/footage_vps.py.
+- OV9281 exposure units: plan: mains-flicker sweep on the camera (docs/exposure_units.md).
+- OpenVINS integration: plan: after an ov_eval accuracy run on the full trajectory; not in the pipeline yet.
 
 **Running:** nothing.
 

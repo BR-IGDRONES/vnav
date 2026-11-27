@@ -31,7 +31,10 @@ sys.path.insert(0, os.path.join(ROOT, "libs"))
 
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
+os.environ["MAVLINK20"] = "1"   # MAVLink 2 (signing needs it); set before pymavlink is imported
+os.environ["MAVLINK_DIALECT"] = "ardupilotmega"
 from pymavlink import mavutil  # noqa: E402
+mavutil.set_dialect("ardupilotmega")   # same dialect in every environment (systemd units do not inherit the shell)
 
 from services.fc_bridge.core import gps_week_and_ms, load_signing_key  # noqa: E402
 from services.fusion.core import FusionParams  # noqa: E402

@@ -197,7 +197,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--cruise-agl", type=float, default=160.0)
     ap.add_argument("--stop-after", type=float, default=60.0, help="failsafe: GPS_INPUT stops after this flight s")
-    ap.add_argument("--max-time", type=float, default=900.0)
+    ap.add_argument("--max-time", type=float, default=1800.0, help="wall-clock limit for the flight loop (s)")
     ap.add_argument("--vio-mode", choices=["model", "image"], default="model",
                     help="model: VIO ERROR MODEL with demo-v4 parameters (D-017); image: interim image flow")
     ap.add_argument("--seed", type=int, default=7, help="seed for the error model and the filter")
@@ -401,6 +401,9 @@ def main():
                 break
         result["gps_gap_ms_max"] = max(sender.gaps) if sender.gaps else None
         result["gps_gap_ms_mean"] = round(sum(sender.gaps) / len(sender.gaps), 1) if sender.gaps else None
+        result["sim_s_end"] = round(t_sim, 2)
+        result["wall_s_flight"] = round(time.time() - t_wall, 2)
+        result["sim_per_wall"] = round((t_sim - t_route0) / max(1e-9, time.time() - t_wall), 3) if t_land is None else None
         result["ekf_failsafe_messages"] = sum(1 for x in link.msgs if x[0] == "text" and "EKF Failsafe" in x[2] and "Cleared" not in x[2])
         result.update({"route_points": len(route_pts), "route_index_reached": route_idx,
                        "gps_input_sent": sender.sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,

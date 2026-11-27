@@ -40,3 +40,21 @@ the velocity from the VIO step (0.5 s window) cleared them in run 35.
 Still open for the gate: repeatability (two more nominal runs, seeds 7 and 8, and the failsafe run, are running in a
 sequence unit `vnav-gate-sequence`), the image-VIO mode (Stage D, A5), services as separate processes (Stage B), the
 fault injections, pre-flight BIT, coverage, and the installer re-run.
+
+## Update 2 (27 Nov 2026): nominal and failsafe in the error-model mode
+
+Commit f8143fb, error-model VIO (demo-v4 parameters), boresight calibrated 0.2 deg residual, VPS machine, SITL 4.7.3.
+
+| Run | Mode | Seed | Criteria | Key numbers | Evidence |
+|---|---|---|---|---|---|
+| 35 | nominal | 7 | PASSED | 0 EKF failsafe msgs; 201/201 VPS; route 999/999; LAND 304.0 s; disarm 428.0 s | phase2_nominal_run35_result.json |
+| 37 | nominal | 7 | PASSED | same as 35 to within 2 s (disarm 430.0 s) | phase2_nominal_run37_result.json |
+| 38 | nominal | 8 | PASSED | 0 EKF failsafe msgs; 201/201 VPS; route 999/999; LAND 306.0 s; disarm 430.0 s | phase2_nominal_run38_result.json |
+| 36 | failsafe (stream stop 60 s after route start) | 7 | PASSED | stream stop 166.2 s; LAND 8.0 s after the stop (demo-v4: 8.2 s); disarm 303.0 s, 137 s after the stop (demo-v4: 135 s); one EKF failsafe message, which is the expected response to the stop | phase2_failsafe_run36_result.json |
+
+Speed headroom: each flight ran alone at about 1 s wall per 1.3 s simulated on the VPS (sim_s_end 430 s in about 324 s wall
+for the flight loop). The sequence ran one lane at a time. Parallel lanes were not used for these results (earlier parallel
+runs slowed SITL enough to cause a timeout), so the 3-lane parallel repeat in the plan is still open.
+
+What this gate still does NOT cover: the image-VIO mode (Stage D, A5); the services running as separate processes (Stage B);
+fault injection; pre-flight BIT against SITL; coverage; the installer re-run on the final tree; the 3-lane parallel repeat.

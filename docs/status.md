@@ -2,49 +2,31 @@
 
 ## RESUME HERE (VNAV v2, 27 Nov 2026)
 
-**Read first:** this section, then `docs/architecture_v2.md`, `docs/system_design_v2.md`, `docs/production_readiness.md`, `docs/requirements.md`, `docs/hazard_analysis.md`, `docs/phase1_review.md`, `docs/licences.md`.
+**Read first:** this section, `docs/decisions.md` (D-001 signing option absent in SITL; D-002 SITL clock free-running, determinism by replay), `docs/system_design_v2.md`, `docs/requirements.md`, `docs/hazard_analysis.md`, `docs/phase1_review.md`.
 
-**Machines:** VPS = code machine (`/srv/victim/vnav2`, branch `v2`). Jetson = target: pulls and tests only, installs nothing without approval. Machine record: `deploy/vps/setup.md`. Jetson packages: `deploy/jetson/required_packages.md`. Jetson handoff (`docs/jetson_handoff.md`): not written yet.
+**Operating mode (operator brief):** work autonomously; the Jetson run is done by the operator (`git pull` there). The only STOPs: sending to a flight controller, Jetson system apt installs, a blocking licence, moving tags, secrets.
 
-**Phase table (v2):**
+**Phase status:**
 
-| Phase | Title | Status |
-|---|---|---|
-| 0 | Setup and audit | Done |
-| 1 | Design, licences, P1 safety case, self-review | Done (`docs/phase1_review.md`). Open: TensorRT licence (Jetson action) |
-| 2 | Clean repo and service architecture | **In progress.** Done: `libs/vnav_core` (frames with v1 parity, simulated clock, schemas, config, JSON logs); transport decision (measured); SITL build and checks; installer (`deploy/install.sh`, dry-run/install/rollback/uninstall/self-test, 7 tests); CI workflow (lint, types, unit, contract, installer, traceability, secret scan). **Not yet:** the 12 services with heartbeat and systemd units; the sim harness on the simulated clock with deterministic replay and fault injection; the demo-v4 reproduction gate; the determinism test |
-| 3 | Honest benchmark as the judge | Not started |
-| 4 | Algorithms A1-A10 one at a time | Not started |
-| 5 | Check twice, Jetson handoff | Not started |
+| Phase | Status |
+|---|---|
+| 0 Setup and audit | Done |
+| 1 Design, licences, P1 safety case, self-review | Done |
+| 2 Clean repo and services | **In progress.** All 12 service CORES written and unit-tested (134 v2 tests pass): capture, imu, vio (interim, flat ground, labelled), vps (SIFT tested; ONNX and TensorRT backends untested), map (checksum, HMAC signature, coverage no-go), fusion (particle filter, 3-sigma gate, protection level, ladder L0-L5, smoother), fc_bridge (GPS_INPUT rules, signing key from file outside git), flight_memory, recorder (rotation, retention, replay, post-flight report), supervisor (pre-flight BIT, shedding order, watchdog, RTA), gcs_status, web_view (localhost default, token). CI: lint and types green on the last push. **Not yet:** service RUNNERS with systemd units (sd_notify, WatchdogSec, Restart, StartLimit, resource limits), config YAML per platform/airframe/profile/band, the integrated pipeline, the sim harness, the demo-v4 gate, the determinism test, the pre-flight BIT run in SITL |
+| 3 Honest benchmark | Not started |
+| 4 Algorithms A1-A10 | Not started |
+| 5 Check twice, Jetson handoff | Not started |
 
-**Results on the VPS (27 Nov 2026), labels in each file:**
-- ArduCopter 4.7.3 SITL built. Headless smoke `sim/sitl_smoke.py`: PASS (arm, takeoff 9.2 m, land, disarm; arming checks on). `sim/results/sitl_smoke_vps.json`.
-- `sim/sitl_checks.py`: PASS. The parameter names the design uses exist (`GPS1_DELAY_MS`, `FS_DR_*`, `EK3_SRC1_POSXY`, `FS_EKF_*`, `EK3_GPS_CHECK`); `GPS_DELAY_MS` is absent. MAVLink 2 signing is enforced on a second link (unsigned not acknowledged, signed acknowledged). `sim/results/sitl_checks_vps.json`.
-- IPC (`sim/bench_ipc.py`, relative only): messages over ZeroMQ median 0.076 ms; frames via ZeroMQ copy median 1.48 ms; frames via shared-memory ring + ZeroMQ doorbell median 0.17 ms. **Decision:** ZeroMQ for messages, shared-memory ring for images (`docs/architecture_v2.md` §14).
-- Unit tests: 34 v2 tests pass (`tests/test_v2_*.py`); 7 installer tests included. Lint (ruff) and types (mypy on `libs/vnav_core`) pass. Secret scan: 0 hits.
+**Measured (VPS, relative):** SITL 4.7.3 smoke PASS (arm, takeoff, land). Signing enforced in SITL. IPC: ZeroMQ messages 0.076 ms median; shared-memory frames 0.17 ms median. SITL clock ratio 1.000 at speedup 1, 4.004 at speedup 4 (free-running).
 
-**Environment changes (27 Nov 2026):**
-- ArduPilot's prerequisites had added `source /srv/victim/venv-ardupilot/bin/activate` to `/srv/victim/.profile`. The operator asked for it to be removed; the line is removed (backup `/srv/victim/.profile.bak-before-ardupilot-activate-removal`). Project commands use explicit venv paths.
-- wxPython build (GUI for MAVProxy, not needed for SITL) was stopped by PID; the SITL-only packages are recorded in `deploy/vps/setup.md` §7.
+**Open (not yet done) for the Phase 2 gate:**
+1. Service runners and systemd units; P6 config files.
+2. Integrated pipeline and sim harness: synthetic world render, VIO error model and flow, VPS SIFT, fusion, fc_bridge to SITL GPS_INPUT. Gate: nominal route plus landing and stream-stop failsafe LAND (demo-v4 behaviour).
+3. Determinism: record every input with its timestamp in a live run, replay on SimClock, compare logged outputs bit-for-bit.
+4. Pre-flight BIT in SITL, and failing correctly on injected faults.
+5. Coverage >= 85 % in vnav_core and fusion (not yet measured).
 
-**Decisions recorded:**
-- `GPS_DELAY_MS` is retired in 4.7.3; use `GPS1_DELAY_MS` (corrected in master guide, system prompt, design).
-- MAVLink signing: mechanism verified in source and confirmed in SITL. The parameter that holds the GCS option bit `MAVLINK2_SIGNING_DISABLED` is NOT confirmed (no `SRn_OPTIONS` in the list); not relied on.
-- LoFTR outdoor weights: covered by the repo's Apache-2.0 by the operator's rule; the source does not state it explicitly (`docs/licences.md`).
-- Lint is gated for v2 code only; legacy `tests/` (72 findings) are gated after they move to `legacy/`.
-
-**Open items:**
-1. Jetson action: TensorRT licence text from the Jetson's installed package docs; NVIDIA package holds (the Jetson session reports them).
-2. Weights PARTIAL: XFeat, ALIKED (no weight licence stated in their repos).
-3. Sentinel-2 and Copernicus DEM notices must appear in every product and map package (map builder, Phase 2).
-4. Efficient LoFTR optional until IG Defence registers the project.
-5. Not built: services, sim harness, fault injection, determinism test, demo-v4 gate (see next actions).
-
-**Next actions (Phase 2, in order):**
-1. Sim harness on the simulated clock: deterministic replay of the v1 scenario (nominal route, stream-stop failsafe) against the SITL binary in lockstep. This is the demo-v4 reproduction gate. Check first whether ArduPilot SITL can be driven in lockstep; if not, record that and use the simulated clock only for the v2 services.
-2. Services (capture, imu, vio, vps, map, fusion, fc_bridge, flight_memory, recorder, supervisor, gcs_status, web_view) with heartbeat, health and systemd units (P4), built one at a time with tests.
-3. Determinism test (same seed, same result, twice) added to CI; SITL smoke as a nightly job on the VPS.
-4. Phases 3-5 as in the v2 brief.
+**Blocked / STOP items (none pending):** Jetson TensorRT licence text (Jetson action); XFeat and ALIKED weight licences (PARTIAL, recorded).
 
 **Running:** nothing of mine in the background.
 

@@ -25,7 +25,7 @@ Tool: **OpenDroneMap (ODM)**. Licence VERIFIED (search result from the project's
 Steps, mapping flight to map package:
 1. **Plan the mapping flight** (operator, DGCA rules, visual line of sight): grid at a fixed height (for example 80-100 m AGL) with 70-80 % forward and 60-70 % side overlap; a fixed-focus camera with a known focal length and a short exposure (the OV9281 or any camera with a calibration). Record GPS for each image (EXIF or a log).
 2. **Calibrate the camera** before the flight (chart procedure, docs/calibration_ov9281.md) so the orthomosaic geometry is correct.
-3. **Process on a PC:** `docker run -ti --rm -v <project>:/datasets/project opendronemap/odm --project-path /datasets project` (check the current ODM docs for the exact command and flags).
+3. **Process on a PC (Linux/Mac; Windows path in the ODM docs):** put the photos in `<project>/images/` (JPEG, TIFF or DNG), then `docker run -ti --rm -v /home/<user>/datasets:/datasets opendronemap/odm --project-path /datasets project`. Options go at the end (for example `--orthophoto-resolution 2`; full list at docs.opendronemap.org/arguments). Source: [ODM README](https://raw.githubusercontent.com/OpenDroneMap/ODM/master/README.md).
 4. **Export** the orthomosaic (GeoTIFF, with its CRS and resolution in metres per pixel).
 5. **Build the package:** reproject to the map projection used by `src/vnav_map.py`, cut into tiles, compute the search descriptors, and write metadata (source = own flight, date, GSD, checksum). `vnav_map.build_package` does the tiling and checksums.
 6. **Check it:** run `scripts/footage_vps.py` on a short flight over the same site with its SRT log (the map must match the flight it was built from; the error against the logged GPS is the test).

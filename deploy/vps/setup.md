@@ -57,7 +57,18 @@ Python virtual environment (outside the repo, so `.venv/` in `.gitignore` is not
 | pip install | `pymavlink==2.4.50` (the version pinned in `requirements-lock.txt`) |
 | Use | `/srv/victim/venvs/vnav2/bin/python -I -m unittest discover -s tests -t .` |
 
-Not installed yet (each needs a recorded install in the phase that uses it): ArduPilot 4.7.3 SITL, ONNX Runtime, GTSAM, pybind11, OpenVINS on the VPS, a DINOv2/ALIKED/LightGlue model runtime, Docker images.
+Installed later in Phase 1 (27 Nov 2026), each recorded here:
+
+| Item | Version | Install | Why |
+|---|---|---|---|
+| opencv-python-headless | 4.8.1.78 (pip wheel, `--no-deps`, into the venv) | `pip install --no-deps opencv-python-headless==4.8.1.78` | API parity with the Jetson (OpenCV 4.8). No GStreamer in this wheel: GStreamer tests are Jetson-only (`VNAV_PLATFORM=jetson`) |
+| onnxruntime | 1.20.1 (pip, into the venv) | `pip install onnxruntime==1.20.1` | VPS CPU inference for the matcher backends. Licence verified from installed metadata (MIT) |
+| poppler-utils | apt | `sudo apt-get install -y --no-install-recommends poppler-utils` | `pdftotext` to read the Copernicus licence PDFs (licence check, `docs/licences.md`) |
+| ArduPilot source | Copter-4.7.3, commit d9c5097c3d8333435712ffed86bca8ce00c4bb46 | `git clone --depth 1 --branch Copter-4.7.3 --recurse-submodules --shallow-submodules https://github.com/ArduPilot/ardupilot.git /srv/victim/src/ardupilot-4.7.3` | SITL for the v2 simulator (Phase 2). Same tag as the Jetson |
+| ArduPilot prerequisites | apt packages and a Python venv at `/srv/victim/venv-ardupilot` (created by ArduPilot's own script) | `Tools/environment_install/install-prereqs-ubuntu.sh -y` | Build tools for waf. Includes a wxPython build for MAVProxy's GUI (slow; not needed for SITL) |
+| ArduCopter SITL build | board `sitl`, target `copter` | `./modules/waf/waf-light configure --board sitl && ./modules/waf/waf-light copter` | Build status is recorded in §7 |
+
+Not installed yet (each needs a recorded install in the phase that uses it): GTSAM, pybind11, OpenVINS on the VPS, DINOv2 model runtime, Docker images.
 
 ## 4. Unit test results on this VPS
 
@@ -67,7 +78,8 @@ Command: `cd ~/vnav2 && /srv/victim/venvs/vnav2/bin/python -I -m unittest discov
 |---|---|
 | system python, no venv | 81 tests: 1 failure (`test_cv2_not_from_venv_pip`), 17 errors (`pymavlink` missing) |
 | venv + pymavlink | 91 tests: 7 errors (GStreamer `Gst` namespace missing) |
-| venv + pymavlink + GStreamer gi | **93 tests: 87 pass, 4 errors, 2 skipped** |
+| venv + pymavlink + GStreamer gi | 93 tests: 87 pass, 4 errors, 2 skipped |
+| venv + pymavlink + GStreamer gi + OpenCV 4.8 wheel (calib API now matches the Jetson) + test fixes | **100 tests: all OK, 3 skipped** (Jetson-only camera and GStreamer checks, with reasons) |
 
 The 4 remaining errors are all in `tests/test_calib.py`: the code calls `cv2.aruco.CharucoBoard.generateImage` and `getChessboardCorners`, which the OpenCV 4.6 aruco module does not provide under those names. The Jetson's OpenCV 4.8 provides them. This is an environment version gap, not a logic failure, and it is decided in section 5.
 
@@ -75,7 +87,7 @@ Defect in the test suite (recorded, not fixed on legacy code): `tests/test_openc
 
 ## 5. Decisions needed or open (VPS)
 
-1. **OpenCV version.** The VPS has 4.6 (apt). The Jetson has 4.8 with GStreamer. Options: (a) build OpenCV 4.8 from source with GStreamer on the VPS (long build, ~30-60 min on 8 vCPU, adds a dependency record); (b) use a pip `opencv-contrib-python-headless==4.8.x` wheel in the venv for tests (no GStreamer, so the GStreamer test would fail there); (c) keep 4.6 and mark the 4 aruco tests as environment-skipped. **Recommended: (a) in Phase 2**, so the VPS and the Jetson run the same OpenCV API. Until then the 4 tests stay as recorded errors.
+1. **OpenCV version: DECIDED (operator, 27 Nov 2026).** The VPS venv uses `opencv-python-headless==4.8.1.78` for API parity with the Jetson. No source build. The GStreamer and camera tests are Jetson-only and skip on the VPS with a reason. The apt OpenCV 4.6 stays installed but is not used by the venv.
 2. **Disk.** Free space moved from 17 GB to 68 GB within the session, so the disk is at risk when logs or SITL instances grow. Log retention and a size cap go into the v2 logging design (Phase 2).
 3. **Automatic updates.** `unattended-upgrade` ran at 06:32 on 27 Nov. It can change system packages (including numpy and OpenCV). Pin or hold the packages the tests depend on before Phase 2 CI.
 
@@ -91,3 +103,14 @@ python3 -m venv --system-site-packages /srv/victim/venvs/vnav2
 /srv/victim/venvs/vnav2/bin/pip install "pymavlink==2.4.50"
 /srv/victim/venvs/vnav2/bin/python -I -m unittest discover -s tests -t .
 ```
+
+## 7. ArduCopter SITL build status
+
+| Step | Status |
+|---|---|
+| Source clone at Copter-4.7.3 (d9c5097) | done 27 Nov 2026 |
+| `install-prereqs-ubuntu.sh -y` | running at the time of writing (apt packages done; wxPython build in progress) |
+| `waf configure --board sitl` | pending |
+| `waf copter` | pending |
+
+This section is updated when the build finishes. The binary location and version output go here.

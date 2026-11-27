@@ -1,0 +1,120 @@
+# VNAV v2 system design (Phase 1)
+
+Companion to `docs/architecture_v2.md`. This document holds the decisions that need to be testable: the degradation ladder, the failure matrix, the ArduPilot configuration, smoothness, and the operating rules.
+
+Labels: **target** = a proposal to be measured in Phase 4; **verified in source** = a name checked against ArduPilot 4.7.3 source (`Copter-4.7.3`, commit d9c5097); **SITL / synthetic / honest sim** on every simulation number.
+
+## 1. Health states and the ladder
+
+| Level | Name | Meaning | Output to FC |
+|---|---|---|---|
+| L0 | Full | VPS and VIO healthy, protection level within alert limit | GPS_INPUT with calibrated accuracy |
+| L1 | Coast | No accepted VPS fix; VIO healthy; coast limits not reached | GPS_INPUT with growing accuracy (VIO-propagated) |
+| L2 | Flight memory | Coast limit reached; estimate anchored by keyframe loop closures | GPS_INPUT with flight-memory accuracy |
+| L3 | Recovery search | Lost; global retrieval running; confirmed over several frames | Accuracy inflated; FC informed |
+| L4 | ArduPilot dead-reckoning | Our output is withdrawn; FC EKF uses its own dead reckoning (`FS_DR_ENABLE`) | No GPS_INPUT |
+| L5 | Land | End of the ladder for a multicopter | ArduPilot land |
+
+Rules:
+- Step down (worse) immediately on an entry condition.
+- Step up (better) only after a confirmed recovery, with hysteresis and a minimum time at the lower level (**target**, measured in A8).
+- Default end of the ladder: Land. Fixed-wing variant (loiter instead of hold) is documented, not default.
+- Entry and exit conditions, timers and distances per level are defined in the config schema (P6), and each transition is logged with its reason.
+
+Coast limits already exist and are kept: `src/vnav_coast.py` (time and speed-bound distance).
+
+## 2. Integrity thresholds (targets, set in A2)
+
+| Quantity | Rule |
+|---|---|
+| Horizontal protection level (HPL) | computed on every output |
+| Alert limit | per flight phase (take-off, cruise, landing) |
+| HPL above alert limit | health drops at once (to L3 or worse, depending on the phase) |
+| Time to alert | measured |
+
+## 3. Failure matrix
+
+Each row needs: detection, our action, FC action, operator message, a test (SITL or unit), and a pass/fail result. A row with no passing test is listed as open in the traceability file (P1).
+
+| # | Failure | Detection | Our action | FC action | Operator message | Test |
+|---|---|---|---|---|---|---|
+| F1 | No VPS match for a long time | no accepted fix for coast limit | L1, then L2 | EKF uses GPS_INPUT with growing accuracy, then dead reckoning | "VPS lost: coasting" | SITL fault injection (drop fixes) |
+| F2 | Wrong VPS match (look-alike) | protection level, PnP residuals, consistency with VIO and flight memory | exclude fix (fault exclusion) | none directly; output not affected | "Rejected fix (look-alike)" | honest sim: look-alike map |
+| F3 | VIO failure (tracking lost, few features) | feature count, residuals, IMU/vision consistency | L1 with VIO flag off | GPS_INPUT stops if no valid estimate | "VIO lost" | injected VIO fault |
+| F4 | Camera fault (no frames, stall) | frame sequence, timestamps | VIO and VPS off; L4 if long | dead reckoning after `FS_DR_TIMEOUT` | "Camera fault" | capture fault injection |
+| F5 | Camera blocked, clouds, fog, dirt | sharpness gate, brightness, feature count | VPS off; L1 | none directly | "Image quality low" | synthetic degradations |
+| F6 | IMU fault | rate and timestamp check, consistency | VIO off; L4 | dead reckoning from FC IMU | "IMU fault" | injected IMU fault |
+| F7 | Service crash (any) | systemd watchdog, heartbeat | supervisor restarts it; others continue | depends on the service: VPS → L1; fusion → L4 | "Service restarted" | kill test per service |
+| F8 | Jetson reboot mid-flight | boot without a clean shutdown marker | resume from the state file; L3 until confirmed | GPS_INPUT stops during reboot; EKF dead reckoning | "Companion rebooted" | reboot injection in SITL |
+| F9 | MAVLink link loss | no heartbeat from FC or GCS | keep navigating; log; notify | FC GCS failsafe per config | "Link lost" | link drop injection |
+| F10 | FC reboot | FC heartbeat gap, time sync reset | re-sync time; resend GPS_INPUT | EKF restarts | "FC rebooted" | FC restart in SITL |
+| F11 | Clock jump | monotonic vs wall-clock check | use monotonic only; log | none | "Clock jump" | clock injection |
+| F12 | Rangefinder out of range or spikes | range limits, median filter, jump check | AGL from barometer and DEM | none | "AGL source changed" | rangefinder fault injection |
+| F13 | Outside the camera envelope | altitude and speed vs profile band | VPS off | none | "Outside envelope" | mission check test |
+| F14 | Thermal throttling or overload | temperature, frame rate, latency | shed load: VPS rate first, then recording; never the fast path | none | "Load shed" | soak with load |
+| F15 | Map edge | route outside the package | VPS off at the edge | none | "Map edge" | route check test |
+| F16 | Stale map | map date vs mission | warn at pre-flight; VPS on with warning | none | "Map older than limit" | pre-flight test |
+| F17 | DEM error | DEM check at pre-flight; AGL vs barometer disagreement | DEM not used; barometer and rangefinder | none | "DEM check failed" | DEM fault injection |
+| F18 | GPS spoofing (vision vs GPS beyond the protection level) | consistency check | GPS excluded from our reference; warn | EKF GPS check (`EK3_GPS_CHECK`) | "GPS inconsistent" | spoofing injection (SITL) |
+| F19 | GPS returning | GPS quality back | re-check consistency before use | source switch with no jump (§6) | "GPS back" | GPS return test |
+| F20 | Low battery during recovery | battery telemetry | prefer return or land | ArduPilot battery failsafe | "Battery low" | battery injection |
+| F21 | Geofence | geofence breach | none | ArduPilot geofence | "Geofence" | geofence test |
+| F22 | Disk full | free space check | stop recording; keep navigating | none | "Disk low" | disk fill test |
+
+## 4. ArduPilot configuration plan
+
+Every parameter name below was checked against the ArduPilot 4.7.3 source tree (`Copter-4.7.3`). Names not checked are marked **to confirm on the built SITL**.
+
+| Setting | Name (verified in source) | Use |
+|---|---|---|
+| EKF3 source set 1 position | `EK3_SRC1_POSXY`, `EK3_SRC1_POSZ` | GPS primary |
+| EKF3 source set 1 velocity | `EK3_SRC1_VELXY` | GPS primary |
+| EKF3 source set 1 yaw | `EK3_SRC1_YAW` | compass or GPS per config |
+| EKF3 source options | `EK3_SRC_OPTIONS` | to set per the source-switch design |
+| Source switch | RC option **90** `EKF_SOURCE_SET` (`libraries/RC_Channel/RC_Channel.h`: "change EKF data source set between primary, secondary and tertiary") | manual switch; automatic switch by Lua script using innovations and our health |
+| GPS delay | `GPS1_DELAY_MS` (group GPS, index 1, name `DELAY_MS`) | measured fast-path latency. **`GPS_DELAY_MS` no longer exists** (source comment: "18 was GPS_DELAY_MS"). The master guide must be corrected |
+| EKF failsafe | `FS_EKF_ACTION`, `FS_EKF_THRESH`, `EKF_FAILSAFE` | kept on |
+| Dead-reckoning failsafe | `FS_DR_ENABLE`, `FS_DR_TIMEOUT` | L4 mechanism |
+| GPS type for MAVLink input | GPS1_TYPE (MAVLink input type) | **to confirm on the built SITL** (`GPS_TYPE` appears in the EKF code only as a reference) |
+| MAVLink signing | build flag `AP_MAVLINK_SIGNING_ENABLED`; key loaded by `GCS_MAVLink::load_signing_key()` | **parameter and key file names to confirm on the built SITL** (P7) |
+
+RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes are never disabled to make a test pass.
+
+## 5. Latency and time base
+
+- One monotonic clock (CLOCK_MONOTONIC) on the Jetson. A simulated clock in the VPS simulator (lockstep).
+- Camera timestamps are end-of-frame; correct to mid-exposure before VIO (master guide §3.4).
+- Time sync with the FC: MAVLink TIMESYNC, offset and jitter measured and logged.
+- Fast path target: under 100 ms typical, 150 ms p99 on the Jetson (architecture §15).
+
+## 6. Smoothness
+
+- Output is rate-limited. Corrections are blended over a configured time, not applied as a jump.
+- Any EKF reset is announced (health message) and limited.
+- No jump on a source switch: the blend runs across the switch.
+- **Target thresholds** (set and measured in A6): maximum position step per tick, and maximum EKF step. The S-2 finding (18.2 m in one tick) fails any reasonable limit and is the first regression test.
+
+## 7. Operating rules
+
+- Nothing is sent to a real flight controller in any phase of v2 development. All FC tests are SITL or receive-only on the bench, with props off.
+- Every number is labelled (SITL, synthetic, honest sim, VPS machine, Jetson, flight).
+- A safety regression (wrong fixes above zero, coverage below 90 %, a protection-level violation, an EKF failsafe in nominal flight, a jump above the limit) blocks a change, however good the average looks.
+
+## 8. Test strategy (summary)
+
+| Level | What | Where |
+|---|---|---|
+| Unit | geo, time, schemas, coast, health ladder, integrity maths | VPS (CI) |
+| Contract | message schemas, versions, compatibility | VPS (CI) |
+| Integration | services in SITL on the simulated clock | VPS |
+| Fault injection | every failure-matrix row | VPS |
+| Determinism | same seed, same result, twice | VPS |
+| Soak | 30 minutes, load and temperature | Jetson |
+| Benchmark | honest suite, bands 250 m, 1, 3, 6 km | VPS nightly; Jetson for latency |
+
+## 9. Open items (system)
+
+- Every target in §1, §2, §6 is unmeasured until its Phase 4 test.
+- The failure matrix has no passing tests yet.
+- Entry and exit thresholds for the ladder are not yet chosen.
+- The MAVLink signing parameter names are not yet confirmed (§4).

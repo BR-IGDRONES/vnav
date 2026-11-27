@@ -76,6 +76,35 @@ def set_param(m, name, value):
     return False
 
 
+class GpsSender:
+    """Sends the latest fused GPS_INPUT at a steady rate, decoupled from the tick loop. ArduPilot requires the
+    average GPS update rate near 5 Hz (AP_GPS::is_healthy, 215 ms max mean interval), so the send period is a
+    timer, not the arrival of a pipeline tick. GPS time fields are recomputed from the wall clock at send time.
+    A None latest value (ladder L4/L5: no fix) sends nothing, so EKF3 stops trusting this source."""
+
+    def __init__(self, m, hz: float = 5.0):
+        self.m = m
+        self.period = 1.0 / hz
+        self.last = -1e9
+        self.latest = None
+        self.sent = 0
+
+    def update(self, gps):
+        self.latest = gps
+
+    def pump(self, now: float, enabled: bool) -> None:
+        if not enabled or self.latest is None or now - self.last < self.period:
+            return
+        from services.fc_bridge.core import gps_week_and_ms
+        d = dict(self.latest)
+        week, ms = gps_week_and_ms(time.time())
+        d["time_week"], d["time_week_ms"] = week, ms
+        d["time_usec"] = int(now * 1e6)
+        self.m.mav.gps_input_send(**d)
+        self.last = now
+        self.sent += 1
+
+
 def truth(m, enu):
     """Latest SITL truth: ENU position and relative altitude (AGL on flat ground)."""
     msg = m.recv_match(type="GLOBAL_POSITION_INT", blocking=True, timeout=2)
@@ -115,13 +144,13 @@ def main():
         m.mav.setup_signing_send(m.target_system, m.target_component, list(key), int((time.time() - 1420070400) * 1e5))
         m.setup_signing(bytearray(key), initial_timestamp=int((time.time() - 1420070400) * 1e5))
         m.mav.request_data_stream_send(m.target_system, m.target_component, 0, 10, 1)
+        sender = GpsSender(m, hz=5.0)
         # truth at 10 Hz (the default stream is ~1 Hz, too slow for 5 Hz GPS_INPUT)
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
                                 0, 33, 100000, 0, 0, 0, 0, 0)
 
         rec = open(rec_path, "w", encoding="utf-8")
         prearm_rec = rec
-        last_send = -1.0
         last_fix_t = -1e9
         t_sim = 0.0
         stream_on = True
@@ -161,8 +190,8 @@ def main():
                                              "east_m": out.east_m, "north_m": out.north_m,
                                              "sigma_h_m": out.sigma_h_m, "gps_input": out.gps_input is not None},
                                             sort_keys=True) + "\n")
-                if out.gps_input and stream_on:
-                    m.mav.gps_input_send(**out.gps_input)
+                sender.update(out.gps_input)
+                sender.pump(time.monotonic(), stream_on)
         result["armed"] = armed
         result["prearm_statustext"] = prearm_msgs[-40:]
         if not armed:
@@ -223,10 +252,9 @@ def main():
                 stream_on = False
                 t_stop = t_sim
                 result["stream_stop_sim_s"] = round(t_stop, 2)
-            if out.gps_input and stream_on and t_sim - last_send >= 0.2:
-                m.mav.gps_input_send(**out.gps_input)
-                last_send = t_sim
-                sent += 1
+            sender.update(out.gps_input)
+            sender.pump(time.monotonic(), stream_on)
+            sent = sender.sent
             # route: send guided targets as the route progresses
             if route_i < len(route) and not route_started:
                 route_started = True

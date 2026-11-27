@@ -120,3 +120,12 @@ class TestLinkAndTime(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDilution(unittest.TestCase):
+    def test_hdop_vdop_provided_not_ignored(self):
+        f = gps_input_fields(fi("L0", sigma=2.0), 1, 1.7e9, 5)
+        self.assertEqual(f["ignore_flags"] & (1 << 3), 0)
+        self.assertEqual(f["ignore_flags"] & (1 << 4), 0)
+        self.assertAlmostEqual(f["hdop"], max(f["horiz_accuracy"] / 5.0, 0.5), places=6)
+        self.assertGreater(f["vdop"], 0)

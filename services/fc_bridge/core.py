@@ -56,14 +56,17 @@ def gps_input_fields(f: FixInputs, t_usec: int, unix_s: float, hz: float) -> dic
     if f.ladder != "L0":
         horiz = max(horiz, f.protection_level_m / 6.0)
     vert = max(f.sigma_v_m, 0.5)
+    # HDOP and VDOP are DERIVED from the accuracy with the standard 5 m user-equivalent range error (UERE).
+    # Ignoring them made ArduPilot report 'GPS 1: not healthy' (SITL, 27 Nov 2026), so they are provided.
+    uere_m = 5.0
+    hdop = min(max(horiz / uere_m, 0.5), 99.0)
+    vdop = min(max(vert / uere_m, 0.5), 99.0)
     ignore = 0
-    ignore |= 1 << 3    # HDOP/VDOP are not computed by this system
-    ignore |= 1 << 4    # VDOP
     return {
         "time_usec": int(t_usec), "gps_id": 0, "ignore_flags": ignore,
         "time_week_ms": ms, "time_week": week, "fix_type": 3,
         "lat": int(round(f.lat_deg * 1e7)), "lon": int(round(f.lon_deg * 1e7)), "alt": float(f.alt_m),
-        "hdop": 1.0, "vdop": 1.0, "vn": float(f.vn_mps), "ve": float(f.ve_mps), "vd": 0.0,
+        "hdop": float(hdop), "vdop": float(vdop), "vn": float(f.vn_mps), "ve": float(f.ve_mps), "vd": 0.0,
         "speed_accuracy": 0.5, "horiz_accuracy": float(horiz), "vert_accuracy": float(vert),
         "satellites_visible": 10, "yaw": 0,
     }

@@ -3,7 +3,7 @@ A missing required input stops the unit with a named reason (exit code 1), never
 import os
 import sys
 
-from services.common.runner import Runner
+from services.common.service import run_process
 from services.supervisor.runner import SupervisorBody
 
 
@@ -18,7 +18,7 @@ def _need_link():
 def main() -> int:
     bus_dir = os.environ.get("VNAV_BUS_DIR", "/run/vnav/bus")
     body = SupervisorBody(expected=os.environ.get('VNAV_EXPECTED', 'capture,imu,vio,vps,fusion,fc_bridge,flight_memory,recorder').split(','))
-    return Runner(body, bus_dir).run()
+    return run_process(body, bus_dir)
 
 
 if __name__ == "__main__":

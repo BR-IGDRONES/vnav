@@ -6,32 +6,33 @@ from __future__ import annotations
 import threading
 
 from services.common.health import Health
-from services.common.runner import ServiceBody
+from services.common.service import Service, ALL_SERVICES, SIM
 from services.web_view.core import serve
 
 
-class WebViewBody(ServiceBody):
+class WebViewBody(Service):
     name = "web_view"
+    subscribes = ALL_SERVICES + [SIM]
 
     def __init__(self, port: int = 8080, host: str = "127.0.0.1", token: str | None = None, enabled: bool = False):
+        super().__init__()
         self.port, self.host, self.token, self.enabled = port, host, token, enabled
         self.state: dict = {}
         self.server = None
         self.thread = None
-        self.bus = None
 
     def _state(self):
         return dict(self.state)
 
-    def setup(self, bus):
-        self.bus = bus
+    def setup(self):
+        pass
         self.server = serve(self._state, host=self.host, port=self.port, token=self.token, enabled=self.enabled)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
     def step(self, now_ns: int) -> None:
-        for _ in range(256 if self.bus is not None else 0):
-            m = self.bus.receive(0)
+        for _ in range(256 if self._transport is not None else 0):
+            m = self.receive(0)
             if m is None:
                 break
             if m.get("type") == "Heartbeat" and m.get("service"):
@@ -42,5 +43,5 @@ class WebViewBody(ServiceBody):
             self.server.shutdown()
             self.server.server_close()
 
-    def status(self):
+    def assess(self):
         return Health.OK, "NONE"

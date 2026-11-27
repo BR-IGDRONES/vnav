@@ -4,36 +4,37 @@ supervisor see a named no-go. The verified metadata is published once as MapStat
 from __future__ import annotations
 
 from services.common.health import Health
-from services.common.runner import ServiceBody
+from services.common.service import Service
 from services.map.core import PackageError, verify_package
 
 
-class MapBody(ServiceBody):
+class MapBody(Service):
     name = "map"
+    subscribes = []
 
     def __init__(self, package_dir: str, key: bytes, route_en=None, margin_m: float = 500.0):
+        super().__init__()
         self.package_dir = package_dir
         self.key = key
         self.route_en = route_en
         self.margin_m = margin_m
         self.meta = None
         self.error = None
-        self.bus = None
 
-    def setup(self, bus):
-        self.bus = bus
+    def setup(self):
+        pass
         try:
             self.meta = verify_package(self.package_dir, self.key, self.route_en, self.margin_m)
         except PackageError as ex:
             self.error = str(ex)
             raise
-        if self.bus is not None:
-            self.bus.publish("MapState", {"ok": True})
+        if self._transport is not None:
+            self.publish("MapState", {"ok": True})
 
     def step(self, now_ns: int) -> None:
         return None
 
-    def status(self):
+    def assess(self):
         if self.error:
             return Health.FAILED, self.error
         return Health.OK, "NONE"

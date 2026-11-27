@@ -5,31 +5,32 @@ VpsFix with accepted=True only when verify() passes. The matcher is injected; no
 from __future__ import annotations
 
 from services.common.health import Health
-from services.common.runner import ServiceBody
+from services.common.service import Service
 from services.vps.core import VpsParams, envelope, verify
 
 
-class VpsBody(ServiceBody):
+class VpsBody(Service):
     name = "vps"
+    subscribes = ["capture", "fusion"]
 
     def __init__(self, matcher, agl_fn, grazing_fn, params: VpsParams | None = None):
+        super().__init__()
         self.matcher = matcher                 # callable(prior_e, prior_n, radius) -> (MatchResult, fix_e, fix_n) or None
         self.agl_fn = agl_fn                   # callable() -> agl_m or None
         self.grazing_fn = grazing_fn           # callable() -> grazing deg at image centre or None
         self.p = params or VpsParams()
         self.prior = None                      # (e, n, sigma)
-        self.bus = None
         self.accepted = 0
         self.rejected = 0
         self.last_reason = "NONE"
         self.off = False
 
-    def setup(self, bus):
-        self.bus = bus
+    def setup(self):
+        pass
 
     def step(self, now_ns: int) -> None:
-        for _ in range(64 if self.bus is not None else 0):
-            m = self.bus.receive(0)
+        for _ in range(64 if self._transport is not None else 0):
+            m = self.receive(0)
             if m is None:
                 break
             if m.get("type") == "FusedState":
@@ -58,12 +59,12 @@ class VpsBody(ServiceBody):
         else:
             self.rejected += 1
             self.last_reason = v.reason
-        if self.bus is not None:
-            self.bus.publish("VpsFix", {"accepted": v.accepted, "east_m": fe, "north_m": fn,
+        if self._transport is not None:
+            self.publish("VpsFix", {"accepted": v.accepted, "east_m": fe, "north_m": fn,
                                         "sigma_m": m.sigma_m, "reason": v.reason},
                              health=v.health, reason=v.reason)
 
-    def status(self):
+    def assess(self):
         if self.off:
             return Health.OFF, self.last_reason
         if self.prior is None or self.last_reason == "NO_INPUT":

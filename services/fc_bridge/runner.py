@@ -5,15 +5,17 @@ testable without SITL. Signing uses the key from services/fc_bridge/core.load_si
 from __future__ import annotations
 
 from services.common.health import Health
-from services.common.runner import ServiceBody
+from services.common.service import Service
 from services.fc_bridge.core import FixInputs, LinkWatch, gps_input_fields, gps_week_and_ms
 from vnav_core.frames import LocalENU
 
 
-class FcBridgeBody(ServiceBody):
+class FcBridgeBody(Service):
     name = "fc_bridge"
+    subscribes = ["fusion"]
 
     def __init__(self, link, lat0: float, lon0: float, rate_hz: float = 5.0):
+        super().__init__()
         self.link = link                     # object with gps_input_send(**fields); injected (SITL or test double)
         self.lat0, self.lon0 = lat0, lon0
         self.enu = LocalENU(lat0, lon0, 0.0)
@@ -23,15 +25,14 @@ class FcBridgeBody(ServiceBody):
         self.sent = 0
         self.suppressed = 0
         self.watch = LinkWatch(timeout_s=2.0)
-        self.bus = None
 
-    def setup(self, bus):
-        self.bus = bus
+    def setup(self):
+        pass
 
     def step(self, now_ns: int) -> None:
         now = now_ns / 1e9
-        for _ in range(64 if self.bus is not None else 0):
-            m = self.bus.receive(0)
+        for _ in range(64 if self._transport is not None else 0):
+            m = self.receive(0)
             if m is None:
                 break
             if m.get("type") == "FusedState":
@@ -57,7 +58,7 @@ class FcBridgeBody(ServiceBody):
         self.sent += 1
         self.last_send = now
 
-    def status(self):
+    def assess(self):
         if self.latest is None:
             return Health.DEGRADED, "NO_INPUT"
         return Health.OK, "NONE"

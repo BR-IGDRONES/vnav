@@ -1,6 +1,6 @@
-"""Stage B fast-path runners (fusion, fc_bridge) without SITL: a FakeLink records GPS_INPUT; fusion and fc_bridge
-talk over the real bus. Checks: fused state reaches fc_bridge, GPS_INPUT is sent at the rate, no fix at L4, and a missing
-FusedState stops GPS_INPUT rather than sending a stale position."""
+"""Fast path over the real bus (fusion -> fc_bridge) without SITL. A FakeLink records GPS_INPUT. Checks: fused state
+reaches fc_bridge, GPS_INPUT is sent at the rate with a sentinel altitude, no fix at L4, and a missing FusedState stops
+GPS_INPUT rather than sending a stale position."""
 import os
 import shutil
 import sys
@@ -13,7 +13,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "libs"))
 
 from services.common.bus import Publisher  # noqa: E402
-from services.common.runner import Runner  # noqa: E402
+from services.common.service import BusTransport  # noqa: E402
 from services.fusion.runner import FusionBody  # noqa: E402
 from services.fc_bridge.runner import FcBridgeBody  # noqa: E402
 from services.fusion.core import FusionParams  # noqa: E402
@@ -35,36 +35,34 @@ class TestFastPath(unittest.TestCase):
         shutil.rmtree(self.d, ignore_errors=True)
 
     def test_fusion_state_reaches_fc_bridge_and_gps_input_is_sent(self):
-        src = Publisher(self.d, "feeder")              # stands in for vio and vps
-        fusion = Runner(FusionBody(FusionParams(seed=3, n_particles=200)), self.d, subscribe=["feeder"],
-                        heartbeat_s=10.0)
+        src = Publisher(self.d, "feeder")                 # stands in for vio and vps
+        fusion = FusionBody(FusionParams(seed=3, n_particles=200))
+        fusion.subscribes = ["feeder"]
+        fusion.attach(BusTransport(self.d, "fusion", ["feeder"]))
         link = FakeLink()
         fc = FcBridgeBody(link, lat0=-35.363261, lon0=149.165230, rate_hz=5.0)
-        fc_runner = Runner(fc, self.d, subscribe=["fusion"], heartbeat_s=10.0)
-        fusion.body.setup(fusion)                      # bodies driven directly, sockets stay open
-        fc.setup(fc_runner)
-        time.sleep(0.3)                                # subscriptions connect
+        fc.attach(BusTransport(self.d, "fc_bridge", ["fusion"]))
+        time.sleep(0.3)                                   # subscriptions connect
         t = 0
-        for i in range(30):
-            src.send("VioSample", {"ok": True, "de_m": 0.5, "dn_m": 0.0})
+        for _ in range(30):
+            src.send("VioSample", {"ok": True, "de_m": 0.5, "dn_m": 0.0}, health="OK", reason="NONE")
             time.sleep(0.02)
-            fusion.body.step(t)                        # drain VIO, publish FusedState
+            fusion.step(t)
             time.sleep(0.02)
-            t += 200_000_000                           # 0.2 s per step
-            fc.step(t)                                 # fc_bridge: drain FusedState, send GPS_INPUT at 5 Hz
+            t += 200_000_000
+            fc.step(t)
         self.assertIsNotNone(fc.latest)
         self.assertGreater(len(link.sent), 0)
         self.assertEqual(link.sent[0]["fix_type"], 3)
-        self.assertEqual(link.sent[0]["alt"], 0.0)     # altitude never sent as a measurement (D-025)
+        self.assertEqual(link.sent[0]["alt"], 0.0)        # altitude never sent as a measurement (D-025)
         src.close()
 
     def test_no_fused_state_means_no_gps_input(self):
         link = FakeLink()
         fc = FcBridgeBody(link, lat0=-35.363261, lon0=149.165230)
-        r = Runner(fc, self.d, subscribe=["nobody"], heartbeat_s=10.0)
-        r.run(max_steps=20)
+        fc.step(int(1e9))
         self.assertEqual(link.sent, [])
-        self.assertEqual(r.health.value, "DEGRADED")
+        self.assertEqual(fc.assess()[0].value, "DEGRADED")
 
     def test_dead_reckoning_level_sends_no_fix(self):
         link = FakeLink()

@@ -9,29 +9,30 @@ from __future__ import annotations
 import math
 
 from services.common.health import Health
-from services.common.runner import ServiceBody
+from services.common.service import Service
 from services.fusion.core import Fusion, FusionParams
 
 VEL_VIO_WINDOW_S = 0.5
 BORESIGHT_UNC_DEG = 0.2          # calibrated residual (D-015)
 
 
-class FusionBody(ServiceBody):
+class FusionBody(Service):
     name = "fusion"
+    subscribes = ["vio", "vps"]
 
     def __init__(self, params: FusionParams | None = None, init_en=(0.0, 0.0),
                  boresight_unc_deg: float = BORESIGHT_UNC_DEG):
+        super().__init__()
         self.fusion = Fusion(params or FusionParams(), init_en=init_en)
         self.boresight_unc_deg = boresight_unc_deg
         self.last_vio_t: float | None = None
         self.last_vps_t: float | None = None
         self.published = 0
-        self.bus = None
         self._vio_hist: list = []
         self._agl = None
 
-    def setup(self, bus):
-        self.bus = bus
+    def setup(self):
+        pass
 
     def _velocity(self, now: float) -> tuple[float, float]:
         self._vio_hist[:] = [h for h in self._vio_hist if now - h[0] <= VEL_VIO_WINDOW_S]
@@ -46,8 +47,8 @@ class FusionBody(ServiceBody):
 
     def step(self, now_ns: int) -> None:
         now = now_ns / 1e9
-        for _ in range(64 if self.bus is not None else 0):
-            m = self.bus.receive(0)
+        for _ in range(64 if self._transport is not None else 0):
+            m = self.receive(0)
             if m is None:
                 break
             t = m.get("type")
@@ -68,14 +69,14 @@ class FusionBody(ServiceBody):
         if self._agl is not None and self._agl > 0:
             sigma = math.hypot(sigma, self._agl * math.tan(math.radians(self.boresight_unc_deg)))
         ve, vn = self._velocity(now)
-        if self.bus is not None:
-            self.bus.publish("FusedState", {
+        if self._transport is not None:
+            self.publish("FusedState", {
                 "east_m": est.east_m, "north_m": est.north_m, "sigma_h_m": sigma,
                 "pl_m": est.protection_level_m, "ladder": est.ladder, "reason": est.reason,
                 "ve_mps": ve, "vn_mps": vn})
         self.published += 1
 
-    def status(self):
+    def assess(self):
         if self.last_vio_t is None:
             return Health.DEGRADED, "NO_INPUT"
         return Health.OK, "NONE"

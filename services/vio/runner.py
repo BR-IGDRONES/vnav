@@ -7,25 +7,26 @@ from __future__ import annotations
 import math
 
 from services.common.health import Health
-from services.common.runner import ServiceBody
+from services.common.service import Service
 
 
-class VioBody(ServiceBody):
+class VioBody(Service):
     name = "vio"
+    subscribes = ["capture"]
 
     def __init__(self, read_pair, flow_fn, agl_fn, yaw_fn, f_px: float):
+        super().__init__()
         self.read_pair = read_pair             # callable() -> (prev, cur) or None
         self.flow_fn = flow_fn                 # services.vio.core.flow_displacement wrapper: (prev,cur,agl,f,yaw)->out
         self.agl_fn = agl_fn                   # callable() -> agl_m or None
         self.yaw_fn = yaw_fn                   # callable() -> yaw radians
         self.f_px = f_px
-        self.bus = None
         self.ok_count = 0
         self.fail_count = 0
         self.last_reason = "NO_INPUT"
 
-    def setup(self, bus):
-        self.bus = bus
+    def setup(self):
+        pass
 
     def step(self, now_ns: int) -> None:
         pair = self.read_pair()
@@ -45,10 +46,10 @@ class VioBody(ServiceBody):
             else:
                 self.fail_count += 1
                 self.last_reason = "FEATURES_LOW"
-        if self.bus is not None:
-            self.bus.publish("VioSample", out, health="OK" if out["ok"] else "DEGRADED", reason=self.last_reason)
+        if self._transport is not None:
+            self.publish("VioSample", out, health="OK" if out["ok"] else "DEGRADED", reason=self.last_reason)
 
-    def status(self):
+    def assess(self):
         if self.ok_count == 0 and self.fail_count > 0:
             return Health.DEGRADED, self.last_reason
         return Health.OK, "NONE"

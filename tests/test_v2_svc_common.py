@@ -85,32 +85,55 @@ class Dummy(Service):
     def __init__(self):
         super().__init__(heartbeat_s=0.0)
         self.n = 0
-        self.sent = []
-        self._publish = self.sent.append
 
-    def step(self):
+    def step(self, now_ns):
         self.n += 1
         if self.n >= 5:
             self.request_stop()
 
 
+class Recorder:
+    """Fake transport: keeps every published message."""
+    def __init__(self):
+        self.sent = []
+
+    def publish(self, msg_type, body, health=None, reason=None):
+        self.sent.append((msg_type, dict(body), health, reason))
+        return len(self.sent)
+
+    def receive(self, timeout_ms=0):
+        return None
+
+
 class TestServiceBase(unittest.TestCase):
     def test_loop_runs_until_stop_and_heartbeats(self):
         s = Dummy()
-        s.run(s.step)
+        t = Recorder()
+        s.attach(t)
+        self.assertEqual(s.run(), 0)
         self.assertEqual(s.n, 5)
-        self.assertTrue(any(h["type"] == "Heartbeat" for h in s.sent))
+        self.assertTrue(any(m[0] == "Heartbeat" for m in t.sent))
+        self.assertEqual(t.sent[-1][1].get("stopped"), True)
 
     def test_exception_sets_failed_and_propagates(self):
         class Boom(Service):
             name = "boom"
-            def step(self):
+
+            def step(self, now_ns):
                 raise RuntimeError("x")
-        b = Boom()
+        b = Boom(heartbeat_s=0.0)
         with self.assertRaises(RuntimeError):
-            b.run(b.step)
+            b.run()
         self.assertEqual(b.status.health, Health.FAILED)
         self.assertEqual(b.metrics.counters["crashes"], 1)
+
+    def test_setup_failure_returns_one(self):
+        class BadSetup(Service):
+            name = "badsetup"
+
+            def setup(self):
+                raise OSError("no camera")
+        self.assertEqual(BadSetup().run(max_steps=3), 1)
 
 
 if __name__ == "__main__":

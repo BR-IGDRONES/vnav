@@ -103,3 +103,15 @@ Speed headroom and VPS labels: no SITL run in this update. Nothing here is a fli
 
 Repository hygiene this update: repo identity set to "IG Defence VNAV" with the BR-IGDRONES noreply address (local config,
 no rewrite); the push rule (BR-IGDRONES as active gh account) is recorded in docs/finish_plan.md.
+
+## Update 5 (27 Nov 2026): BIT and map wiring, and what the gates still need
+
+| Item | Status | Evidence |
+|---|---|---|
+| 0 origin pinned to BR-IGDRONES with a repo-local credential helper that asks for that account's token | PASSED | dry-run push up to date; helper returns the BR-IGDRONES token whichever account is active |
+| 1b map wiring: vps gets its tiles and matcher from the verified package; matches only after MapState names the same package | PASSED (unit tests) | services/map/tiles.py, services/vps/matcher.py, tests/test_v2_map_vps.py: the SIFT matcher recovers a nadir view's position within 3 m on a synthetic package; tampered and wrong-key packages refused; vps startup from the environment |
+| 1c pre-flight BIT: every P2 check with a named no-go reason; missing input = NO_INPUT | PASSED (unit tests, synthetic measurements) | services/supervisor/bit.py, tests/test_v2_bit.py: healthy go; camera stalled STALE_INPUT; no IMU NO_INPUT; map not covering the route COVERAGE; tampered map CHECKSUM; wrong ArduPilot parameter PARAM_WRONG; no FC link LINK_LOST; unhealthy service SERVICE_DOWN |
+| 1a harness split into simulator-side publishers | NOT DONE | sim/v2/live.py is one lockstep loop (truth, render, pipeline, GPS_INPUT in one process). Splitting it needs the camera, IMU and state publishers to share a clock with the services; that design is not written |
+| 2 separate-process gates (nominal 7 and 8, failsafe), latency, fault injection, SITL BIT | NOT RUN | blocked by 1a |
+
+Labels: all results above are unit tests on the VPS. No SITL run in this update. Nothing here is a flight result.

@@ -51,3 +51,14 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Open: the synthetic texture is coarse at low altitude. Real ground texture is finer; the honest world needs a
   finer texture below about 10 m AGL, or the takeoff is simply longer in coast. Recorded, not hidden.
 - Label: SITL 4.7.3, synthetic world, VPS.
+
+## D-006 Known take-off point: start spread 1 m (27 Nov 2026)
+- Evidence (run 6 and run 9 pre-arm messages): "AHRS: GPS horiz error 5.1m (needs 5.0)" and then "AHRS: waiting for
+  home". ArduCopter sets home from the EKF location only when that location is good (`ArduCopter/commands.cpp`
+  `update_home_from_EKF`, called every loop). The filter started with a 5 m spread and, with no VPS on the ground,
+  that spread never tightened, so the EKF horizontal accuracy stayed above the AHRS 5.0 m limit.
+- Decision: the take-off point is known (master guide, "takeoff at known point"). The filter starts at that point with
+  the 1 m survey accuracy assumed for it (`Fusion.init_sigma_m = 1.0`). The assumption is stated here and in the
+  operator checklist: the take-off point must be surveyed to about 1 m before flight.
+- This does not change the arming checks.
+- Label: SITL 4.7.3 with the simulated home, VPS machine.

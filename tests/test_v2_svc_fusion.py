@@ -159,3 +159,11 @@ class TestFusionEndToEnd(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestKnownStart(unittest.TestCase):
+    def test_start_spread_is_the_survey_accuracy(self):
+        f = Fusion(params(seed=4))
+        _, cov = f.pf.mean_cov()
+        self.assertLess(math.sqrt(max(cov[0, 0] + cov[1, 1], 0.0)), 2.0)
+

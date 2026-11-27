@@ -209,9 +209,10 @@ class Fusion:
     accepted VPS fix, and step() once per output tick to get the Estimate."""
     p: FusionParams = field(default_factory=FusionParams)
     init_en: tuple = (0.0, 0.0)
+    init_sigma_m: float = 1.0      # known take-off point, survey accuracy 1 m (D-006); not a free tuning value
 
     def __post_init__(self):
-        self.pf = ParticleFilter(self.p, self.init_en)
+        self.pf = ParticleFilter(self.p, self.init_en, init_sigma_m=self.init_sigma_m)
         self.ladder = Ladder(self.p)
         self.smoother = Smoother(self.p.max_step_m)
         self.t_last_fix: float | None = None

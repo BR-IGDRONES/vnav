@@ -47,7 +47,8 @@ class FcBridgeBody(Service):
                 self.fc["agl_m"] = msg["agl_m"]
         if self.fc["t_boot_s"] is not None and now - self.last_fc_pub >= FC_STATE_PERIOD_S:
             self.last_fc_pub = now
-            self.publish("FcState", dict(self.fc, t_s=self.fc["t_boot_s"]))
+            self.publish("FcState", dict(self.fc, t_s=self.fc["t_boot_s"], gps_sent=self.sent,
+                                         gps_suppressed=self.suppressed))
 
     def step(self, now_ns: int) -> None:
         now = time.monotonic()

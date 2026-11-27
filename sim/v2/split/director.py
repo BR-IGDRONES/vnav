@@ -46,6 +46,14 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     for name, val in (("SIM_GPS1_ENABLE", 0), ("GPS1_TYPE", 14), ("GPS1_DELAY_MS", 85),
                       ("EK3_SRC1_POSZ", 1), ("EK3_SRC1_VELZ", 0)):   # D-023 / D-025
         res["params_set"][name] = set_param(name, val)
+    # read every parameter back: the value the autopilot HOLDS, not just an acknowledgement
+    res["params_readback"] = {}
+    for name in ("SIM_GPS1_ENABLE", "GPS1_TYPE", "GPS1_DELAY_MS", "EK3_SRC1_POSZ", "EK3_SRC1_VELZ"):
+        m.mav.param_request_read_send(m.target_system, m.target_component, name.encode(), -1)
+        r = m.recv_match(type="PARAM_VALUE", blocking=True, timeout=3)
+        while r is not None and r.param_id.rstrip("\x00") != name:
+            r = m.recv_match(type="PARAM_VALUE", blocking=True, timeout=3)
+        res["params_readback"][name] = None if r is None else r.param_value
     m.mav.command_long_send(m.target_system, m.target_component, 511, 0, MSG_GLOBAL_POSITION_INT, 100000,
                             0, 0, 0, 0, 0)
     state = {"armed": False, "alt": 0.0, "t_boot": 0.0, "landed": None, "mode": None}

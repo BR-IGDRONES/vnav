@@ -1,6 +1,6 @@
 # Today in plain language (27 Nov 2026)
 
-Status: 27 Nov 2026. Demo-v4 is **pending** (dry-run and tag are updated at the end of this file). Everything below is simulation or synthetic unless stated.
+Status: 27 Nov 2026. **Demo-v4 tagged** on dev (7b83796) after a dry-run from a clean clone: camera, one nominal flight and one failsafe flight all passed (see the end of this file). Everything below is simulation or synthetic unless stated.
 
 ## What changed today
 - **Soak finished.** 35 simulated cases. The 30 nominal flights all completed the 1.8 km route. None fell into the EKF failsafe. The earlier single failsafe (S-1) is marked "fixed, monitored", not "proven": see the honest note below.
@@ -93,3 +93,33 @@ The operator decided to merge dev into the trunk and tag demo-v2, with these ope
 Reasoning given by the operator: the merge condition was not broken by today's fixes. The filter verdict changed because of the stricter repeat rule R-1 (the single-run pass was judged on one run), and S-1 and S-2 already existed in demo-v1, so they are not regressions caused by today's changes. The earlier decision (no merge) is superseded by this one.
 
 Trunk note: the repository has no branch named "main"; the trunk is "master". The merge went into master.
+
+## EOD Report – 27 Nov 2026
+
+**Project:** GPS-denied visual navigation (VNAV). Simulation and synthetic work only; nothing sent to a flight controller; no configuration-lock changes; no new packages.
+
+**Hardware:** Jetson Orin Nano Super (8 GB, 25 W, JetPack 7.2.1). OV9281 navigation camera (uncalibrated, CAM0, `/dev/video0`) used for the headless check. IMX477 not connected. No flight controller hardware involved.
+
+**Work Completed**
+- Lingering enabled (approved): `Linger=yes`; long runs now survive a session end. KB entries proposed in `docs/kb_proposals_27nov.md`, not applied.
+- S-1 recorded as "fixed, monitored" with the sample-size note (0 of 30 is also what a 7 % failure rate gives about 11 % of the time).
+- Soak finished: 30 nominal cases complete, 0 EKF failsafes; 5 seed-1 cases complete. Consolidated code checked against the soak.
+- OpenVINS: ov_eval ATE on the built-in simulator, position RMSE 0.045 m, orientation RMSE 0.18° (feature points, not images; the filter starts from truth). Image timing on synthetic 1280×800 frames with a simulated 200 Hz IMU: post-init median 23.6 ms, p99 27.0 ms, max 45.9 ms, 51 MB peak. Hardware requirements written (`docs/openvins_install_record.md` §3d). Harness committed (c75ce5c).
+- Exposure read-back for the OV9281 (681 / 100), committed earlier; units still not verified.
+- Documents updated: `docs/results_summary.md`, `docs/today_summary.md`, `docs/next_phase_plan.md` (new, planning only).
+- Demo-v4 dry-run from a clean clone of dev: camera headless 30 s (0 missing frames, 79.4 fps); nominal flight completed and landed (filter median 0.52 m, EKF max 2.8 m, 0 failsafes); failsafe flight (GPS_INPUT stopped at 60 s): EKF failsafe Land 8.1 s after the stop, landed and disarmed at 289 s. Tagged `demo-v4` (7b83796). `~/vnav-demo` moved to branch `demo-v4-frozen`. Tags demo-v1, v2, v3 unchanged (8827908, bc38c6e, 470329a).
+
+**Issues / Open Items**
+- S-2 (18 m EKF step on fix re-acquisition): step test postponed.
+- S-1b (dataflash stops at 352.5 s in one run): logging-health check to add.
+- Filter uncertainty still too wide at 50 % and 75 % removal.
+- OV9281 exposure units unverified: do not use the exposure control for flight.
+- Lens focal length pending the operator's answer.
+- OpenVINS not in the pipeline; real IMU rate, noise, extrinsics and time offset are needed. The rotation direction used in the timing test was chosen by which sign initialised, not verified against geometry.
+- The dry-run nominal flight is one more nominal run with no failsafe: count it in the S-1 tally from now on.
+
+**Next Steps**
+1. Test-site day, per `docs/next_phase_plan.md` §1: own orthomosaic mapping flight, then the downward test flight with per-frame GPS, then real-footage VPS.
+2. IMU bench test for OpenVINS (props off, receive-only): Cube Orange+ MAVLink stream rate versus a dedicated IMU.
+3. Run the S-2 step test and the S-1b logging-health check.
+4. Operator: lens answer, power-supply label, exposure-units sweep.

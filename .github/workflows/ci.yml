@@ -35,7 +35,7 @@ jobs:
       - name: install pinned dependencies (x86_64 lock)
         run: |
           pip install -r deploy/lock/requirements-x86_64.txt
-          pip install numpy==1.26.4 pyzmq==24.0.1 opencv-python-headless==4.8.1.78
+          pip install numpy==1.26.4 pyzmq==26.2.0 opencv-python-headless==4.8.1.78
       - name: v2 unit and contract tests
         run: python -I -m unittest discover -s tests -p "test_v2_*.py" -t .
       - name: installer tests (dry-run, install with --no-pip, rollback, uninstall, static check)

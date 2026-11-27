@@ -1,3 +1,4 @@
 # Per-architecture lock for the VNAV v2 venv (x86_64, VPS). Versions verified on the VPS 27 Nov 2026.
 pymavlink==2.4.50
 PyYAML==6.0.1
+pyzmq==26.2.0  # binary wheel; the apt 24.0.1 build fails on gcc 13 (CI run 45996927053)

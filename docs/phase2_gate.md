@@ -23,3 +23,20 @@ Nothing was sent to a flight controller. Nothing here is a flight result.
 
 ## What this gate does not cover
 Phases 3 (honest benchmark), 4 (algorithms A1 to A10) and 5 (handoff) have not started. The Jetson has not been used.
+
+## Update (27 Nov 2026): Track 1 closed; first nominal pass on the strict criteria
+
+Run 35 (commit f8143fb, error-model VIO with demo-v4 parameters, boresight calibrated with 0.2 deg residual, seed 7,
+SITL 4.7.3, VPS machine): PASSED the strict nominal criteria.
+- zero EKF failsafe messages; 201 of 201 VPS fixes accepted; route complete (999/999 points)
+- takeoff reached 144 m; max AGL 160.2 m; LAND commanded at 304.0 s; disarm at 428.0 s (after landing)
+- evidence: `docs/evidence/phase2_nominal_run35_result.json`
+
+How run 33's no-disarm was resolved (D-022 to D-024): land detector flags read from the dataflash log; the fix at
+D-023 (GPS_INPUT ignores altitude and vertical velocity; barometer height) was tested in run 34 and made the EKF worse
+(five failsafe messages); the cause of the EKF yaw resets was the 2 s velocity slope lagging at route corners (D-024), and
+the velocity from the VIO step (0.5 s window) cleared them in run 35.
+
+Still open for the gate: repeatability (two more nominal runs, seeds 7 and 8, and the failsafe run, are running in a
+sequence unit `vnav-gate-sequence`), the image-VIO mode (Stage D, A5), services as separate processes (Stage B), the
+fault injections, pre-flight BIT, coverage, and the installer re-run.

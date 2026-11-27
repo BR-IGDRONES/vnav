@@ -174,7 +174,15 @@ def main():
                                 0, 1, 0, 0, 0, 0, 0, 0)
         t_wall = time.time()
         prearm_msgs = []
+        last_arm_cmd = time.time()
         while time.time() - t_wall < 240 and not armed:
+            # ArduPilot rejects an arm request while the accelerometers are still settling (10 s consistency
+            # window, AP_Arming::ins_accels_consistent). The request is therefore repeated every 2 s; the checks
+            # themselves are not changed.
+            if time.time() - last_arm_cmd >= 2.0:
+                m.mav.command_long_send(m.target_system, m.target_component,
+                                        mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 0, 0, 0, 0, 0, 0)
+                last_arm_cmd = time.time()
             hb = m.recv_match(type=["HEARTBEAT", "STATUSTEXT"], blocking=True, timeout=1)
             if hb is not None and hb.get_type() == "STATUSTEXT":
                 prearm_msgs.append(hb.text.rstrip("\x00"))

@@ -90,7 +90,10 @@ Final confirmation in Phase 6: carrier board and connectors on hand, free UART f
 | Camera driver | `arducam-nvidia-l4t-kernel` 6.8.12-tegra-39.2.1-20260929103746 (installed 25 Nov 2026; held 26 Nov 2026). Earlier IMX477 package 6.8.12-tegra-39.2.1-20260824170248 is no longer the installed version |
 | Camera stack | libargus (`nvarguscamerasrc`), V4L2, GStreamer |
 | Tools | v4l-utils 1.26.1 |
-| Installed scope | Base system (BSP). CUDA toolkit / TensorRT / cuDNN to be installed when needed |
+| CUDA toolkit | 13.2.2-1 (`cuda-toolkit-13-2`), installed; verified by dpkg, 27 Nov 2026 (`docs/cuda_tensorrt_dryrun.md` §1). Install date and method not recorded in this project |
+| cuDNN | 9.20.0.46-1 (`libcudnn9-cuda-13`, `libcudnn9-dev-cuda-13`), installed; verified by dpkg, 27 Nov 2026 |
+| TensorRT | 10.16.2.10-1+cuda13.2 (`libnvinfer-dev`, `libnvinfer-bin`, `libnvinfer-plugin-dev`), installed; verified by dpkg, 27 Nov 2026. `nvidia-tensorrt-dev` 7.2.1-b49 also installed |
+| Installed scope | BSP plus CUDA 13.2.2, cuDNN 9.20.0 and TensorRT 10.16.2 (operator-approved KB correction, 27 Nov 2026). These GPU packages are NOT on hold: a plain upgrade would move them to the 7.2.2 set (see §4.2) |
 
 ---
 

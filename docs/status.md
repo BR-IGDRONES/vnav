@@ -31,7 +31,7 @@
 **Open decisions and actions:**
 1. **Jetson action (pending):** read the TensorRT licence from the installed package docs on the Jetson, and do the NVIDIA holds (`docs/cuda_tensorrt_dryrun.md` §5, decision 2). Mark done only when the Jetson reports it.
 2. **PARTIAL licences:** read the LICENSE text for ALIKED, LightGlue, XFeat and Basalt; confirm the LoFTR outdoor weight licence. (`docs/licences.md` §7)
-3. **KB edit:** approved; apply it to `docs/knowledge_base.md` in Phase 2 with a verified-facts note (not yet applied).
+3. **KB edit:** APPLIED (27 Nov 2026): CUDA 13.2.2, cuDNN 9.20.0 and TensorRT 10.16.2 are in `docs/knowledge_base.md` §3 as verified by dpkg. The NVIDIA holds stay a Jetson action.
 4. **Efficient LoFTR:** optional until IG Defence registers the project (operator).
 
 **Next actions:**

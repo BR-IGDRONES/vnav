@@ -144,8 +144,12 @@ def main():
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM,
                                 0, 1, 0, 0, 0, 0, 0, 0)
         t_wall = time.time()
+        prearm_msgs = []
         while time.time() - t_wall < 240 and not armed:
-            hb = m.recv_match(type="HEARTBEAT", blocking=True, timeout=1)
+            hb = m.recv_match(type=["HEARTBEAT", "STATUSTEXT"], blocking=True, timeout=1)
+            if hb is not None and hb.get_type() == "STATUSTEXT":
+                prearm_msgs.append(hb.text.rstrip("\x00"))
+                hb = None
             armed = bool(hb and hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
             # keep sending a position estimate while waiting for EKF/arming (ladder L0 from start)
             tr = truth(m, enu) or tr
@@ -160,6 +164,7 @@ def main():
                 if out.gps_input and stream_on:
                     m.mav.gps_input_send(**out.gps_input)
         result["armed"] = armed
+        result["prearm_statustext"] = prearm_msgs[-40:]
         if not armed:
             raise RuntimeError("arming failed (arming checks left on)")
         m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,

@@ -76,7 +76,27 @@ Every parameter name below was checked against the ArduPilot 4.7.3 source tree (
 | EKF failsafe | `FS_EKF_ACTION`, `FS_EKF_THRESH`, `EKF_FAILSAFE` | kept on |
 | Dead-reckoning failsafe | `FS_DR_ENABLE`, `FS_DR_TIMEOUT` | L4 mechanism |
 | GPS type for MAVLink input | GPS1_TYPE (MAVLink input type) | **to confirm on the built SITL** (`GPS_TYPE` appears in the EKF code only as a reference) |
-| MAVLink signing | build flag `AP_MAVLINK_SIGNING_ENABLED`; key loaded by `GCS_MAVLink::load_signing_key()` | **parameter and key file names to confirm on the built SITL** (P7) |
+| MAVLink signing | see §4.1 (verified in source) | link-level MAVLink 2 signing with the FC |
+
+### 4.1 MAVLink 2 signing (verified in ArduPilot 4.7.3 source)
+
+Source: `libraries/GCS_MAVLink/GCS_Signing.cpp`, `GCS.h`, `GCS_Common.cpp`, `libraries/StorageManager/StorageManager.h`.
+
+| Step | What the source does |
+|---|---|
+| Key set | A `SETUP_SIGNING` MAVLink message carries a 32-byte `secret_key` and `initial_timestamp`. `GCS_MAVLINK::handle_setup_signing()` (dispatched from `GCS_Common.cpp`, `MAVLINK_MSG_ID_SETUP_SIGNING`) refuses while armed ("Won't setup signing when armed") |
+| Storage | The key is saved by `signing_key_save()` as a `SigningKey` struct: `magic` (0x3852fcd1), `timestamp` (uint64), `secret_key[32]`. Storage is `StorageAccess` with `StorageManager::StorageKeys` (key 4). Version check on load: a wrong magic means "no key" |
+| Activation | The key is activated at once on every link (`load_signing_key()` on each channel). `signing.flags = MAVLINK_SIGNING_FLAG_SIGN_OUTGOING`: the FC signs everything it sends |
+| Replay protection | The loaded timestamp is `key.timestamp + 60 s`, and the stored timestamp is saved about every 30 s, so a replay window is closed |
+| Unsigned traffic | `accept_unsigned_callback` rejects unsigned packets on every channel except channel 0 (USB on ChibiOS boards, "assumed to be secure") and `RADIO_STATUS` / `RADIO` |
+| Disable | An all-zero key and timestamp disables signing. The option bit `MAVLINK2_SIGNING_DISABLED` (bit 0 of the GCS options parameter, `AP_GROUPINFO("_OPTIONS", 3, GCS, mav_options)`) disables loading the key |
+
+Design consequences (P7):
+- The key is generated on the ground station, never in this repo. It is written to the FC once with `SETUP_SIGNING` (the FC must be disarmed) and kept in the operator's secure store. Git holds no key, and CI runs a secret scan.
+- The Jetson signs its outgoing MAVLink 2 messages with the same key and a link id, and must keep its own timestamp monotonic.
+- A signing test in SITL: set the key, check that unsigned GPS_INPUT is rejected on a non-zero channel, check that signed GPS_INPUT is accepted, and check that the key survives a restart.
+
+**To confirm on the built SITL (not yet done):** the GCS options parameter prefix (the `_OPTIONS` group is registered without its prefix in `GCS.cpp:66`; the full name is read from the SITL parameter list), and the Jetson side library (pymavlink signing API, `mavlink_signing`).
 
 RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes are never disabled to make a test pass.
 

@@ -1,0 +1,9 @@
+# Platform config, Jetson Orin Nano Super (target). Values are TARGETS until measured on the Jetson.
+platform: jetson
+clock: monotonic
+fast_path:
+  budget_p99_ms: 150
+health:
+  degraded_coast_s: 5
+  lost_coast_s: 20
+gps_input_hz: 5

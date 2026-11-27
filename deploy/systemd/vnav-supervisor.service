@@ -1,0 +1,32 @@
+[Unit]
+Description=VNAV v2 supervisor service
+After=network-online.target
+PartOf=vnav.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/opt/vnav/current/venv/bin/python -I -m services.supervisor
+WorkingDirectory=/opt/vnav/current
+Environment=PYTHONPATH=/opt/vnav/current/libs:/opt/vnav/current
+Environment=VNAV_CONFIG_DIR=/etc/vnav
+WatchdogSec=5s
+Restart=on-failure
+RestartSec=1s
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+MemoryMax=256M
+CPUQuota=20%
+Nice=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/log/vnav /var/lib/vnav
+PrivateTmp=yes
+LimitNOFILE=4096
+KillSignal=SIGTERM
+TimeoutStopSec=10s
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=vnav.target

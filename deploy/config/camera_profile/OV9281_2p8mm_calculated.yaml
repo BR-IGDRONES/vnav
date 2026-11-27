@@ -1,0 +1,6 @@
+# Camera profile reference (calculated, not calibrated). Source of values: calib/profiles/OV9281_2p8mm_calculated.
+profile_id: OV9281_2p8mm_calculated
+approval_level: calculated
+f_px: 933.3
+pixel_pitch_mm: 0.003
+vps_band_agl_m: [145.8, 466.7]

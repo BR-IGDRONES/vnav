@@ -1,0 +1,6 @@
+# Altitude bands (v2 brief, FINAL). Band limits are not re-opened without benchmark data.
+bands:
+  - {name: T, min_agl_m: 0, max_agl_m: 150}
+  - {name: A, min_agl_m: 150, max_agl_m: 1000}
+  - {name: B, min_agl_m: 1000, max_agl_m: 3000}
+  - {name: C, min_agl_m: 3000, max_agl_m: 6000}

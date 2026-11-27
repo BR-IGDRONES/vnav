@@ -1,0 +1,38 @@
+[Unit]
+Description=VNAV v2 fusion service
+After=vnav-vio.service
+Wants=vnav-vio.service
+After=vnav-map.service
+Wants=vnav-map.service
+After=network-online.target
+PartOf=vnav.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/opt/vnav/current/venv/bin/python -I -m services.fusion
+WorkingDirectory=/opt/vnav/current
+Environment=PYTHONPATH=/opt/vnav/current/libs:/opt/vnav/current
+Environment=VNAV_CONFIG_DIR=/etc/vnav
+WatchdogSec=5s
+Restart=on-failure
+RestartSec=1s
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+MemoryMax=512M
+CPUQuota=100%
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=40
+CPUAffinity=2 3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/log/vnav /var/lib/vnav
+PrivateTmp=yes
+LimitNOFILE=4096
+KillSignal=SIGTERM
+TimeoutStopSec=10s
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=vnav.target

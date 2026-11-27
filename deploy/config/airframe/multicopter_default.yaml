@@ -1,0 +1,3 @@
+# Airframe config. Default: multicopter; end of ladder = Land (v2 brief). Fixed-wing variant documented, not default.
+airframe: multicopter_default
+ladder_end: land

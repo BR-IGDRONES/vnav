@@ -1,0 +1,9 @@
+# Platform config, VPS (code machine). SITL and tests. Labels: VPS machine, not flight.
+platform: vps
+clock: simulated
+fast_path:
+  budget_p99_ms: 150
+health:
+  degraded_coast_s: 5
+  lost_coast_s: 20
+gps_input_hz: 5

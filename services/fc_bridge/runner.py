@@ -71,7 +71,7 @@ class FcBridgeBody(Service):
         d = dict(gps)
         week, ms = gps_week_and_ms(time.time())
         d["time_week"], d["time_week_ms"] = week, ms
-        d["time_usec"] = int(now * 1e6)
+        d["time_usec"] = int(time.time() * 1e6)     # GPS_INPUT time is UNIX epoch (MAVLink spec); week/ms from the same clock
         self.link.gps_input_send(**d)
         self.sent += 1
 

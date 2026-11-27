@@ -17,7 +17,6 @@ class World:
 
     def __init__(self, width_m: float = 500.0, height_m: float = 400.0, fine_r: float = 0.05, map_r: float = 0.5,
                  seed: int = 7, E0: float = -100.0, N_top: float = 300.0):
-        rng = np.random.default_rng(seed)
         fw, fh = int(round(width_m / fine_r)), int(round(height_m / fine_r))
         # multi-scale ground: fine detail (about 0.1 m), medium structure (about 0.5 m) and coarse structure (about 3 m).
         # A map that is the same ground downsampled keeps the medium and coarse structure, so it has features.

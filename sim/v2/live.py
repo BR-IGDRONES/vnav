@@ -211,6 +211,7 @@ def main():
         route = list(route_points(wps, speed_mps=a.speed, dt_s=0.2))
         route_i = 0
         flight_msgs = []
+        max_agl_seen = 0.0
         view_prev = None
         t_loop = time.time()
         while time.time() - t_loop < a.max_time:
@@ -218,6 +219,7 @@ def main():
             if tr is None:
                 continue
             e_t, n_t, agl, tb = tr
+            max_agl_seen = max(max_agl_seen, agl)
             t_sim = tb - t0_sim
             # camera view from truth; honest differences from the map
             view = render_view(world, e_t, n_t, max(agl, 1.0), F_PX, size=CAM,
@@ -311,8 +313,16 @@ def main():
         result.update({"ticks": route_i, "gps_input_sent": sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,
                        "land_mode_sim_s": t_land_cmd, "disarm_sim_s": t_disarm,
                        "stream_stop_sim_s": t_stop})
-        if t_disarm is not None and (t_stop is None or t_disarm > t_stop):
-            result["passed"] = True
+        # Pass criteria (strict). Nominal: reached cruise altitude, completed the route, LAND commanded, and disarmed
+        # AFTER the land command. Failsafe: the stream stop happened, and LAND (EKF failsafe) disarmed after it.
+        max_agl = max_agl_seen
+        result["max_agl_m"] = round(max_agl, 2)
+        if a.mode == "nominal":
+            result["passed"] = bool(max_agl >= 0.9 * a.cruise_agl and route_i >= len(route)
+                                    and t_land_cmd is not None and t_disarm is not None and t_disarm > t_land_cmd)
+        else:
+            result["passed"] = bool(t_stop is not None and t_disarm is not None and t_disarm > t_stop
+                                    and max_agl >= 0.9 * a.cruise_agl)
     except Exception as ex:  # noqa: BLE001
         result["error"] = repr(ex)
         result["passed"] = False

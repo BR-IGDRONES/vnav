@@ -1,6 +1,11 @@
 """Installer tests (production P5, OR-01..OR-03). Uses --no-pip for speed; the full venv install is
 run separately on the VPS (see deploy/vps/setup.md). Requires bash."""
-import os, re, shutil, subprocess, tempfile, unittest
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 INSTALL = os.path.join(ROOT, "deploy", "install.sh")

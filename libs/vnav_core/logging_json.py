@@ -3,7 +3,6 @@ software version, schema version, map version and configuration hash (OR-05)."""
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 import uuid

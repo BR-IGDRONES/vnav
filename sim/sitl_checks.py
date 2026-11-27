@@ -14,7 +14,13 @@
 Usage:
   python3 sim/sitl_checks.py --binary <arducopter> --defaults <copter.parm> --work <dir> --out <json>
 """
-import argparse, json, os, secrets, subprocess, sys, time
+import argparse
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
 
 HOME = "-35.363261,149.165230,584,353"
 

@@ -8,7 +8,12 @@ Writes a JSON result to <work>/smoke_result.json.
 Usage:
   python3 sim/sitl_smoke.py --binary <arducopter> --defaults <copter.parm> --work <dir>
 """
-import argparse, json, os, subprocess, sys, time
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
 
 HOME = "-35.363261,149.165230,584,353"   # standard ArduPilot SITL home (Canberra)
 

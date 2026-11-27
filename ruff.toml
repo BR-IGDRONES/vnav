@@ -1,0 +1,9 @@
+# Repo lint policy for v2 code (CI). Core rules only; the broad defaults were too noisy for this codebase.
+line-length = 120
+[lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+# sim/ holds measurement and SITL tooling: several short statements per line in the timing loops.
+"sim/*" = ["E702"]

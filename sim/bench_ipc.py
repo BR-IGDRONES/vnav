@@ -8,7 +8,11 @@ Measures, between two processes on one host:
      B2 shared-memory ring (multiprocessing.shared_memory) with a ZeroMQ doorbell carrying only the slot index
 Reports the median and p99 of publish-to-receive latency, and CPU time per frame.
 """
-import json, multiprocessing as mp, os, statistics, sys, time
+import json
+import multiprocessing as mp
+import os
+import statistics
+import time
 from multiprocessing import shared_memory
 
 import numpy as np
@@ -76,7 +80,7 @@ def big_zmq_sub(q, n):
         head, data = s.recv_multipart()
         t = time.monotonic_ns()
         _i, tc = np.frombuffer(head, dtype=np.int64)
-        arr = np.frombuffer(data, dtype=np.uint8).reshape(H, W)
+        np.frombuffer(data, dtype=np.uint8).reshape(H, W)
         lat.append((t - int(tc)) / 1e6)
         got += 1
     q.put(("big_zmq", lat, (time.process_time() - c0) / got * 1e3))

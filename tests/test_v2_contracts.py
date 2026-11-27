@@ -1,5 +1,8 @@
 """Message contract tests (v2): round trip, header checks, compatibility rules (system design, P11)."""
-import json, os, sys, unittest
+import json
+import os
+import sys
+import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "libs"))

@@ -13,7 +13,6 @@ src/vnav_geo.py is checked in the same test file.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 
 # WGS84 ellipsoid constants (exact values from the WGS84 definition)
 A = 6378137.0
@@ -48,25 +47,22 @@ def ecef_to_geodetic(x: float, y: float, z: float) -> tuple[float, float, float]
     return math.degrees(lat), math.degrees(lon), h
 
 
-@dataclass(frozen=True)
 class LocalENU:
     """Local east-north-up frame about a fixed WGS84 origin."""
-    lat0: float
-    lon0: float
-    h0: float = 0.0
 
-    def __post_init__(self):
-        x0, y0, z0 = geodetic_to_ecef(self.lat0, self.lon0, self.h0)
-        lat = math.radians(self.lat0)
-        lon = math.radians(self.lon0)
+    def __init__(self, lat0: float, lon0: float, h0: float = 0.0):
+        self.lat0 = lat0
+        self.lon0 = lon0
+        self.h0 = h0
+        self._o: tuple[float, float, float] = geodetic_to_ecef(lat0, lon0, h0)
+        lat = math.radians(lat0)
+        lon = math.radians(lon0)
         # rows of the ECEF -> ENU rotation matrix
-        r = [
-            (-math.sin(lon), math.cos(lon), 0.0),
-            (-math.sin(lat) * math.cos(lon), -math.sin(lat) * math.sin(lon), math.cos(lat)),
-            (math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)),
+        self._r: list[list[float]] = [
+            [-math.sin(lon), math.cos(lon), 0.0],
+            [-math.sin(lat) * math.cos(lon), -math.sin(lat) * math.sin(lon), math.cos(lat)],
+            [math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)],
         ]
-        object.__setattr__(self, "_o", (x0, y0, z0))
-        object.__setattr__(self, "_r", r)
 
     def to_enu(self, lat: float, lon: float, h: float = 0.0) -> tuple[float, float, float]:
         x, y, z = geodetic_to_ecef(lat, lon, h)

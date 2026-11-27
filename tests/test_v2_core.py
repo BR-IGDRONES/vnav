@@ -1,5 +1,9 @@
 """Unit tests for libs/vnav_core: time base, config validation and hash, JSON logging."""
-import io, json, os, sys, unittest
+import io
+import json
+import os
+import sys
+import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "libs"))
@@ -50,7 +54,8 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(validate(dict(GOOD))["platform"], "vps")
 
     def test_missing_key_rejected(self):
-        bad = dict(GOOD); del bad["clock"]
+        bad = dict(GOOD)
+        del bad["clock"]
         with self.assertRaises(ConfigError):
             validate(bad)
 
@@ -90,7 +95,7 @@ class TestLogging(unittest.TestCase):
         log = JsonLogger("fusion", config_hash="abc", map_version="m1", run_id="r1", stream=buf)
         log.info("start", x=1)
         log.warn("ladder", frm="L0", to="L1")
-        lines = [json.loads(l) for l in buf.getvalue().splitlines()]
+        lines = [json.loads(line) for line in buf.getvalue().splitlines()]
         self.assertEqual(len(lines), 2)
         for rec in lines:
             for k in ("run_id", "service", "software", "schema", "map", "config_hash", "level", "event"):

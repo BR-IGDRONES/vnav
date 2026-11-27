@@ -1,5 +1,7 @@
 """Unit tests for libs/vnav_core/frames.py (v2). Parity with the v1 module src/vnav_geo.py."""
-import math, os, sys, unittest
+import os
+import sys
+import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "libs"))

@@ -9,7 +9,7 @@ import hashlib
 import json
 from typing import Any, Dict
 
-SCHEMA = {
+SCHEMA: Dict[str, Dict[str, Any]] = {
     "platform": {"type": str, "choices": ("vps", "jetson")},
     "airframe": {"type": str},
     "camera_profile": {"type": str},

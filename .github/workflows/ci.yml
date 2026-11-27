@@ -1,0 +1,53 @@
+# VNAV v2 CI (production P10). Runs on every push and pull request.
+#
+# Gated now:  lint (v2 code), types (libs/vnav_core), unit + contract + installer tests, secret scan.
+# NOT gated yet (listed, not faked; see docs/status.md):
+#   - determinism test (needs the v2 simulator, Phase 2 sim harness)
+#   - SITL smoke (needs an ArduCopter SITL build, ~4 min, run nightly on the VPS, not on every push)
+#   - legacy tests/ (v1 code, 72 lint findings) until the code is moved to legacy/ in Phase 2
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint-types:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6 mypy==2.4.1 PyYAML==6.0.1
+      - name: ruff (v2 code only)
+        run: ruff check libs tests/test_v2_*.py tests/test_opencv_build.py sim scripts/traceability.py scripts/secret_scan.py
+      - name: mypy (libs/vnav_core)
+        run: mypy --ignore-missing-imports libs/vnav_core
+
+  unit-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install pinned dependencies (x86_64 lock)
+        run: |
+          pip install -r deploy/lock/requirements-x86_64.txt
+          pip install numpy==1.26.4 pyzmq==24.0.1 opencv-python-headless==4.8.1.78
+      - name: v2 unit and contract tests
+        run: python -I -m unittest discover -s tests -p "test_v2_*.py" -t .
+      - name: installer tests (dry-run, install with --no-pip, rollback, uninstall, static check)
+        run: python -I -m unittest discover -s tests -p "test_v2_installer.py" -t .
+      - name: traceability check (every requirement has a design section and a test; OPEN items listed)
+        run: python3 scripts/traceability.py --check
+
+  secret-scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/secret_scan.py

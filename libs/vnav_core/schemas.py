@@ -7,7 +7,7 @@ Message contract tests: tests/test_v2_contracts.py.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, fields
 from typing import Any, Dict
 
 SCHEMA_VERSION = "2.0"          # major.minor for all messages in this release

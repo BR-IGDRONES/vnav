@@ -69,6 +69,37 @@ VIDIOC_STREAMON = _IOW("V", 18, C.sizeof(C.c_int))
 VIDIOC_STREAMOFF = _IOW("V", 19, C.sizeof(C.c_int))
 
 
+class _Control(C.Structure):
+    _fields_ = [("id", C.c_uint), ("value", C.c_int)]
+
+
+assert C.sizeof(_Control) == 8, "v4l2_control layout"
+VIDIOC_G_CTRL = _IOWR("V", 27, C.sizeof(_Control))
+VIDIOC_S_CTRL = _IOWR("V", 28, C.sizeof(_Control))
+# control ids as listed by v4l2-ctl on this camera (26 Nov 2026): exposure 0x00980911, analogue_gain 0x009e0903
+CTRL_EXPOSURE = 0x00980911
+CTRL_ANALOGUE_GAIN = 0x009e0903
+
+
+def get_control(fd, ctrl_id):
+    """Read one V4L2 control value from an open device fd."""
+    buf = bytearray(C.sizeof(_Control))
+    c = _Control.from_buffer(buf)
+    c.id = ctrl_id
+    fcntl.ioctl(fd, VIDIOC_G_CTRL, buf)
+    return int(c.value)
+
+
+def set_control(fd, ctrl_id, value):
+    """Write one V4L2 control value. The driver clamps or refuses out-of-range values (checked by the caller)."""
+    buf = bytearray(C.sizeof(_Control))
+    c = _Control.from_buffer(buf)
+    c.id = ctrl_id
+    c.value = int(value)
+    fcntl.ioctl(fd, VIDIOC_S_CTRL, buf)
+    return int(c.value)
+
+
 class V4L2Mono:
     def __init__(self, device, width, height, fourcc="GREY", nbuf=8):
         self.w, self.h = width, height

@@ -4,3 +4,4 @@ stills/
 *.raw
 .venv/
 __pycache__/
+sitl/instances/

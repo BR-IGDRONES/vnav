@@ -13,7 +13,8 @@ from services.fc_bridge.core import FixInputs, gps_input_fields
 from services.fusion.core import Fusion, FusionParams
 
 
-VEL_WINDOW_S = 2.0       # velocity window for the GPS_INPUT velocity (D-016)
+VEL_WINDOW_S = 2.0       # (retired for GPS velocity, D-024; kept for the fused-position helper)
+VEL_VIO_WINDOW_S = 0.5   # GPS_INPUT velocity from the VIO step over this window (D-024)
 VEL_SPEED_ACC_MPS = 0.5  # honest speed accuracy: the slope over the window has about 0.4 m/s noise (D-016)
 
 
@@ -51,6 +52,24 @@ class Pipeline:
         from vnav_core.frames import LocalENU
         self.enu = LocalENU(lat0, lon0, 584.0)
 
+    def _velocity_from_vio(self, x: Input) -> tuple[float, float]:
+        """Horizontal velocity from the VIO displacement over the last VEL_VIO_WINDOW_S seconds (D-024). Short window:
+        about 0.25 s lag, so the velocity does not point the wrong way at route corners. Zero when VIO is not usable."""
+        hist = getattr(self, "_vio_hist", None)
+        if hist is None:
+            hist = self._vio_hist = []
+        if x.vio is not None and x.vio[2] and math.isfinite(x.vio[0]) and math.isfinite(x.vio[1]):
+            hist.append((x.t_s, x.vio[0], x.vio[1]))
+        hist[:] = [h for h in hist if x.t_s - h[0] <= VEL_VIO_WINDOW_S]
+        if len(hist) < 2:
+            return 0.0, 0.0
+        span = hist[-1][0] - hist[0][0]
+        if span < 0.2:
+            return 0.0, 0.0
+        de = sum(h[1] for h in hist[1:])
+        dn = sum(h[2] for h in hist[1:])
+        return max(-20.0, min(20.0, de / span)), max(-20.0, min(20.0, dn / span))
+
     def _velocity(self, t: float, e: float, n: float) -> tuple[float, float]:
         """Velocity as the least-squares slope of the fused position over the last VEL_WINDOW_S seconds (D-016).
         A two-point difference of a noisy position is far too noisy for the autopilot. Zero until the window has
@@ -84,7 +103,7 @@ class Pipeline:
         if x.fix is not None:
             self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2])
         e = self.f.step(x.t_s)
-        vel_e, vel_n = self._velocity(x.t_s, e.east_m, e.north_m)
+        vel_e, vel_n = self._velocity_from_vio(x)
         lat, lon, _h = self.enu.to_geodetic(e.east_m, e.north_m, 0.0)
         fields = gps_input_fields(
             FixInputs(lat_deg=lat, lon_deg=lon, alt_m=584.0, sigma_h_m=e.sigma_major_m, sigma_v_m=2.0,

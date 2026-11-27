@@ -245,3 +245,13 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
   EK3_SRC1_POSZ = 1 (barometer) and EK3_SRC1_VELZ = 0 (none), so the EKF has no GPS vertical velocity. The parameter values
   come from `libraries/AP_NavEKF/AP_NavEKF_Source.h` (SourceZ: NONE 0, BARO 1, GPS 3). No check or failsafe is disabled.
 - Tests: `TestDilution` in `tests/test_v2_svc_fc_bridge.py` checks the flag constants.
+
+## D-024 GPS velocity from the VIO step, not a 2 s slope of the fused position (27 Nov 2026)
+- Run 34 (`/srv/victim/sitl_work/n34`, commit 1f5f26c, with D-023): worse. Five EKF failsafe messages, and the vehicle
+  disarmed at 257 s, before the route ended. The first event is "GPS Glitch or Compass error", then "emergency yaw reset"
+  on both IMUs, then "EKF variance".
+- Cause, likely: the velocity we send is a 2 s least-squares slope of the fused position. It lags by about 1 s, so at each
+  of the four route corners the velocity points the wrong way and the EKF's yaw check fails.
+- Decision: horizontal velocity comes from the VIO displacement over the last 0.5 s (about 0.25 s lag), not from the fused
+  position. Speed accuracy is 0.5 m/s. This is a test of the hypothesis; it is the last diagnosed run allowed on Track 1
+  (time-box: 3 diagnosed runs, D-022 to D-024). If it fails, the findings go into docs/phase2_gate.md as an open item.

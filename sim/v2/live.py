@@ -194,6 +194,8 @@ def main():
     ap.add_argument("--cruise-agl", type=float, default=160.0)
     ap.add_argument("--stop-after", type=float, default=60.0, help="failsafe: GPS_INPUT stops after this flight s")
     ap.add_argument("--max-time", type=float, default=900.0)
+    ap.add_argument("--boresight-deg", type=float, default=1.5,
+                    help="camera boresight error in the render (honest sim: 1.5). 0.0 is a DIAGNOSTIC run only")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     rec_path = os.path.join(a.out, "inputs_outputs.jsonl")
@@ -204,7 +206,7 @@ def main():
     pipe = Pipeline(FusionParams(seed=11, n_particles=500), init_en=(0.0, 0.0), t0=0.0)
     key = load_signing_key(KEY_FILE, repo_root=ROOT)
     proc = start_sitl(os.path.join(a.out, "sitl"))
-    result = {"mode": a.mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
+    result = {"mode": a.mode, "boresight_deg_in_render": a.boresight_deg, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                          "interim VIO (flow, no IMU)", "not a flight result"]}
     rec = open(rec_path, "w", encoding="utf-8")
     try:
@@ -244,7 +246,7 @@ def main():
             max_agl = max(max_agl, agl)
             on_ground = link.landed == LANDED_ON_GROUND
             view = render_view(world, e_t, n_t, max(agl, 1.0), F_PX, size=CAM, lighting_gain=0.9,
-                               lighting_offset=5.0)
+                               lighting_offset=5.0, boresight_deg=a.boresight_deg)
             vio = None
             if on_ground:
                 vio = (0.0, 0.0, True)                            # autopilot says landed: zero motion

@@ -39,6 +39,7 @@ from services.vio.core import VioParams, flow_displacement  # noqa: E402
 from services.vps.backends import SiftBackend, geometry_from_homography  # noqa: E402
 from services.vps.core import MatchResult, VpsParams, verify  # noqa: E402
 from sim.v2.pipeline import Input, Pipeline  # noqa: E402
+from sim.v2.vio_model import VioErrorModel  # noqa: E402
 from sim.v2.world import World, render_view, route_points  # noqa: E402
 from vnav_core.frames import LocalENU  # noqa: E402
 
@@ -194,6 +195,9 @@ def main():
     ap.add_argument("--cruise-agl", type=float, default=160.0)
     ap.add_argument("--stop-after", type=float, default=60.0, help="failsafe: GPS_INPUT stops after this flight s")
     ap.add_argument("--max-time", type=float, default=900.0)
+    ap.add_argument("--vio-mode", choices=["model", "image"], default="model",
+                    help="model: VIO ERROR MODEL with demo-v4 parameters (D-017); image: interim image flow")
+    ap.add_argument("--seed", type=int, default=7, help="seed for the error model and the filter")
     ap.add_argument("--boresight-mode", dest="boresight_deg_mode", choices=["calibrated", "uncalibrated"],
                     default="calibrated", help="calibrated: pre-flight calibration with 0.2 deg residual (D-015)")
     ap.add_argument("--boresight-deg", type=float, default=1.5,
@@ -204,6 +208,7 @@ def main():
     enu = LocalENU(HOME[0], HOME[1], HOME[2])
     world = World(seed=7)                                 # fine ground 0.05 m/px; map 0.5 m/px (D-007)
     sift = SiftBackend()
+    vio_model = VioErrorModel(scale_frac=0.015, heading_bias_deg=1.0, noise_m=0.02, seed=a.seed + 7)
     vps_p = VpsParams(band_min_agl_m=145.8, band_max_agl_m=466.7)
     # Pre-flight boresight calibration (master guide Module B, step 8). The calibration is a measurement with a
     # residual: estimate = true error + N(0, 0.2 deg) (seeded). Its residual uncertainty (0.2 deg, target) is what
@@ -215,7 +220,7 @@ def main():
                     boresight_unc_deg=bore_unc_deg)
     key = load_signing_key(KEY_FILE, repo_root=ROOT)
     proc = start_sitl(os.path.join(a.out, "sitl"))
-    result = {"mode": a.mode, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
+    result = {"mode": a.mode, "vio_mode": a.vio_mode, "seed": a.seed, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                          "interim VIO (flow, no IMU)", "not a flight result"]}
     rec = open(rec_path, "w", encoding="utf-8")
     try:
@@ -257,7 +262,10 @@ def main():
             view = render_view(world, e_t, n_t, max(agl, 1.0), F_PX, size=CAM, lighting_gain=0.9,
                                lighting_offset=5.0, boresight_deg=a.boresight_deg)
             vio = None
-            if on_ground:
+            if a.vio_mode == "model":
+                # VIO ERROR MODEL (demo-v4 parameters): true displacement with injected scale, heading and noise
+                vio = vio_model.process(e_t, n_t, stationary=on_ground)
+            elif on_ground:
                 vio = (0.0, 0.0, True)                            # autopilot says landed: zero motion
             elif prev_view is not None and prev_truth_t is not None:
                 vo = flow_displacement(prev_view, view, max(agl, 1.0), F_PX, 0.0, VioParams(min_features=20))

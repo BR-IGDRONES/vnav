@@ -193,3 +193,21 @@ class TestVioBriefDropout(unittest.TestCase):
                                hpl_over_alert=False, p=p, vio_lost_s=p.coast_lost_s + 1)
         self.assertEqual(lvl2, 4)
 
+
+
+class TestCoastDrift(unittest.TestCase):
+    def test_spread_grows_with_distance_travelled_while_coasting(self):
+        pf = ParticleFilter(params(seed=21), init_en=(0.0, 0.0), init_sigma_m=1.0)
+        s0 = pf.spread()
+        for _ in range(200):
+            pf.predict(1.0, 0.0)
+        # per-step motion noise is about sqrt((0.05)^2+(0.01)^2+(0.026)^2)+0.05 = 0.11 m; over 200 steps the spread
+        # grows as a random walk (about sqrt(200) x 0.11 = 1.5 m). Expected growth is computed, not tuned.
+        self.assertGreater(pf.spread(), s0 + 0.8)
+
+    def test_stationary_does_not_spread(self):
+        pf = ParticleFilter(params(seed=22), init_en=(0.0, 0.0), init_sigma_m=1.0)
+        s0 = pf.spread()
+        for _ in range(2000):
+            pf.predict(0.0, 0.0, stationary=True)
+        self.assertLess(pf.spread(), s0 + 0.5)

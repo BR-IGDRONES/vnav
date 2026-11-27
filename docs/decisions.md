@@ -169,3 +169,15 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
   honest value is 0.5 m/s. Also, on the ground the estimate spread grew from 1.8 m to 3.7 m over 240 s, because the
   predict step adds motion noise every tick even when the autopilot says the vehicle is landed. A stationary predict now
   uses a 0.005 m floor (D-016 revision; test suite passes).
+
+## D-017 Two VIO modes; the fair demo-v4 reproduction uses the error-model VIO (27 Nov 2026)
+- demo-v4 (`demo/run_sitl_demo.sh`) ran `--vio model`: the VIO is the TRUE displacement with injected errors (scale 1.5 %,
+  heading 1.0 deg, 0.02 m noise per frame; stationary means no noise), not image tracking. The filter prior used 1 %
+  scale and 1.5 deg heading, and the VPS floor was 0.5 m. Our Phase 2 runs used image VIO, which is weaker, so they
+  were not an apples-to-apples test of demo-v4.
+- Decision: add the same error-model VIO as a labelled input mode (`--vio-mode model`, the default for the Phase 2 gate).
+  Image VIO keeps its own gate in Stage D (A5). No criterion is relaxed: zero EKF failsafes in nominal, LAND within about
+  8 s of the stream stop.
+- Coast drift: while coasting, the filter's predict noise now includes the modelled drift: scale error x distance,
+  heading error x distance, and the floor. Both modes use it, so reported accuracy grows with distance travelled.
+- Label: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (demo-v4 parameters) or interim image VIO.

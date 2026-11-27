@@ -31,6 +31,8 @@ class FusionParams:
     recovery_confirm_s: float = 5.0         # time of good evidence before stepping up (target)
     min_dwell_s: float = 2.0                # minimum time at a level before stepping up (target)
     max_step_m: float = 2.5                 # output rate limit per update (target, A6; S-2 fails it)
+    scale_sd_frac: float = 0.01             # coast drift: VIO scale uncertainty (demo-v4 filter prior 1 %, D-017)
+    heading_sd_deg: float = 1.5             # coast drift: VIO heading uncertainty (demo-v4 filter prior 1.5 deg, D-017)
     seed: int = 0
 
 
@@ -64,7 +66,12 @@ class ParticleFilter:
         d = math.hypot(dE, dN)
         # a stationary vehicle (the autopilot says landed) gets no motion noise: a per-tick random walk would
         # spread the estimate over a long wait on the ground (observed 1.8 m to 3.7 m in 240 s, run 21)
-        sd = 0.005 if stationary else self.p.sigma_per_m * d + self.p.floor_m
+        if stationary:
+            sd = 0.005
+        else:
+            # coast drift: scale error x distance, heading error x distance, and the floor, added in quadrature
+            hd = math.radians(self.p.heading_sd_deg)
+            sd = math.sqrt((self.p.sigma_per_m * d) ** 2 + (self.p.scale_sd_frac * d) ** 2 + (hd * d) ** 2) + self.p.floor_m
         self.parts += np.array([dE, dN]) + self.rng.normal(0.0, sd, self.parts.shape)
 
     def mean_cov(self):

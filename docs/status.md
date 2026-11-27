@@ -11,7 +11,7 @@
 | Phase | Title | Status |
 |---|---|---|
 | 0 | Setup and audit | ✅ Done 27 Nov 2026 (`docs/v2_audit.md`, `deploy/vps/setup.md`) |
-| 1 | Design (architecture_v2, system_design_v2, licences) | ▶️ Next. Licence checks first (no design decision may rest on an unverified licence) |
+| 1 | Design (architecture_v2, system_design_v2, licences) | ▶️ In progress. `docs/licences.md` written (partial: several items NOT VERIFIED). architecture_v2 and system_design_v2 not written yet |
 | 2 | Clean repo and service architecture | Not started |
 | 3 | Honest benchmark as the judge (v2 baseline) | Not started |
 | 4 | Algorithms A1-A10, one at a time, each against the baseline | Not started |
@@ -30,7 +30,7 @@
 4. Jetson package list (`deploy/jetson/required_packages.md` J1-J9): approve the dry-run checks there. Nothing is installed on the Jetson.
 
 **Next actions (Phase 1):**
-1. Verify licences from primary sources (list in `docs/licences.md`, to be written). Write `docs/licences.md`.
+1. Close the open licence items in `docs/licences.md` §9: pymavlink, pyzmq, ONNX Runtime, TensorRT, Copernicus DEM, Sentinel-2 (URLs failed), and read the LICENSE text for ALIKED, LightGlue, XFeat, Basalt. Decide the Efficient LoFTR registration with the operator.
 2. Write `docs/architecture_v2.md` and `docs/system_design_v2.md` with the decisions from the v2 brief (Phase 1 list).
 3. Commit and push branch `v2` after each step (no Co-Authored-By trailer). Tag only at the v2.0-rc1 gate.
 

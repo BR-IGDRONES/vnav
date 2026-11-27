@@ -56,6 +56,14 @@ controller, Jetson system apt installs, a blocking licence, moving tags, secrets
 - Still open: the image-VIO mode (Stage D, A5); services as separate processes (Stage B, bus written, runners next); fault
   injection; pre-flight BIT in SITL; coverage; installer re-run on the final tree; the 3-lane parallel repeat.
 
+**Vertical honesty and Stage B (27 Nov 2026):**
+- D-025: altitude and vertical velocity are sentinels and ignored; barometer height; no GPS vertical velocity. Re-tested:
+  nominal seeds 7 and 8 and the failsafe gate all PASS (`docs/phase2_gate.md` Update 3).
+- Stage B: shared runner (`services/common/runner.py`), ZeroMQ bus, fusion and fc_bridge runners on the bus, tested without
+  SITL. Runners for capture, imu, vio, vps, map, flight_memory, recorder, supervisor, gcs_status and web_view are NOT written.
+- Not done: separate-process gate and fast-path latency; fault injection; pre-flight BIT against SITL; coverage; installer re-run;
+  Stage C benchmark; Stage D algorithms (A5 VIO with IMU, A7 flight memory, A1 online boresight).
+
 **Running:** nothing of mine in the background.
 
 ---

@@ -58,3 +58,25 @@ runs slowed SITL enough to cause a timeout), so the 3-lane parallel repeat in th
 
 What this gate still does NOT cover: the image-VIO mode (Stage D, A5); the services running as separate processes (Stage B);
 fault injection; pre-flight BIT against SITL; coverage; the installer re-run on the final tree; the 3-lane parallel repeat.
+
+## Update 3 (27 Nov 2026): vertical honesty, D-025 (the new reference)
+
+Configuration: GPS_INPUT altitude is a zero sentinel and vertical velocity is zero and both are ignored (ALT 1, VEL_VERT 16,
+VERTICAL_ACCURACY 128, checked in the installed pymavlink and the 4.7.3 source); EK3_SRC1_POSZ = 1 (barometer), EK3_SRC1_VELZ = 0 (none),
+both echoed back by the autopilot; VIO error model with demo-v4 parameters; boresight calibrated (0.2 deg residual).
+
+| Run | Code commit | Seed | Result |
+|---|---|---|---|
+| d25_n7 | 4644e98 | 7 | PASSED: 0 EKF failsafe msgs; 201/201 VPS; route 999/999; LAND 306.0 s; disarm 430.0 s |
+| d25_n8 | 3266462 | 8 | PASSED: 0 EKF failsafe msgs; 201/201 VPS; route 999/999; LAND 306.0 s; disarm 430.0 s |
+| d25_f7 | 3266462 | 7 | PASSED: stream stop 166.2 s; LAND ~8 s after the stop; disarm 302.0 s (136 s after the stop); 1 EKF failsafe msg (expected for this mode) |
+
+Note on commits: the two commits differ only in runner, bus and test files that the harness does not import (checked with
+git diff). Evidence: `docs/evidence/phase2_d25_*_result.json`.
+
+Before/after reference: runs 35, 37, 38 and 36 sent the same vertical ignore flags and the same parameters, but carried
+placeholder values (altitude 584 m, vd 0). D-025 changes only the values sent in ignored fields. The results are the same
+within a second, which confirms the placeholder never influenced the autopilot.
+
+Run 34 (vertical change without D-024) is NOT evidence about the vertical configuration: it still had the corner yaw
+resets that D-024 fixed, so its failure cannot be attributed to the vertical change.

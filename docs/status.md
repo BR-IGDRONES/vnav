@@ -25,6 +25,15 @@ controller, Jetson system apt installs, a blocking licence, moving tags, secrets
 3. Measure coverage in `libs/vnav_core` and `services/fusion`; re-run the installer on the final tree.
 4. Start Phase 3 only after the Phase 2 gate passes.
 
+**Stage A progress (27 Nov 2026):**
+- D-017: error-model VIO (demo-v4 parameters) added as a labelled mode, now the default for the Phase 2 gate.
+- D-018: reported sigma includes modelled coast drift.
+- Model-VIO nominal run 26 (commit 588c5d2, `/srv/victim/sitl_work/s26`): 199 of 199 VPS fixes accepted, route completed,
+  max AGL 164 m. One transient "EKF Failsafe" flag that cleared with no LAND mode change before the route ended. The
+  strict criterion (zero EKF failsafe messages) counts it, so the nominal gate is NOT passed.
+- Still to do in Stage A: the coast coverage check (90 to 99 %), the failsafe run in the error-model mode, and the
+  decision on the transient flag (criteria stay as written).
+
 **Running:** nothing of mine in the background.
 
 ---

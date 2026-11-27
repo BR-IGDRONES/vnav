@@ -37,7 +37,8 @@ class TestBus(unittest.TestCase):
         self.assertEqual(m["header"]["source"], "vio")
         self.assertEqual(m["header"]["schema"], "2.0")
         self.assertEqual(m["east_m"], 1.0)
-        pub.close(); sub.close()
+        pub.close()
+        sub.close()
 
     def test_sequence_gap_is_counted(self):
         pub = Publisher(self.d, "imu")
@@ -51,7 +52,8 @@ class TestBus(unittest.TestCase):
         for _ in range(3):
             self._wait(sub)
         self.assertGreaterEqual(sub.gaps, 4)
-        pub.close(); sub.close()
+        pub.close()
+        sub.close()
 
     def test_bad_schema_is_rejected_not_forwarded(self):
         import json
@@ -61,7 +63,8 @@ class TestBus(unittest.TestCase):
         pub.sock.send(json.dumps({"type": "X", "header": {"schema": "9.0", "seq": 1, "source": "bad"}}).encode())
         self.assertIsNone(self._wait(sub, tries=10))
         self.assertEqual(sub.rejected, 1)
-        pub.close(); sub.close()
+        pub.close()
+        sub.close()
 
 
 if __name__ == "__main__":

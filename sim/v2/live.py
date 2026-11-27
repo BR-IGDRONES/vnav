@@ -247,7 +247,12 @@ def main():
         armed = False
         last_arm = 0.0
         t_wall = time.time()
+        last_mode = 0.0
         while time.time() - t_wall < 240 and not armed:
+            # GUIDED mode is required for the takeoff command; request it until the heartbeat confirms it
+            if link.mode != 4 and time.time() - last_mode >= 2.0:
+                m.mav.set_mode_send(m.target_system, mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 4)
+                last_mode = time.time()
             if time.time() - last_arm >= 2.0:
                 m.mav.command_long_send(m.target_system, m.target_component,
                                         mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 0, 0, 0, 0, 0, 0)
@@ -255,6 +260,7 @@ def main():
             step_tick()
             armed = link.armed
         result["armed"] = armed
+        result["mode_at_arm"] = link.mode
         result["prearm_messages"] = link.msgs[-40:]
         if not armed:
             raise RuntimeError("arming failed (arming checks left on)")

@@ -39,3 +39,15 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Decision: the harness repeats the arm request every 2 s until armed or the 240 s window closes. The pre-arm checks
   are not changed or skipped (CLAUDE.md: never disable arming checks).
 - Label: SITL 4.7.3, VPS.
+
+## D-005 A short VIO loss coasts; dead reckoning only after coast_lost_s (27 Nov 2026)
+- Evidence: nominal run 4 (`/srv/victim/sitl_work/gate_nominal4`) armed, but the flight stayed at L4 (NO_INPUT) for all
+  919 ticks. VIO returned FEATURES_LOW on every tick: the ground view at 1 m AGL covers about 0.7 m of a world whose
+  texture is 0.5 m per pixel, so the frame is flat (view std 2.6 against 34 at 160 m, measured). The rule sent every
+  VIO loss straight to L4, which withholds GPS_INPUT, so the flight had no position source.
+- Decision: a VIO loss is a coast (L1, reason FEATURES_LOW) governed by the same timers as a VPS gap. L4 (ArduPilot
+  dead reckoning) or L5 (land) only after the loss exceeds coast_lost_s. Integrity and divergence still act at once.
+- Tests: `TestLadder.test_target_levels` in `tests/test_v2_svc_fusion.py`.
+- Open: the synthetic texture is coarse at low altitude. Real ground texture is finer; the honest world needs a
+  finer texture below about 10 m AGL, or the takeoff is simply longer in coast. Recorded, not hidden.
+- Label: SITL 4.7.3, synthetic world, VPS.

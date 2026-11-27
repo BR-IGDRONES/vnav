@@ -16,3 +16,17 @@ Each decision: what, why, evidence (numbers and file), label. Newest last.
 - Decision: (a) the v2 services use a `SimClock` (libs/vnav_core/timebase.py) that is advanced by the harness from SITL's `SYSTEM_TIME`, so the services see one timebase; (b) determinism is proven by replay of recorded inputs (the harness records every input message with its timestamp and replays them against the services on a SimClock), not by live lockstep; (c) the live SITL run is checked for behaviour, not for bit-exact timing.
 - Consequence: bit-exact determinism applies to the replay path, which is what the Phase 2 gate tests ("same seed gives the same result twice" on logged outputs).
 - Label: SITL, 4.7.3, VPS.
+
+## D-003 GPS_INPUT must be healthy for ArduPilot pre-arm (27 Nov 2026)
+Found in closed-loop SITL runs (`/srv/victim/sitl_work/gate_nominal2/result.json`: "Arm: Accels inconsistent" was
+the first pre-arm message; the arming experiment then showed "GPS 1: not healthy").
+- Cause 1 (fixed): HDOP and VDOP were marked as ignored in GPS_INPUT. ArduPilot reads them only when the ignore bit
+  is clear (`libraries/AP_GPS/AP_GPS_MAV.cpp` lines 56-57, 77-78). Decision: provide HDOP = VDOP = accuracy / 5 m
+  (standard 5 m user-equivalent range error), clamped to [0.5, 99]. Test: `TestDilution` in `tests/test_v2_svc_fc_bridge.py`.
+- Cause 2 (fixed): the send rate. `AP_GPS::is_healthy` requires the mean frame interval to be close to 5 Hz
+  (`libraries/AP_GPS/AP_GPS.cpp` around line 900: `delay_avg_max = 215` ms). The harness sent GPS_INPUT only on pipeline
+  ticks, which ran at about 0.5 Hz. Decision: a `GpsSender` timer sends the latest fused output at 5 Hz, with the GPS
+  week and time-of-week recomputed at send time. A None output (ladder L4/L5) sends nothing.
+- Still open: "Accels inconsistent" was reported at the first arming attempt in run 2. It is not reproduced in the
+  arming experiment (which armed no IMU check). Run 3 will show whether it recurs once the GPS rate is correct.
+- Label: SITL 4.7.3, VPS.

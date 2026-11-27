@@ -2,42 +2,30 @@
 
 ## RESUME HERE (VNAV v2, 27 Nov 2026)
 
-**Read first:** this section, `docs/decisions.md` (D-001 signing option absent; D-002 SITL clock free-running, determinism by replay), `docs/system_design_v2.md`, `docs/requirements.md`, `docs/hazard_analysis.md`, `docs/phase1_review.md`.
+**Read first:** `docs/phase2_gate.md` (gate status, NOT PASSED for nominal), `docs/decisions.md` (D-001 to D-016),
+`docs/v2_audit.md`, `docs/system_design_v2.md`, `docs/requirements.md`, `docs/hazard_analysis.md`.
 
-**Operating mode (operator brief):** work autonomously; the Jetson run is done by the operator (`git pull` there). STOPs: sending to a flight controller, Jetson system apt installs, blocking licence, moving tags, secrets.
+**Operating mode:** autonomous; the Jetson run is done by the operator (`git pull` there). STOPs: sending to a flight
+controller, Jetson system apt installs, a blocking licence, moving tags, secrets.
 
-**Phase status:**
+**Phase status (honest):**
 
 | Phase | Status |
 |---|---|
 | 0 Setup and audit | Done |
-| 1 Design, licences, P1 safety case, self-review | Done |
-| 2 Clean repo and services | **In progress.** Done: all 12 service cores with unit tests (140 v2 tests pass); systemd units for 12 services + target + journald limits (`deploy/systemd`, not yet installed or run); platform, camera, band and airframe config (`deploy/config`); installer with tests; CI workflow (last pushed run green, lint and types); synthetic world; pipeline composition; closed-loop SITL harness (`sim/v2/live.py`); deterministic replay tool (`sim/v2/replay.py`). **Not yet:** the service RUNNERS (`services/<name>/__main__.py`) that the systemd units call; the gate evidence (`docs/phase2_gate.md`) |
+| 1 Design, licences, P1 safety case, self-review | Done (`docs/phase1_review.md`). Open: TensorRT licence text (Jetson action) |
+| 2 Clean repo and services | **Not passed.** Done: core library; all 12 service cores with tests (about 150 v2 tests); installer; CI workflow; systemd units; closed-loop SITL harness; replay determinism check; failsafe latency matches demo-v4 (8.1 s vs 8.2 s). Open: nominal route and landing without an EKF failsafe (1 in run 24); service runners; pre-flight BIT in SITL; coverage measurement; installer re-run on the final tree |
 | 3 Honest benchmark | Not started |
-| 4 Algorithms A1-A10 | Not started |
+| 4 Algorithms A1-A10 | Not started (online boresight A1 and DEM ray casting A1 are the first blockers) |
 | 5 Check twice, Jetson handoff | Not started |
 
-**Phase 2 gate status (`docs/phase2_gate.md` to be written with evidence):**
-- Nominal route with landing in v2 closed loop against SITL: **in progress**. First attempts did not arm within the pre-arm window (run 1 with 1 Hz truth: arming failed, `gate_nominal/result.json`). Run 2 (10 Hz truth, 240 s window, STATUSTEXT captured) is running at `/srv/victim/sitl_work/gate_nominal2/`. Read its `result.json` (fields `armed`, `prearm_statustext`, `error`) before changing anything.
-- Stream-stop failsafe to LAND: **not yet run** (`sim/v2/live.py --mode failsafe`).
-- Same seed, same result twice: replay-vs-replay check implemented (`sim/v2/replay.py`, unit-tested). Not yet run on a live recording. Live-vs-replay: time is recorded rounded in run 1 and 2 (live.py was patched to full precision after run 2 started; the rounding must be checked and reported).
-- Installer dry-run, install, rollback, uninstall: tested (7 tests). Re-run on the final tree: pending.
-- Pre-flight BIT: checklist and no-go logic implemented and unit-tested (`services/supervisor/core.py`). Not yet run against SITL with injected faults.
-- Coverage >= 85 % in vnav_core and fusion: not measured yet.
+**Next actions, in order:**
+1. Remove the nominal EKF failsafe during descent below the VPS band. Candidate causes recorded in `docs/phase2_gate.md`. Decide and record the fix; do not relax the criteria.
+2. Write the service runners and run the pre-flight BIT against SITL, including injected faults.
+3. Measure coverage in `libs/vnav_core` and `services/fusion`; re-run the installer on the final tree.
+4. Start Phase 3 only after the Phase 2 gate passes.
 
-**Measured so far (VPS, relative):** SITL 4.7.3 smoke PASS (arm, takeoff, land). Signing enforced in SITL. IPC: messages 0.076 ms median; frames 0.17 ms median (shared-memory ring). SITL clock 1.000 (speedup 1) and 4.004 (speedup 4) of wall time.
-
-**Decisions this session:** D-001, D-002 in `docs/decisions.md`.
-
-**Environment:** a process kill was denied by the auto-mode permission check (attempted to stop my own stale run to fix a timestamp precision issue). Nothing was retried or worked around. That run was left to finish on its own; its records use millisecond time, so its live-vs-replay comparison carries that rounding.
-
-**Next actions:**
-1. Read run 2's result. If it arms and lands: record the numbers in `docs/phase2_gate.md`. If it fails: record the failure with numbers, fix the cause (not the arming check), rerun.
-2. Run the failsafe mode, then the replay check on the recorded run.
-3. Write the service runners and the pre-flight BIT run against SITL.
-4. Phase 3 onward per the brief.
-
-**Running:** the nominal closed-loop SITL run (my background process, run 2). Its result file will be checked.
+**Running:** nothing of mine in the background.
 
 ---
 

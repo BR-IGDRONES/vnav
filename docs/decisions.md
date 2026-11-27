@@ -84,3 +84,12 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Consequence: every closed-loop run before this fix (runs 1 to 10) used wrong camera geometry. Their VIO, VPS and
   arming results are not evidence for the design. They are kept only as diagnosis history.
 - Label: SYNTHETIC world, HONEST SIMULATION.
+
+## D-009 The ladder recovers from any deeper level once evidence improves (27 Nov 2026)
+- Evidence (run 11): VIO dropped out once at takeoff, with the VPS age past 20 s. The ladder went to L4 (no GPS). Then
+  the VIO returned and the estimate tracked truth to about 0.3 m, but the target stayed at 3 (coast, no VPS yet). The
+  old step-up rule needed a target of 0, so the ladder never left L4, GPS_INPUT stayed off, and the EKF failsafe landed
+  the vehicle at 21 m.
+- Decision: evidence counts as good for stepping up whenever it supports a level better than the current one. The
+  confirmation time and minimum dwell still apply. Test: `TestRecoveryFromDeepLevel`.
+- Label: SITL 4.7.3, synthetic world, VPS machine.

@@ -243,7 +243,9 @@ class Fusion:
         hpl_over = pl > self.p.alert_limit_m
         target, reason = target_level(vps_age_s=age, vio_ok=self.vio_ok, coast_dist_m=self.coast_dist,
                                       nonfinite=self.pf.nonfinite, hpl_over_alert=hpl_over, p=self.p)
-        good = target == 0
+        # evidence is 'good' for stepping up whenever it supports a level BETTER than the current one (a target of 0 is
+        # not required; a coasting target of 3 from L4 is an improvement). Otherwise the ladder can never recover.
+        good = target < self.ladder.level
         name = self.ladder.update(now, target=target, good_evidence=good)
         if hpl_over and self.ladder.level < 3:
             self.ladder._set(3, now)   # integrity drop is immediate, never waits for confirmation

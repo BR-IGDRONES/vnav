@@ -167,3 +167,17 @@ class TestKnownStart(unittest.TestCase):
         _, cov = f.pf.mean_cov()
         self.assertLess(math.sqrt(max(cov[0, 0] + cov[1, 1], 0.0)), 2.0)
 
+
+class TestRecoveryFromDeepLevel(unittest.TestCase):
+    def test_ladder_steps_up_from_L4_when_evidence_improves_to_coast(self):
+        f = Fusion(params(seed=8, recovery_confirm_s=1.0, min_dwell_s=0.2, coast_lost_s=2.0))
+        f.ladder._set(4, 0.0)
+        f.vio_ok = True
+        f.t_last_fix = 0.0
+        levels = []
+        for i in range(40):
+            t = 0.5 * (i + 1)
+            f.predict(0.0, 0.0, vio_ok=True)
+            levels.append(f.step(t).ladder)
+        self.assertNotEqual(levels[-1], "L4")
+

@@ -13,6 +13,9 @@ re-read those three first.
 - Never move or delete a tag. Plain commit messages, no co-author trailer. Commit after each step; push after each stage.
 - Every result file records: code commit, mode (error-model or image VIO), boresight setting, speed-up, seed.
 - Before every push: `gh auth status` must show BR-IGDRONES as the active account; if not, `gh auth switch --hostname github.com --user BR-IGDRONES`.
+- Origin URL: https://BR-IGDRONES@github.com/BR-IGDRONES/vnav.git. The gh credential helper selects the ACTIVE account's token,
+  not the URL's user, so the repo-local helper in .git/config (credential.https://github.com.helper) asks for
+  `gh auth token --user BR-IGDRONES` explicitly. Check with a dry-run push before pushing.
 - Repo-local git identity: "IG Defence VNAV" <239567890+BR-IGDRONES@users.noreply.github.com>. Existing commits are not rewritten.
 - Parallel SITL lanes: up to 3, only when the speed headroom allows (sim time per wall time, measured and recorded).
 

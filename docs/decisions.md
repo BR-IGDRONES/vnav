@@ -255,3 +255,15 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Decision: horizontal velocity comes from the VIO displacement over the last 0.5 s (about 0.25 s lag), not from the fused
   position. Speed accuracy is 0.5 m/s. This is a test of the hypothesis; it is the last diagnosed run allowed on Track 1
   (time-box: 3 diagnosed runs, D-022 to D-024). If it fails, the findings go into docs/phase2_gate.md as an open item.
+
+## D-025 Vertical honesty: altitude and vertical velocity are never measured, so they are ignored (27 Nov 2026)
+- What the passing runs 35, 37 and 38 sent (verified from `git show f8143fb` and the result files): GPS_INPUT
+  ignore_flags = 1 | 16 | 128 (ALT, VEL_VERT, VERTICAL_ACCURACY); altitude field 584.0 (home altitude, a placeholder);
+  vd = 0.0 (a placeholder). The harness set EK3_SRC1_POSZ = 1 (barometer) and EK3_SRC1_VELZ = 0 (none); both echoed back.
+  So the passing runs already used the honest vertical configuration, but sent placeholder values with it.
+- Decision: the FC bridge never sends a measured altitude: the altitude field is 0.0 whatever the caller passes, and vd is
+  0.0, both marked ignored. The constants were checked in the installed pymavlink (ALT 1, VEL_VERT 16, VERTICAL_ACCURACY
+  128) and in the 4.7.3 source (`libraries/AP_GPS/AP_GPS_MAV.cpp` reads these bits). Height from the barometer; no GPS
+  vertical velocity. Test: `TestVerticalHonesty`.
+- Before/after: runs 35, 37, 38 and 36 are the reference with placeholder values. The re-test below is with the sentinel.
+- The 584 m placeholder never affected the EKF because ALT was ignored, which is why the earlier passing runs were valid.

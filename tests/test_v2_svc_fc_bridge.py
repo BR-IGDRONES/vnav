@@ -135,3 +135,14 @@ class TestDilution(unittest.TestCase):
         self.assertTrue(f["ignore_flags"] & 128)          # vertical accuracy ignored
         self.assertAlmostEqual(f["hdop"], max(f["horiz_accuracy"] / 5.0, 0.5), places=6)
         self.assertGreater(f["vdop"], 0)
+
+
+class TestVerticalHonesty(unittest.TestCase):
+    def test_vertical_fields_are_sentinels_and_ignored(self):
+        f = gps_input_fields(fi("L0"), 1, 1.7e9, 5)
+        self.assertEqual(f["alt"], 0.0)         # not measured: sentinel, never a fabricated altitude
+        self.assertEqual(f["vd"], 0.0)          # not measured: sentinel
+        self.assertTrue(f["ignore_flags"] & 1)  # ALT ignored
+        self.assertTrue(f["ignore_flags"] & 16) # VEL_VERT ignored
+        self.assertTrue(f["ignore_flags"] & 128)  # VERTICAL_ACCURACY ignored
+

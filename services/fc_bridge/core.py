@@ -68,8 +68,10 @@ def gps_input_fields(f: FixInputs, t_usec: int, unix_s: float, hz: float) -> dic
     return {
         "time_usec": int(t_usec), "gps_id": 0, "ignore_flags": ignore,
         "time_week_ms": ms, "time_week": week, "fix_type": 3,
-        "lat": int(round(f.lat_deg * 1e7)), "lon": int(round(f.lon_deg * 1e7)), "alt": float(f.alt_m),
-        "hdop": float(hdop), "vdop": float(vdop), "vn": float(f.vn_mps), "ve": float(f.ve_mps), "vd": 0.0,
+        "lat": int(round(f.lat_deg * 1e7)), "lon": int(round(f.lon_deg * 1e7)),
+        "alt": 0.0,   # never a measured altitude here: GPS_INPUT ignores it (ALT flag); the caller value is not sent (D-025)
+        "hdop": float(hdop), "vdop": float(vdop), "vn": float(f.vn_mps), "ve": float(f.ve_mps),
+        "vd": 0.0,   # not measured: zero sentinel, ignored by GPS_INPUT (VEL_VERT, D-025)
         "speed_accuracy": 0.5, "horiz_accuracy": float(horiz), "vert_accuracy": float(vert),
         "satellites_visible": 10, "yaw": 0,
     }

@@ -106,7 +106,8 @@ class Pipeline:
         vel_e, vel_n = self._velocity_from_vio(x)
         lat, lon, _h = self.enu.to_geodetic(e.east_m, e.north_m, 0.0)
         fields = gps_input_fields(
-            FixInputs(lat_deg=lat, lon_deg=lon, alt_m=584.0, sigma_h_m=e.sigma_major_m, sigma_v_m=2.0,
+            # altitude is NOT measured here: the value is a zero sentinel and GPS_INPUT ignores it (D-025)
+            FixInputs(lat_deg=lat, lon_deg=lon, alt_m=0.0, sigma_h_m=e.sigma_major_m, sigma_v_m=2.0,
                       ve_mps=vel_e, vn_mps=vel_n, ladder=e.ladder, protection_level_m=e.protection_level_m),
             t_usec=int(x.t_s * 1e6), unix_s=self.unix_t0 + x.t_s, hz=5.0)
         sigma_out = e.sigma_major_m

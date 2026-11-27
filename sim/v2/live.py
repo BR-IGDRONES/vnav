@@ -366,13 +366,15 @@ def main():
                 break
         result["gps_gap_ms_max"] = max(sender.gaps) if sender.gaps else None
         result["gps_gap_ms_mean"] = round(sum(sender.gaps) / len(sender.gaps), 1) if sender.gaps else None
+        result["ekf_failsafe_messages"] = sum(1 for x in link.msgs if x[0] == "text" and "EKF Failsafe" in x[2] and "Cleared" not in x[2])
         result.update({"route_points": len(route_pts), "route_index_reached": route_idx,
                        "gps_input_sent": sender.sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,
                        "max_agl_m": round(max_agl, 2), "land_mode_sim_s": t_land, "disarm_sim_s": t_disarm,
                        "flight_messages": link.msgs[-60:]})
         if a.mode == "nominal":
             result["passed"] = bool(t_land is not None and t_disarm is not None and route_idx >= len(route_pts) - 1
-                                    and max_agl >= 0.9 * a.cruise_agl and t_disarm > t_land)
+                                    and max_agl >= 0.9 * a.cruise_agl and t_disarm > t_land
+                                    and result.get("ekf_failsafe_messages", 1) == 0)
         else:
             result["passed"] = bool(t_stop is not None and t_disarm is not None and t_disarm > t_stop
                                     and max_agl >= 0.9 * a.cruise_agl)

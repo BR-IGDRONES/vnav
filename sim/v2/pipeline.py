@@ -56,4 +56,12 @@ class Pipeline:
             FixInputs(lat_deg=lat, lon_deg=lon, alt_m=584.0, sigma_h_m=e.sigma_major_m, sigma_v_m=2.0,
                       ve_mps=0.0, vn_mps=0.0, ladder=e.ladder, protection_level_m=e.protection_level_m),
             t_usec=int(x.t_s * 1e6), unix_s=self.unix_t0 + x.t_s, hz=5.0)
-        return Output(x.t_s, e.east_m, e.north_m, e.sigma_major_m, e.protection_level_m, e.ladder, e.reason, fields)
+        sigma_out = e.sigma_major_m
+        if x.agl_m is not None and x.agl_m > 0:
+            # the boresight is not estimated yet (A1): its 2 deg uncertainty at this height is part of the honest
+            # horizontal accuracy reported to the autopilot, always (D-013)
+            import math as _m
+            sigma_out = _m.hypot(e.sigma_major_m, x.agl_m * _m.tan(_m.radians(2.0)))
+        if fields is not None:
+            fields["horiz_accuracy"] = max(fields["horiz_accuracy"], sigma_out)
+        return Output(x.t_s, e.east_m, e.north_m, sigma_out, e.protection_level_m, e.ladder, e.reason, fields)

@@ -123,3 +123,13 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Consequence: the fix sigma now includes the unknown boresight (2 deg, target): sigma = hypot(match sigma, agl x tan 2 deg).
   Without this the fix was over-confident by about 4 m, which is what the EKF rejected as a GPS glitch.
 - Label: SYNTHETIC world, HONEST SIMULATION, VPS machine.
+
+## D-013 Reported accuracy includes the unknown boresight; a nominal pass needs zero EKF failsafes (27 Nov 2026)
+- Evidence (run 17, `/srv/victim/sitl_work/gate_nominal17`): the VPS accepted 20 of 20 attempts and the estimate
+  tracked truth to about 1 to 3.5 m. At about 105 s the estimate was 4 m from truth while the reported accuracy was
+  1.9 m; the EKF raised "GPS Glitch or Compass error" and "EKF variance", then failed over to LAND. The filter was
+  over-confident by the unmodelled boresight error (1.5 deg in the honest simulation; not yet estimated, A1).
+- Decision: the reported horizontal accuracy always includes the boresight uncertainty at the current height,
+  hypot(sigma, AGL x tan 2 deg), because that error is present whether or not the VPS is working. The VPS fix sigma
+  already includes it (D-012). A nominal pass also requires zero EKF failsafe messages, as in the v1 rule.
+- Label: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION, VPS machine.

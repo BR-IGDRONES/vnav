@@ -97,3 +97,6 @@ Compared: `ref-defaults-s7` (passes: GPS sent, disarm at 430 s) and `bisect2-sho
   conversion is self-consistent and the offset is not an index-to-metre convention bug in the matcher.
 - Decision: no code change. The half-pixel term (0.5 x GSD) stays in the bias allowance (conservative). The offset is left open,
   with the probe as its evidence; the simulator's render convention is the next suspect (not tested).
+
+## K. A7 memory product path (28 Nov 2026, item 3)
+- Wired behind VNAV_MEMORY_FIX (OFF by default). Flight `a7-memory-on-s7`: fails the truth criteria (397 PL violations; memory fixes median 12.9 m off, mostly north). Cause not yet found (attitude convention in the rectification, or the keyframe position). Owner: Session 2 with Session 1. Phase: SIM. Evidence: phase2_gate.md Update for A7.

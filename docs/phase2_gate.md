@@ -522,3 +522,19 @@ in the failing runs, and present in the passing run).
 Status: a defect of the live reference harness (the simulator and harness path with the VPS and GPS_INPUT during touchdown). The
 split product path (every gate flight, including `merge-b-final3-nominal-s7` and `gate9-hover-freeze`) lands and disarms. Not
 fixed. The live reference is not a valid baseline for new numbers until this is fixed. The disarm criterion is not relaxed.
+
+**A7 memory product path (item 3 of the closing round, 28 Nov 2026): wired, OFF by default, NOT passing.**
+- Wired (algo-a tree, commit 29726dc, to be merged to v2): flight_memory runner (processed frames from the capture ring, FC attitude
+  and AGL from the bridge, VPS priority, band below 145.8 m, keyframes at 60 m AGL and 35 m spacing, Session 2's selection and the
+  30 m / 3-sigma gate), fc_bridge ATTITUDE stream (only with the flag), fusion memory-fix intake (only with the flag, with the stated
+  0.5 m bias). Launcher `--memory-fix` sets VNAV_MEMORY_FIX=1 in every unit. Default unchanged (flag off).
+- Unit tests `tests/test_v2_memory_wiring.py` (9): keyframe rules, VPS priority, band, a synthetic 20 m east displacement recovered
+  through Session 2's relative_displacement, and the gate.
+- Flight `a7-memory-on-s7` (160 m, seed 7, memory on): route complete, 0 EKF failsafes, VPS 202 of 202, 28 keyframes, memory fixes
+  25 accepted and 6 gate-rejected. **Fails the truth criteria**: 397 protection-level violations and max error 8.5 m (baseline 2.5 m).
+  The accepted memory fixes are off by a median 12.9 m (max 20.8 m), mostly north, with stated sigma 1.0 to 1.4 m: the protection
+  level does not cover them. Checked and ruled out: the north sign of the displacement (a known 20 m north displacement returns
+  the right sign). Not yet determined: the attitude convention in the rectification (yaw and tilt from the FC against the
+  simulator's attitude), or the keyframe's own position. Next step: test the rectification with a yawed and shifted synthetic frame.
+- Decision: the flag stays OFF. The memory path is not KEPT on the product path. Session 2 owns the algorithm; the wiring is on the
+  branch for them to examine.

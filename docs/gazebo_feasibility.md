@@ -80,3 +80,22 @@ renderer is ogre2 (`render_engine` ogre2 in the world).
   capture on the loopback port 5791 (is SITL's packet reaching the socket, and what does the plugin's parser reject?).
 - Units running at the stop: `vnav-s1x-gz` and `vnav-s1x-sitl` (stop with `systemctl --user stop`).
 - Simulator NOT READY. The camera bridge, IMU path, nominal flight, real-time factor, landing and A7 re-tests are not done.
+
+## 8. Handshake diagnosis and camera bridge (simulator, not a flight result)
+
+Divide-and-conquer on the SITL JSON handshake, one change per step, each checked by a heartbeat and message count on tcp:5760 and by counting "No JSON sensor" lines in the SITL unit log:
+
+| Step | Change from the previous working step | Result |
+|---|---|---|
+| 1 | Stock iris_runway world, stock models, stock ports 9002/9003 | Works: heartbeat, 24 messages, 0 "No JSON" |
+| 2a | Ports 5791 (vehicle fdm_port_in) and --sim-port-out 5791, stock world | Works: 26 messages, 0 "No JSON" |
+| 2b | Builder terrain world (vehicle at 200.3 m, home at the crop centre) | Fails: 123 "No JSON"; the plugin logs "Duplicate input frame" |
+| 2c-2g | Flat ground instead of terrain; then iris_with_gimbal; then stock physics block | All fail, except 2g (stock world, runway replaced by flat plane) which works: 29 messages |
+| 2h | Terrain world plus the stock plugin blocks | Works: 32 messages, 0 "No JSON" |
+| 3 | Downward camera on the vehicle, iris_with_gimbal, terrain world | Works: 33 messages; down_cam image topic present |
+
+Root cause: the builder's world file declared none of the simulator's system plugins (sensors, user commands, scene broadcaster, and the physics block). Without the sensors system no camera or IMU sensor is created. Adding the stock plugin blocks to the terrain world restores the handshake. The vehicle model iris_with_ardupilot does not load the downward camera in this setup; iris_with_gimbal does. Recorded as a Session 3 builder fix: the builder must emit the stock system plugins.
+
+Camera bridge (sim/v2/split/gz_camera.py): subscribes to the camera image topic, converts the 1280x800 RGB image to a 640x400 grey frame, writes it into the camera ring with the sensor timestamp, and publishes CameraFrame with frame_no. Exposure is recorded as None: the simulator camera has no exposure model, so no value is invented.
+
+Live probe of the downward camera with the terrain world and camera running: 1280x800, 3 bytes per pixel, monotonic sensor timestamps, 20 Hz in simulated time, about 10 Hz in wall-clock time. This implies a simulator real-time factor of about 0.5 with the camera on. The per-run statistics topic returned no data, so this is an estimate from the frame timestamps.

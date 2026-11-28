@@ -132,7 +132,8 @@ class SupervisorBody(Service):
             if self.fc_port is not None:
                 fc["clients"] = count_clients(self.fc_port)
             ctx["fc"] = fc
-            ctx["signing"] = {"signed_ack": f.get("signed_ack")}
+            # the signing check uses the probe on a non-zero channel only (channel 0 accepts bad signatures)
+            ctx["signing"] = {"signed_ack": f.get("signed_ack_probe")}
             ctx["gps"] = {"fc_fix_type": f.get("gps_fix_type"), "fc_sats": f.get("gps_sats"),
                           "sent_fix_type": f.get("sent_fix_type"), "sent_sats": f.get("sent_sats")}
         ctx["services"] = {n: (self.hb[n][0] if n in self.hb and now - self.hb[n][1] < 3.0 else None)

@@ -51,7 +51,7 @@ def healthy_bus(now_msgs=None):
         msgs.append({"type": "ImuState", "usable": True, "reason": "NONE"})
     msgs.append({"type": "MapState", "ok": True, "package_id": "p"})
     msgs.append({"type": "FcState", "gps_fix_type": 3, "gps_sats": 10, "sent_fix_type": 3, "sent_sats": 10,
-                 "signed_ack": True, "hb_age_s": 0.1, "timesync_rtt_ms": 4.0, "agl_m": 0.0,
+                 "signed_ack_probe": True, "hb_age_s": 0.1, "timesync_rtt_ms": 4.0, "agl_m": 0.0,
                  "params": {"SIM_GPS1_ENABLE": 0, "GPS1_TYPE": 14, "GPS1_DELAY_MS": 85, "EK3_SRC1_POSZ": 1,
                             "EK3_SRC1_VELZ": 0}})
     return msgs
@@ -103,11 +103,20 @@ class TestSupervisorBit(unittest.TestCase):
         b = self.run_once(healthy_bus(), clients=2)
         self.assertEqual([(f["name"], f["reason"]) for f in b["failed"]], [("single_fc_client", "UNEXPECTED_CLIENT")])
 
+    def test_channel_zero_ack_alone_does_not_satisfy_the_signing_check(self):
+        msgs = healthy_bus()
+        for m in msgs:
+            if m["type"] == "FcState":
+                m.pop("signed_ack_probe", None)
+                m["signed_ack"] = True                 # channel 0 accepts bad signatures: this proves nothing
+        b = self.run_once(msgs)
+        self.assertEqual([(f["name"], f["reason"]) for f in b["failed"]], [("signing_key", "NO_INPUT")])
+
     def test_wrong_signing_key_is_no_go(self):
         msgs = healthy_bus()
         for m in msgs:
             if m["type"] == "FcState":
-                m["signed_ack"] = False
+                m["signed_ack_probe"] = False
         b = self.run_once(msgs)
         self.assertEqual([(f["name"], f["reason"]) for f in b["failed"]], [("signing_key", "KEY_MISMATCH")])
 

@@ -137,7 +137,7 @@ def main() -> int:
         os.makedirs(d, exist_ok=True)
     env = {"VNAV_RUN_ID": a.tag, "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
-           "VNAV_FC_URL": "tcp:127.0.0.1:5760", "VNAV_SIM_URL": "tcp:127.0.0.1:5762",
+           "VNAV_FC_URL": "tcp:127.0.0.1:5760", "VNAV_SIGN_PROBE_URL": "tcp:127.0.0.1:5763", "VNAV_SIM_URL": "tcp:127.0.0.1:5762",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
            "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2",
            "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": "5760", "VNAV_WEB_PORT": "5790",

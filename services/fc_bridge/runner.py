@@ -130,6 +130,26 @@ class FcBridgeBody(Service):
         return Health.OK, "NONE"
 
 
+def signing_probe(url: str, key: bytes, timeout_s: float = 20.0) -> bool:
+    """True if the autopilot acknowledges a command signed with our key on this link. Use a NON-ZERO channel: channel 0
+    accepts bad signatures in 4.7.3, so an ack there proves nothing about the key."""
+    from services.common.identity import PROBE
+    link = MavLinkFc(url, key, identity=PROBE)
+    end = time.time() + timeout_s
+    last = -1e9
+    try:
+        while time.time() < end:
+            if time.time() - last >= 2.0:
+                link.signed_ping()
+                last = time.time()
+            for kind, msg in link.pump(0.05):
+                if kind == "COMMAND_ACK" and msg["command"] == 520:
+                    return msg["result"] == 0
+        return False
+    finally:
+        link.m.close()
+
+
 class MavLinkFc:
     """The real link: pymavlink on one serial/TCP endpoint, MAVLink 2 signed. pump() returns the messages this bridge
     needs as (type, fields) pairs; gps_input_send() sends one signed GPS_INPUT."""

@@ -37,6 +37,7 @@ from sim.v2 import live  # noqa: E402  (validated harness, not modified)
 from services.vio.imu_aided import GyroBias, delta_rotation, flow_displacement_imu  # noqa: E402
 from attitude_render import quat_to_R, render_attitude_crop  # noqa: E402
 from services.vio.imu_aided import rectify_pair_crop, rectify_pair_chained, flow_points_chained  # noqa: E402
+from services.vio.heading import HeadingHold, euler_zyx  # noqa: E402
 from imu_sim import RATE_HZ, SimIMU, TruthSample  # noqa: E402
 
 VARIANT = "interim"
@@ -115,6 +116,11 @@ COAST_MODEL = "legacy"         # legacy: as before; image: recalibrated for imag
 VPS_GATE = "legacy"            # legacy: gate on the estimate sigma; combined: gate on estimate + fix covariance
 OUTAGE_PAUSE = 0.0             # GPS_INPUT paused during a VIO outage for up to this long (0 = legacy)
 RECT_MODE = "perframe"         # perframe: each frame with its own FC sample (old); chained: k-1 FC, k = k-1 FC x gyro
+HEADING_MODE = "fc"            # fc: FC yaw in the rectification (legacy); vps: held VPS heading (A5 option A)
+VELOCITY_MODE = "legacy"       # legacy: send VIO velocity; none: position-only GPS_INPUT (A5 option B)
+BOOT_POS_ONLY = False          # True: boot with EK3_SRC1_VELXY NONE (A5 option B, boot parameter file)
+HOLD = HeadingHold()
+_pending_heading = {"psi": None, "t": None}
 _frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
 _pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
 _att_stats = {"fc_frames": 0, "no_fc_frames": 0, "max_stale_s": 0.0, "truth_frames": 0}
@@ -220,7 +226,16 @@ def _flow(prev, cur, agl, f_px, yaw, p):
                 entry.update(status="invalid", reason="NO_IMU")
                 _pair_log.append(entry)
                 return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
-            r = flow_points_chained(prev, cur, _frame_Rfc[-2], dR, agl, f_px, p)
+            ref_prev = _frame_Rfc[-2]
+            if HEADING_MODE == "vps":
+                # option A: the reference yaw is the held VPS heading; FC yaw only as the initial value and fallback
+                if HOLD.psi is None:
+                    HOLD.init_from_fc(_frame_Rfc[-2], _frame_t[-2])
+                HOLD.fallback_check(_frame_Rfc[-2], _frame_t[-2])
+                ref_prev = HOLD.reference(_frame_Rfc[-2])
+            r = flow_points_chained(prev, cur, ref_prev, dR, agl, f_px, p)
+            if HEADING_MODE == "vps":
+                HOLD.propagate(dR, _frame_t[-1])
             entry["crop_hw"] = [int(prev.shape[0]), int(prev.shape[1])]
             entry["features"] = int(r.features)
             if not r.ok:
@@ -301,7 +316,15 @@ def _match_rectified(self, q, win):
         H = rotation_homography(R, f_q, w_q, h_q)
         q = cv2.warpPerspective(q, np.linalg.inv(H), (w_q, h_q), flags=cv2.INTER_LINEAR,
                                 borderMode=cv2.BORDER_CONSTANT, borderValue=0)   # no mirrored content
-    return _orig_match(self, q, win)
+    hom = _orig_match(self, q, win)
+    if hom is not None and R is not None and HEADING_MODE == "vps" and hom.inliers >= 30:
+        # heading measured by the match: the rectified query is rotated by the FC yaw error, so
+        # heading_true = heading_fc + rotation_deg (sign measured offline). Applied only if the VPS gate accepts.
+        from services.vps.backends import geometry_from_homography as _gfh
+        rot = _gfh(hom.H, q.shape[1], live.MAP_R)["rotation_deg"]
+        _pending_heading["psi"] = euler_zyx(R)[2] + math.radians(rot)   # R: the attitude used to rectify the query
+        _pending_heading["t"] = _tick_time()
+    return hom
 
 
 def main():
@@ -369,6 +392,22 @@ def main():
     if COAST_MODEL == "image":
         from services.fusion.core import FusionParams
         live.FusionParams = functools.partial(FusionParams, coast_corr_frac=0.15, coast_unknown_sd_m=0.5)
+    global HEADING_MODE, VELOCITY_MODE, BOOT_POS_ONLY
+    for flag, key in (("--heading", "HEADING_MODE"), ("--velocity-mode", "VELOCITY_MODE")):
+        if flag in sys.argv:
+            k = sys.argv.index(flag)
+            globals()[key] = sys.argv[k + 1]
+            del sys.argv[k:k + 2]
+    if "--boot-position-only" in sys.argv:
+        BOOT_POS_ONLY = True
+        sys.argv.remove("--boot-position-only")
+    if HEADING_MODE not in ("fc", "vps") or VELOCITY_MODE not in ("legacy", "none"):
+        raise SystemExit("--heading must be fc or vps; --velocity-mode must be legacy or none")
+    if BOOT_POS_ONLY:
+        live.DEFAULTS = live.DEFAULTS + "," + os.path.join(HERE, "boot_position_only.parm")
+    if VELOCITY_MODE == "none":
+        from sim.v2.pipeline import Pipeline as _P2
+        live.Pipeline = functools.partial(_P2, velocity_mode="none", outage_pause_s=OUTAGE_PAUSE)
     if VPS_GATE == "combined":
         _orig_verify = live.verify
 
@@ -378,6 +417,16 @@ def main():
             comb = math.hypot(prior_sigma_m, sig_fix)
             return _orig_verify(m, agl_m, grazing_deg, prior_e, prior_n, comb, fix_e, fix_n, p)
         live.verify = _verify_combined
+    if HEADING_MODE == "vps":
+        _verify_before_heading = live.verify
+
+        def _verify_heading(*a, **k):
+            v = _verify_before_heading(*a, **k)
+            if v.accepted and _pending_heading["psi"] is not None:
+                HOLD.update_vps(_pending_heading["psi"], _pending_heading["t"])
+            _pending_heading["psi"] = None
+            return v
+        live.verify = _verify_heading
     live.Link.pump = _pump
     live.render_view = _render_time_wrapper
     live.flow_displacement = _flow
@@ -409,6 +458,9 @@ def main():
             r["rect_attitude"] = RECT_ATT
             r["rect_mode"] = RECT_MODE
             r["coast_model"] = COAST_MODEL
+            r["heading_mode"] = HEADING_MODE
+            r["velocity_mode"] = VELOCITY_MODE
+            r["boot_position_only"] = BOOT_POS_ONLY
             r["outage_pause_s"] = OUTAGE_PAUSE
             r["vps_gate"] = VPS_GATE
             if RECT_ATT == "truth":

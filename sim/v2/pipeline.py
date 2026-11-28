@@ -46,7 +46,11 @@ HOLD_S = 2.0          # VIO outage: hold the last valid displacement and velocit
 class Pipeline:
     def __init__(self, params: FusionParams, init_en=(0.0, 0.0), t0: float = 0.0,
                  unix_t0: float = 1.7e9, lat0: float = -35.363261, lon0: float = 149.165230,
-                 boresight_unc_deg: float = 2.0, outage_pause_s: float = 0.0):
+                 boresight_unc_deg: float = 2.0, outage_pause_s: float = 0.0, velocity_mode: str = "legacy"):
+        # velocity_mode "none" (A5 option B): GPS_INPUT carries position only. The velocity fields are zero and the
+        # ignore flags for horizontal and vertical velocity and speed accuracy are set (ArduPilot AP_GPS_MAV.cpp:
+        # GPS_INPUT_IGNORE_FLAG_VEL_HORIZ=8, VEL_VERT=16, SPEED_ACCURACY=32), so the FC never receives our velocity.
+        self.velocity_mode = velocity_mode
         # outage_pause_s: during a VIO outage no GPS_INPUT is sent for up to this long (the FC dead-reckons on its own
         # IMU); 0 keeps the legacy behaviour (fixes keep being sent). Longer outages follow the ladder as designed.
         self.outage_pause_s = float(outage_pause_s)
@@ -145,6 +149,10 @@ class Pipeline:
         paused = self.outage_pause_s > 0 and OUTAGE_MIN_S < dur <= self.outage_pause_s
         if paused:
             fields = None                  # outage policy: send nothing rather than a frozen or extrapolated position
+        if fields is not None and self.velocity_mode == "none":
+            fields["ve"] = 0.0
+            fields["vn"] = 0.0
+            fields["ignore_flags"] = int(fields.get("ignore_flags", 0)) | 8 | 16 | 32
         if fields is not None:
             fields["horiz_accuracy"] = max(fields["horiz_accuracy"], sigma_out)
             fields["speed_accuracy"] = VEL_SPEED_ACC_MPS

@@ -164,3 +164,24 @@ Reading: S-1 (EKF failsafe in nominal flight) does not reproduce in 30 soak runs
 - Honest note: 0 of 30 alone has about a 1-in-9 chance even without a fix if the true failure rate were 1 in 14 (0.93^30 is about 0.11). The evidence is the cause found and removed, plus the soak. It is not a statistical proof.
 - Monitoring: every future run counts EKF failsafes (events.json, "Failsafe: changed"); the count is reported with each batch.
 
+## v2 health board (28 Nov 2026): the checks the product depends on
+
+Result labels: PASS · FAIL · PARTIAL · NOT IMPLEMENTED · NEEDS OPERATOR. Labels: SITL; SYNTHETIC or real imagery with a simulated flight;
+DECLARED platform values; Jetson tests not run.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Integrity: protection level above 50 m stops GPS_INPUT (SR-07) | PASS on v2 (split flight with a 30 m map shift); FAIL as a bound on the error on the algo-a branch | Update 11; open item A2 |
+| Map georeference take-off check (SR-37, labelled deviation) | PASS (30 m shift refused; fixes refused after MAP_OFFSET) | Update 11 |
+| Continuous GNSS comparison (SR-38) | NOT IMPLEMENTED (not wired; no GNSS source in SITL) | open item C1 |
+| Near-ground hold (SR-39) | PASS (unit tests; nominal flights land) | `tests/test_v2_near_ground.py` |
+| Position-only GPS_INPUT (SR-40) | PASS (unit tests; BIT reads back EK3_SRC1_VELXY) | `tests/test_v2_position_only.py` |
+| Camera frozen (SR-41) | PASS in SITL (hover 0.05 s; moving 0.42 s; 0 false alarms); PARTIAL on the real sensor (NEEDS OPERATOR: Jetson thresholds) | Update 15, 17 |
+| Truth criteria (SR-42) | PASS on the reference and the Stage B re-runs with records; FAIL on the algo-a A+B flight (1,119 m) | Update 14, 15 |
+| Boresight before the prior check (3 km) | PASS (unit test); the 160 m reference re-run is BLOCKED by open item A1 | `tests/test_v2_boresight_order.py` |
+| Lane lock (one run per lane) | PASS (tests; the integration lane refused a second run during the merge test) | `tests/test_v2_lanelock.py` |
+| Landing on the live reference path | FAIL (open item A1) | Updates 16 and 18 |
+| Landing on the split path (noise on) | PASS (hover-freeze flight landed and disarmed at 470.6 s) | Update 17 |
+| Signed map package and BIT | PASS (BIT named no-go per fault; map signature) | Update 12, 13 |
+| Jetson camera, TensorRT, thermal, TELEM2, soak | NOT RUN (NEEDS OPERATOR) | `docs/jetson_handoff.md` |
+

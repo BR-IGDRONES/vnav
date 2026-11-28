@@ -1,5 +1,9 @@
 """Drive the diagnostic bridge with a static IMU and frames; print PROBE lines (db size per frame)."""
-import subprocess, sys, numpy as np, cv2
+import subprocess
+import sys
+
+import cv2
+import numpy as np
 BR = sys.argv[1]; CFG = sys.argv[2]; fa, fb = sys.argv[3], sys.argv[4]
 a = cv2.imread(fa, cv2.IMREAD_GRAYSCALE); b = cv2.imread(fb, cv2.IMREAD_GRAYSCALE)
 p = subprocess.Popen([BR, CFG, "640", "400"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

@@ -4,7 +4,8 @@
 Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION).
 
 - **KEPT: none.** No algo-a change has passed its gate with the truth criteria (sim/v2/truth_criteria.py) and zero EKF failsafes.
-- **Round of 28 Nov (time-box two hours):** A1 calibration flight at 400 m: NOT PASSED (boresight did not converge: -0.8 to +0.6 deg against 1.5; intercept drift confounds the slope; landing issue, Session 1). A7 design fixes implemented (VPS priority, one fix per keyframe per 5 s, sigma kept), not flown.
+- **Final round (28 Nov, two hours):** A7 round-3 NOT PASSED (VPS 0/78; failsafe). Control flight shows the wrapper path itself cuts VPS fixes (18/79 without memory; baseline 201/201): a regression to find before any VPS-dependent gate. A1 GPS-available calibration implemented, NOT flown (blocked by the VPS regression).
+- **Earlier round (28 Nov):** A1 calibration flight at 400 m: NOT PASSED (boresight did not converge: -0.8 to +0.6 deg against 1.5; intercept drift confounds the slope; landing issue, Session 1). A7 design fixes implemented (VPS priority, one fix per keyframe per 5 s, sigma kept), not flown.
 - **OPEN (not adopted):**
   - A5 (VIO with IMU): image-VIO nominal flights fail (EKF failsafes, route deviation, VPS acceptance). Root causes found: the VIO direction depended on the absolute FC yaw, which the EKF resets (feedback loop; option A and B tested, neither passes). The sigma of the in-house estimator is understated (14.5 sigma needed on the records).
   - A5 OpenVINS: built (6948812, ROS off, ArUco off); its own simulator initialises. On our simulated frames the tracker returns no features even on identical static frames; the bridge receives frames exactly (byte-identical PNG check). Parked: validation on recorded Jetson data.
@@ -365,6 +366,12 @@ Verdict: A1 gate NOT met (no convergence to 1.5 deg +/- a stated tolerance). The
 
 ### A7 design fixes (this round): implemented, NOT flown
 Implemented: (1) memory fixes only where the harness gives no VPS fix (below the band); (2) at most one memory fix per keyframe per 5 s, so repeated matches do not shrink the sigma; each fix sigma = hypot(keyframe sigma, match sigma); (3) keyframe sigma kept. Not flown: the time-box (two hours for A7 and A1) is used up.
+
+### Final round (28 Nov 2026, two hours): A7 implemented fixes flown; A1 not flown; wrapper VPS regression found
+- A7 round 3 (`a7_round3_s7`, error-model chain, VPS priority, one fix per keyframe per 5 s, keyframe sigma attached): NOT PASSED. EKF failsafe 1; VPS 0 of 78; memory 13 accepted fixes from 10 keyframes; disarm 302 s (the landing issue, Session 1's, did not block this flight). The gate needs memory fixes below the band with zero failsafes and truth criteria passed: failed.
+- CONTROL (`ctrl_noatt_s7`): the same error-model chain with the wrapper's no-attitude render and NO memory and NO boresight: VPS 18 of 79, EKF failsafe 1, disarm 303 s. The baseline without the wrapper (`baseline_nominal_s7`) had VPS 201 of 201 and no failsafe. So the VPS collapse comes from the wrapper's flight path, not from the memory. Suspects (not yet tested): the extra ATTITUDE stream request in the wrapper's link (more messages changing the SITL timing), or the big-canvas render crop. Until this is found, no VPS-dependent gate (A7, A1) can be trusted on this path.
+- A1 GPS-available calibration flight: NOT FLOWN. The option is implemented (--bore-reference gps: truth stands in for GPS, labelled; regression of the raw VPS offset against AGL; slope = tan boresight; history written incrementally). It needs VPS fixes, which this path does not produce, so the flight was not run.
+- Operator calibration procedure (recorded, not yet validated): a GPS-available climb through the VPS band (160 m to 400 m and back), regress the VPS offset against AGL; the slope gives the boresight. Follow-up: monitor the residual during GPS-denied flight.
 
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).

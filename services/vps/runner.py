@@ -18,8 +18,12 @@ class VpsBody(Service):
     subscribes: list = ["capture", "fusion", "map", "fc_bridge", SIM]
 
     def __init__(self, frames_ring: str, shape: tuple, matcher, params: VpsParams | None = None, slots: int = 8,
-                 bore_est_deg: float = 0.0, bore_unc_deg: float = 0.2, min_interval_s: float = 1.0):
+                 bore_est_deg: float = 0.0, bore_unc_deg: float = 0.2, min_interval_s: float = 1.0,
+                 grazing_deg: float = 90.0):
         super().__init__()
+        # the camera is nadir: the grazing angle at the image centre is 90 deg (reference rule). The 0 deg default that
+        # was here rejected every verified match (verify() needs >= 25 deg): found on the dumped flight query, S2h.
+        self.grazing_deg = grazing_deg
         # boresight: the pipeline corrects each accepted fix by the calibrated estimate and reports the residual
         # uncertainty (same rule as the validated harness, D-013/D-015). min_interval_s: one attempt per second (reference).
         self.bore_est_deg, self.bore_unc_deg, self.min_interval_s = bore_est_deg, bore_unc_deg, min_interval_s
@@ -31,7 +35,6 @@ class VpsBody(Service):
         self.prior = None                      # (e, n, sigma)
         self.map_id = None                     # package identity from the map service (MapState); None until verified
         self.agl_m: float | None = None
-        self.grazing_deg: float | None = None
         self.pending = None                    # image of the newest usable frame, matched once then cleared
         self.accepted = 0
         self.rejected = 0
@@ -58,7 +61,7 @@ class VpsBody(Service):
                 self.agl_m = float(m["agl_m"])            # AGL as the FC reports it (EKF relative altitude)
             elif t == "SimState":
                 self.agl_m = float(m["agl_m"]) if m.get("agl_m") is not None else None
-                self.grazing_deg = float(m["grazing_deg"]) if m.get("grazing_deg") is not None else None
+                pass                                       # grazing is the nadir constant above (not from the sim state)
             elif t == "FrameReady" and m.get("usable"):
                 r = self.ring.read(int(m["seq"]), int(m["epoch"]), now_ns=now_ns)
                 if r.status == OK:
@@ -95,7 +98,7 @@ class VpsBody(Service):
             self.publish("VpsFix", {"accepted": False, "reason": "NO_MATCH"}, health="DEGRADED", reason="NO_MATCH")
             return
         m, fe, fn = res
-        v = verify(m, agl, self.grazing_deg or 0.0, pe, pn, ps, fe, fn, self.p)
+        v = verify(m, agl, self.grazing_deg, pe, pn, ps, fe, fn, self.p)
         if v.accepted:
             self.accepted += 1
             self.last_reason = "NONE"

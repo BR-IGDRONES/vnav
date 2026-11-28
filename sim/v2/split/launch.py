@@ -113,7 +113,7 @@ def main() -> int:
            "VNAV_FC_URL": "tcp:127.0.0.1:5760", "VNAV_SIM_URL": "tcp:127.0.0.1:5762",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
            "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2", "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
-           "MAVLINK_DIALECT": "ardupilotmega", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
+           "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
     sitl_unit = f"vnav-{a.tag}-sitl"
     units = [sitl_unit]
     result = {"tag": a.tag, "stage": a.stage, "seed": a.seed, "cruise_agl_m": a.cruise_agl,
@@ -122,6 +122,16 @@ def main() -> int:
     try:
         sitl_dir = os.path.join(a.out, "sitl")
         os.makedirs(sitl_dir, exist_ok=True)
+        from sim.v2.split.lanes import assert_lane, LANE_PORTS
+        for port in (5760, 5762, 5763):
+            assert_lane(port)                             # nothing foreign on our ports before we start
+        for stale in ("eeprom.bin", "terrain", "logs"):   # stored SITL state from an earlier run is never reused
+            path = os.path.join(sitl_dir, stale)
+            if os.path.isdir(path):
+                import shutil
+                shutil.rmtree(path, ignore_errors=True)
+            elif os.path.exists(path):
+                os.remove(path)
         systemd_run(sitl_unit, [BIN, "-S", "--model", "+", "--speedup", "1", "--home",
                                 f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", f"{DEFAULTS},{VNAV_PARM}", "-w", "-I0"],
                     {}, sitl_dir)

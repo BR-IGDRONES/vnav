@@ -28,6 +28,8 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     res = {"stage": "S1", "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "VIO ERROR MODEL",
                                      "split processes (D-026)", "not a flight result"], "cruise_agl_m": cruise_agl}
     from services.common.identity import GROUND, resolve
+    from sim.v2.split.lanes import assert_lane
+    assert_lane(int(url.rsplit(":", 1)[1]))              # never connect outside this session's lane
     ident = resolve(GROUND)
     m = mavutil.mavlink_connection(url, source_system=ident.sysid, source_component=ident.compid)
     m.wait_heartbeat(timeout=120)

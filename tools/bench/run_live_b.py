@@ -128,13 +128,14 @@ def _pop(flag, n):
     return vals
 
 
-_lookalike = _pop("--lookalike", 1)
+_map_shift = _pop("--map-shift", 1)   # GLOBAL map georeferencing shift (not a look-alike)
 _duplicate = _pop("--duplicate", 4)   # SRC_E SRC_N OFFSET_M SIZE_M: copy a map patch OFFSET_M east (map only)
 _vps_block = _pop("--vps-block", 2)
 _cam_stall = _pop("--cam-stall", 2)
-if _lookalike is not None:
-    shift_m = float(_lookalike[0])
-    EXTRA["lookalike"] = (f"map raster = camera texture shifted by {shift_m} m east (same texture, wrong place; N-2 look-alike)")
+if _map_shift is not None:
+    shift_m = float(_map_shift[0])
+    EXTRA["map_georeferencing_shift"] = (f"GLOBAL map georeferencing error: the whole map raster is shifted {shift_m} m east; "
+                                         "the camera world is unchanged. Not a look-alike: every match is consistent with the shifted map.")
     _OrigWorld = live.World
 
     class LookAlikeWorld(_OrigWorld):

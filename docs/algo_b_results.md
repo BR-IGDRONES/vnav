@@ -6,6 +6,7 @@
 - **Edit scope (clarified 28 Nov 2026):** may add new files and edit algorithm-core files in `services/vps/` and `services/map/` (matcher backends, retrieval, map pyramid, and their tests).
 - **Must not edit:** any `services/*/__main__.py` runner, the body of the `services/vps` runner, `services/common/`, `services/fc_bridge/`, `deploy/`, `sim/v2/split/`, `sim/v2/live.py`. These belong to Session 1 (integration).
 - Branch `algo-b` only. Ports 5840-5879 and units `vnav-b-*`. At most one SITL flight at a time. Session 2's branch `algo-a` is not touched.
+- **Process rule (operator, 28 Nov 2026):** never kill by PID or by pattern. Stop only my own `vnav-b-*` units with `systemctl --user stop <unit>`. (A pattern `pkill` was run once during a relaunch; it matched only this session's own run directory, and it is recorded here.)
 - **Scripted edits (operator, 28 Nov 2026):** every scripted replacement asserts the number of matches it expects, and stops if the count differs.
 - Commits: plain messages, no co-author trailer (per the operator's instruction for this repo). Push identity BR-IGDRONES.
 
@@ -226,6 +227,14 @@ Every run below: code path = **reference harness `sim/v2/live.py`, unmodified**,
 
 ### S1. Global map georeferencing shift, 30 m (labelled as a MAP GEOREFERENCING ERROR, not a look-alike)
 
+**Code-version note (operator, 28 Nov 2026):** the first map-shift run (code `f007e49`) and the look-alike runs were produced WITHOUT Session 1's integrity rule (a protection level above the alert limit sends no fix). That rule is on v2 now. The rerun with it is S1b below.
+
+### S1b. Same map shift, rerun on merged v2 (`0c77059`, includes the integrity rule): FAIL, safe landing
+
+Run: `--map-shift 30`, error model, seed 7, `b_mapshift30_fixed_model_s7`. Metrics (`stagec_metrics.py`): passed false; 4 536 flight ticks; GPS_INPUT coverage **0.45** (sent only while PL <= alert limit); **protection-level violations 0** (was 30 549 before the rule); VPS accepted 24 of 73 attempts, **all 24 about 29 m wrong**; EKF failsafe messages 1; disarm at 295 s after the vehicle landed; ladder stayed at L3 for the whole run (0 transitions).
+
+What this shows: the integrity rule stops the wrong position from reaching the autopilot (no GPS_INPUT once PL is over the limit), the autopilot falls back to its own EKF failsafe, and the vehicle lands. It does NOT stop the matcher accepting wrong fixes before the protection level rises (24 accepted, 29 m off). That is a matcher and gate matter (wrong fixes must be zero), and the map-shift case is undetectable by the matcher itself, so the defence has to be outside it.
+
 Override: the whole map raster is shifted 30 m east; the camera world is unchanged. Every match is consistent with the shifted map, so the matcher cannot detect this. Defences must come from outside the matcher (Session 1). Result: **FAILED (safety).**
 
 Timeline from `inputs_outputs.jsonl` (ladder level, reason, protection level PL and the alert limit 50 m from `services/fusion/core.py`, GPS_INPUT state):
@@ -247,6 +256,17 @@ Timeline from `inputs_outputs.jsonl` (ladder level, reason, protection level PL 
 - **Why the vehicle never landed (observed, cause not verified):** LAND was commanded at 304 s. Ground touchdown was reported ("SIM Hit ground at 0.50 m/s"), and the record reaches AGL 0.09 m at 1904 s. The landed state stayed at 4 (landing) for 30 340 ticks; it reached 1 (on ground) for only 69 ticks, so no disarm followed and the run ended at the 1800 s wall-clock limit. The pattern matches the land-detector finding in D-022 (state stays at landing). The estimate was 286 m from truth at the end, so the landing was decided on a wrong position.
 - Metrics: `tools/bench/stagec_metrics.py` on this run: `passed: false`, 34 862 flight ticks, 91 accepted fixes, 30 549 protection-level violations (error > PL), ladder levels L1-L3 seen, 0 EKF failsafe messages.
 - Verdict: **with PL above the alert limit on most ticks, GPS_INPUT kept being sent and the ladder oscillated between L1 and L3 rather than holding a safe level, against a 30 m georeferencing error.** This is a safety finding for Session 1 and for the fusion integrity work (A2/D4). It is not a matcher result.
+
+### S3. True look-alike: duplicated map region (map only, camera world unchanged)
+
+Overrides: `--duplicate 150 15 45 60` (a 60 m patch at E 120-180, N -15..45 copied 45 m east, on the first route leg) and `--duplicate 150 15 60 160` (a 160 m patch copied 60 m east). Code `77abdeb`, which has the duplicate override, and the reference harness on the pre-integrity code (`f007e49` plus the wrapper change; the rule does not change these runs because PL stayed below the limit). Labels: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION.
+
+| Duplicate | Result | VPS accepted (attempts) | Accepted error median / max (m) | Wrong fixes (> 5 m) | Flight error max (m) |
+|---|---|---|---|---|---|
+| 60 m patch, 45 m offset | pass | 201 (201) | 1.09 / 1.34 | 0 | 2.0 |
+| 160 m patch, 60 m offset | pass | 170 (201) | 1.09 / 1.33 | 0 | 4.9 |
+
+Honest reading: with the surrounding texture still unique, the matcher did not lock to the duplicate in either case. The 160 m case lost 31 attempts (the duplicate makes some matches ambiguous, and the gate rejected them) but none were wrong. A true trap needs a whole repeating field, which this map does not have; that stronger test is not done.
 
 ### S2. VPS short-loss (40 consecutive failed VPS attempts, about 40 s): PASS
 

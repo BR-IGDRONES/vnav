@@ -6,6 +6,7 @@
 - **Edit scope (clarified 28 Nov 2026):** may add new files and edit algorithm-core files in `services/vps/` and `services/map/` (matcher backends, retrieval, map pyramid, and their tests).
 - **Must not edit:** any `services/*/__main__.py` runner, the body of the `services/vps` runner, `services/common/`, `services/fc_bridge/`, `deploy/`, `sim/v2/split/`, `sim/v2/live.py`. These belong to Session 1 (integration).
 - Branch `algo-b` only. Ports 5840-5879 and units `vnav-b-*`. At most one SITL flight at a time. Session 2's branch `algo-a` is not touched.
+- **Scripted edits (operator, 28 Nov 2026):** every scripted replacement asserts the number of matches it expects, and stops if the count differs.
 - Commits: plain messages, no co-author trailer (per the operator's instruction for this repo). Push identity BR-IGDRONES.
 
 Labels used below: **SYNTHETIC world**, **HONEST SIMULATION** (camera view with 1.5 deg boresight and lighting gain 0.9 / offset 5, as `sim/v2/live.py`), **VPS machine (CPU)**, **matcher only** (no VIO, no filter), **not a flight result**.
@@ -130,6 +131,8 @@ Findings from the rerun:
 - Zero wrong fixes in every condition, for all three backends. Still only on the synthetic set.
 
 ## A3.5 Real satellite imagery, two dates, simulated viewpoint
+
+**Key A3 evidence (operator's summary, 28 Nov 2026):** across the December-to-May season change at 3 km, SIFT accepted 55 % and ALIKED+LightGlue 100 % of queries. **Wrong fixes: zero at 20 m (two map pixels).** At the 5 m threshold (half a 10 m map pixel), 4 fixes are over the line for SIFT and 4 for ALIKED at 3 km, and 16 for ALIKED at 6 km. The table below gives all three counts. This is not 'zero wrong fixes' at 5 m.
 
 Label: **real satellite imagery, two dates, simulated viewpoint.** Data: Copernicus Sentinel-2 L2A, tile 43RGM, Greater Noida AOI (about 9.6 x 10.2 km, 10 m), from the public Earth Search STAC (no account; licence and attribution in `docs/licences.md` section 10). Query: **S2C_43RGM_20251224_0_L2A** (24 Dec 2025, cloud 0.06 %). Map: **S2A_43RGM_20260515_1_L2A** (15 May 2026, cloud 0.03 %). Fetch and checksums: `tools/matchers/real/fetch_sentinel2.py` (manifest outside git). Test: `tools/matchers/real/real_imagery_test.py`. Raw: `docs/evidence/algo_b_real_imagery.json`.
 

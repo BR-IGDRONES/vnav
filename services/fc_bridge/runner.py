@@ -117,6 +117,9 @@ class FcBridgeBody(Service):
         d["time_usec"] = int(time.time() * 1e6)     # GPS_INPUT time is UNIX epoch (MAVLink spec); week/ms from the same clock
         self.link.gps_input_send(**d)
         self.sent += 1
+        src_ns = self.latest.get("header", {}).get("t_publish_ns")
+        if src_ns is not None:
+            self.publish("GpsSent", {"seq": self.sent, "src_ns": int(src_ns), "send_ns": time.monotonic_ns()})
         self.fc["sent_fix_type"], self.fc["sent_sats"] = d.get("fix_type"), d.get("satellites_visible")
 
     def assess(self):

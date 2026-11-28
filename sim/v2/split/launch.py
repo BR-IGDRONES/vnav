@@ -55,7 +55,20 @@ def _port_heartbeat(url: str, timeout: float) -> bool:
     return False
 
 
+UNITS_FILE = "units.json"
+_RECORD = {"path": None}
+
+
 def systemd_run(unit: str, cmd: list, env: dict, cwd: str) -> None:
+    """Start a named unit and record its command, environment and cwd (fault.py restarts it from this record)."""
+    if _RECORD["path"]:
+        rec = {}
+        if os.path.exists(_RECORD["path"]):
+            with open(_RECORD["path"]) as f:
+                rec = json.load(f)
+        rec[unit] = {"cmd": cmd, "env": env, "cwd": cwd}
+        with open(_RECORD["path"], "w") as f:
+            json.dump(rec, f, indent=1)
     args = ["systemd-run", "--user", f"--unit={unit}", "--collect", f"--working-directory={cwd}"]
     for k, v in env.items():
         args.append(f"--setenv={k}={v}")
@@ -111,6 +124,7 @@ def main() -> int:
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(os.path.join(a.out, "flights"), exist_ok=True)
+    _RECORD["path"] = os.path.join(a.out, UNITS_FILE)
     uid = os.getuid()
     base = f"/run/user/{uid}/vnav-{a.tag}"
     fb, sb = os.path.join(base, "fb"), os.path.join(base, "sb")

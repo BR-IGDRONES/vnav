@@ -119,6 +119,8 @@ def main() -> int:
     ap.add_argument("--tag", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--memory-fix", action="store_true",
+                    help="A7 memory product path ON for this run (VNAV_MEMORY_FIX=1 in every unit; default OFF)")
     ap.add_argument("--cruise-agl", type=float, default=40.0)
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
     ap.add_argument("--stop-after", type=float, default=None, help="failsafe gate: GPS stream stops after this route time")
@@ -199,11 +201,14 @@ def main() -> int:
             raise RuntimeError("key provisioning failed: " + prov.stderr[-300:])
         # SITL serial 0 (the simulator) connects next; the companion on serial 1 starts after it
         order = sorted(STAGES[a.stage], key=lambda sm: 0 if sm[0] == "fcbridge" else 1)
+
         for suffix, module in order:
             unit = f"vnav-{a.tag}-{suffix}"
             units.append(unit)
             # the signing fault affects the companion only: the simulator and the ground station keep the correct key
             unit_env = dict(env) if suffix == "fcbridge" else {**env, "VNAV_KEY_FILE": KEY_FILE}
+            if a.memory_fix:
+                unit_env["VNAV_MEMORY_FIX"] = "1"          # the A7 memory product path, for this run only
             if suffix == "simbridge":                          # truth for the truth-based criteria (simulation only)
                 unit_env["VNAV_TRUTH_FILE"] = os.path.join(a.out, "truth.jsonl")
             if a.fault == "freeze" and suffix == "simcam":     # CAMERA_FROZEN fault: the camera repeats its content

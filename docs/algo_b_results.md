@@ -349,3 +349,19 @@ Setup: `--world raster` with the Sentinel-2 AOI (camera = S2C_43RGM_20251224_0_L
 - Readings (truth-based): error max vs truth 9.0 m (median 5.9 m, so the estimate itself was mostly close); **true route deviation max 99.5 m (median 23.3 m)**; PL violations 0; GPS_INPUT coverage 0.12; **VPS: 15 attempts, 0 accepted**; ladder L3 for the whole flight (0 transitions); 1 EKF failsafe message.
 
 Reading: at 3 km the VPS made no accepted fix, so the estimate was carried by VIO model drift alone and the vehicle followed a route 99 m off at worst. The EKF failsafe fired, but the flight never landed within the wall-clock limit. **Why the VPS accepted nothing at 3 km is not diagnosed.** It is the first thing to check (the query scale at 3 km with a 10 m map, the window cap of 400 m, and the prior at this height). Per the time-box, this is recorded as an open item. The 6 km band is not run.
+
+## Key high-altitude result: 3,300 m AGL on the real Sentinel-2 world (real satellite imagery world, simulated flight)
+
+Setup: `--world raster`, camera = S2C_43RGM_20251224_0_L2A (24 Dec 2025, cloud 0.06 %), map = S2A_43RGM_20260515_1_L2A (15 May 2026, cloud 0.03 %), 10 m/px map, profile ov9281-2p8 (2.8 mm, f 933.3 px), cruise 3300 m, VPS band 3000-9300 m (the operator's figure for a 10 m/px map), error-model VIO, seed 7, `--climb-timeout-scaled`. Labels: real satellite imagery world, simulated flight; SITL 4.7.3; not a flight result.
+
+**Two fixes were needed to get any high-altitude VPS acceptance, and both are named:**
+1. **VPS window sized to the footprint** (`--window-footprint`, wrapper override). The reference caps the window at 400 m (about 40 px on a 10 m/px map) while the 3 km footprint is about 2 km (206 x 129 px after scaling). The window covered about 4 % of the query, so no match was possible. The override sets the window to footprint half-width plus 6 sigma (+20 m), capped at 2600 m. Session 1 has the footprint window in `services/vps/matcher.py`, but the reference harness `live.py` still has the 400 m cap, so the override stays until that changes.
+2. **Boresight correction before `verify()`** (merged on `origin/v2`, now in `live.py` line 370). The reference applied the 1.5 deg boresight (78 m at 3 km) after the prior check, so every fix failed the 44 m prior gate with WRONG_FIX_RISK (218 of 230 verdicts in the diagnostic run). Fixed in the merged harness; the wrapper's copy of this fix was removed from the command line.
+
+**Matcher-level result (verify verdicts, `vps_verdicts.jsonl`):** 218 accepted of 238 attempts (merged harness, no boresight override); 20 NO_MATCH. (The earlier diagnostic with both fixes applied as overrides: 214 of 230.)
+
+**System-level result (truth-based readings, `stagec_metrics.py`):** FAIL. Harness passed False; **0 fixes reached the estimate**; GPS_INPUT coverage 0.13; the ladder stayed at L3 for the whole flight; error max vs truth 8.1 m, true route deviation max 165.8 m; protection-level violations 0; wrong fixes 0; one EKF failsafe; no disarm within the 2056 s limit.
+
+**Why no fix reached the estimate (inferred from the record, not logged directly):** the take-off check (SR-11, `services/vps/georef.py`) compares the first accepted fix with the take-off point within 10 m. At 3300 m, on a 10 m/px map with a boresight residual, the first accepted fix is tens of metres from the take-off point, so the check sets MAP_OFFSET and refuses every later fix. The matcher was accepting; the system refused. The 10 m limit is a TARGET that sits below the map resolution at this altitude. This is a finding for Session 1 (the limit, or the check's reference, needs a decision at high altitude), and I have not changed the limit.
+
+Not done: confirming the MAP_OFFSET state directly (the check's outcome is not logged in the record). The 6 km case is next.

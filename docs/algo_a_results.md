@@ -323,6 +323,13 @@ Design: keyframes on the climb (every 35 m of estimated travel, only while the e
 Offline (tests/test_algo_a_flight_memory.py, passing): the relative displacement matches the known offset within 0.06 m for five cases (altitudes 80 to 160 m, attitudes up to 8 deg). A frame from an unrelated world gives no verified match.
 Flight: see below.
 
+### A7 flight (`a7_mem_s7`): NOT PASSED (the descent did not use the memory)
+Result: EKF failsafe 1; VPS 0 of 35; memory: 1 keyframe, 244 decisions, all accepted; disarm 257 s.
+What worked: the memory matching is accurate. The candidate fixes were 2.4 m median (3.8 m max) from truth, with 330 median inliers. They agreed with the estimate to 0.1 m median, so they confirmed the estimate rather than correcting a large error.
+Why the descent did not use it: (1) only one keyframe was stored (at take-off). The climb keyframes require the estimate to be good (sigma below 5 m), and after about 100 s it was not, so none were stored. (2) The memory decisions happened only between 72 and 106 s, near take-off. After 106 s the vehicle was more than 80 m from the keyframe (the route runs east to about 150 m), so the descent below the VPS band (about 125 to 152 m east, AGL 70 to 0 m) had no keyframe in reach.
+Estimate error for reference: 1.2 m at 70 s; 2.9 m at 100 s; 12.3 m at 150 s; 13.8 m at 200 s (sigma 18 to 24 m, honest).
+Verdict: A7 gate NOT met (no descent use). The matching works; the keyframe policy (sigma gate on the climb) and the 80 m reach limit prevent use on this route. Next: store climb keyframes on a schedule independent of the sigma gate, and extend the reach along the route; both are design changes to test on a flight.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

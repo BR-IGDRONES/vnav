@@ -113,3 +113,9 @@ after they are merged and gated here.
 - Operator procedure (aircraft and SITL): set the parameters, then reboot the flight controller, then wait for the link.
 - Pre-flight BIT must confirm the ACTIVE GPS driver is the MAVLink one (GPS_RAW_INT fix type and satellite count match what
   fc_bridge is sending) before arming is allowed. A mismatch is a named no-go (GPS_DRIVER_WRONG).
+
+## Rule for scripted edits (decided 28 Nov 2026)
+Every scripted text replacement (python or sed used to change code) must assert that it matched EXACTLY the expected number
+of times and fail loudly otherwise. A replacement that matches nothing is a silent no-op, and it was found this way once:
+the flight-link reader never mapped COMMAND_ACK, PARAM_VALUE or TIMESYNC because an earlier replace matched no text.
+After every scripted edit, grep for the new identifier and check the count.

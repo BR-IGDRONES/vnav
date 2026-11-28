@@ -122,3 +122,26 @@ class TestVpsStartup(unittest.TestCase):
         np.save(os.path.join(self.d, "map.npy"), np.zeros((SIZE_PX, SIZE_PX), np.uint8))
         with self.assertRaises(PackageError):
             build_body(self.env)
+
+
+class TestBoresightWiring(unittest.TestCase):
+    """Regression (28 Nov 2026): the vps entry point never passed the calibrated boresight estimate, so no flight applied the
+    boresight correction. The built body must carry the calibrated estimate (1.5 deg true + the 0.2 deg residual rule)."""
+
+    def test_built_body_carries_the_calibrated_boresight_estimate(self):
+        import tempfile, shutil
+        from services.vps.__main__ import build_body, _calibrated_boresight_deg
+        d = tempfile.mkdtemp(prefix="vnav-bore-")
+        try:
+            make_package(d)
+            kdir = tempfile.mkdtemp(prefix="vnav-bore-k-")
+            kf = os.path.join(kdir, "k.bin")
+            open(kf, "wb").write(KEY)
+            os.chmod(kf, 0o600)
+            env = {"VNAV_MAP_DIR": d, "VNAV_MAP_KEY_FILE": kf, "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "400"}
+            body = build_body(env)
+            self.assertAlmostEqual(body.bore_est_deg, _calibrated_boresight_deg())
+            self.assertNotEqual(body.bore_est_deg, 0.0)
+            shutil.rmtree(kdir, ignore_errors=True)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)

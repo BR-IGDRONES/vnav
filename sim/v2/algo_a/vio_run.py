@@ -360,9 +360,16 @@ def _bore_update(x, est):
     import dataclasses
     if not (BORE["on"] and x.fix is not None and est is not None and x.agl_m is not None):
         return x
-    if BORE["slope"] is not None:
-        x = dataclasses.replace(x, fix=(x.fix[0] - BORE["slope"] * x.agl_m, x.fix[1], x.fix[2]))
-    BORE["obs"].append((x.agl_m, x.fix[0] - est.east_m, x.fix[1] - est.north_m))
+    raw_fix = x.fix                      # observe the RAW fix; the slope correction is applied after the observation
+    if BORE.get("ref") == "gps":
+        # GPS-available calibration: the reference position is GPS (SITL truth stands in for it; labelled)
+        tl = _link_ref["link"].truth if _link_ref["link"] is not None else None
+        if tl is None:
+            return x
+        ref_e, ref_n = tl[0], tl[1]
+    else:
+        ref_e, ref_n = est.east_m, est.north_m
+    BORE["obs"].append((x.agl_m, raw_fix[0] - ref_e, raw_fix[1] - ref_n))
     n = len(BORE["obs"])
     if n >= 20:
         a = np.array([o[0] for o in BORE["obs"]])
@@ -378,6 +385,8 @@ def _bore_update(x, est):
             if outd:
                 with open(os.path.join(outd, "boresight_history.jsonl"), "a") as fh:
                     fh.write(json.dumps(rec) + "\n")
+    if BORE["slope"] is not None:
+        x = dataclasses.replace(x, fix=(raw_fix[0] - BORE["slope"] * x.agl_m, raw_fix[1], raw_fix[2]))
     return x
 
 
@@ -506,6 +515,10 @@ def main():
     if "--memory-reach" in sys.argv:
         k = sys.argv.index("--memory-reach")
         MEM["reach"] = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
+    if "--bore-reference" in sys.argv:
+        k = sys.argv.index("--bore-reference")
+        BORE["ref"] = sys.argv[k + 1]
         del sys.argv[k:k + 2]
     if "--boresight-online" in sys.argv:
         BORE["on"] = True

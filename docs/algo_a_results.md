@@ -199,6 +199,12 @@ FIXES (count-checked, in the lane's allowed files plus the pipeline):
 3. Tests: tests/test_algo_a_smoothness.py (3 tests): a 20 m correction is blended within the 2.5 m per-tick limit; the reported accuracy covers the part not yet applied at every tick; the sent velocity is identical with and without the correction.
 Flight with these fixes: `chained_smooth_s7` (verdict below).
 
+## A5 gate flight with smoothness fix and outage hold (`chained_smooth_s7`): NOT PASSED; open item
+Result: 1 EKF failsafe; VPS 0 of 23 accepted; max AGL 160.1 m; route complete; disarm 242 s.
+Evidence: the GPS Glitch at wall 1714.26 falls inside a VIO outage that began at 1712.37 (vio False for about 2.5 s). The 2 s outage hold expires at about 1714.3, after which the estimate stops moving, and the estimate error grows from 6 to 17 m. The VIO outages during cruise are the common factor across the failed runs.
+Reading: the outage hold and smoothness fixes address the mechanism, but the VIO outages themselves are frequent (FEATURES_LOW and NO_VALID_CROP ticks in cruise) and the hold is too short to bridge them. The VPS does not reacquire, because the estimate error (6 to 17 m) is outside the gate for its claimed sigma.
+Status: A5 is NOT adopted. Open items with evidence: (a) VIO outage frequency in cruise and its cause (features and valid-crop size); (b) the hold duration against outage length; (c) VPS reacquisition after a long drift.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

@@ -194,3 +194,8 @@ Today's fixes do not change the filter; the repeat verdicts stand. The failsafe 
 - Field recording: the library and its SITL test pass; the guides are written. Not a running service; not flown.
 - A7 memory: wired, off by default; the split-path north error diagnosed (rectification residual of about 0.35 m per degree of yaw),
   not fixed.
+
+## Simulation phase close-out (28 Nov 2026): tag v2.0-sim-final
+- Passed (simulation only): the final-tree nominal flight (202/202 VPS fixes, 2.6 m error, zero protection-level violations, zero
+  failsafes); the suites (345 v2 tests twice; 62 algo-a tests); 7 failure rows judged safe; the fusion restart fix; CAMERA_FROZEN.
+- Remaining: as listed in `docs/open_items.md` section O (by phase, with owner and evidence).

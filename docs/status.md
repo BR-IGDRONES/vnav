@@ -1,29 +1,28 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (VNAV v2, 28 Nov 2026, after the last round; no milestone-3 tag)
+## RESUME HERE (VNAV v2, 28 Nov 2026, simulation phase closed)
 
-**Tags:** `v2.0-sim-milestone-1` and `v2.0-sim-milestone-2` (annotated checkpoints; not moved). The milestone-2 tag message contains one wrong sentence about our 3,300 m retries: see open_items.md section M. No milestone-3 tag: items 1 to 3 of the last round are not complete (7 of 22 failure rows tested; the field recorder is a library, not a service; the A7 north error is diagnosed, not fixed). `v2.0-rc1` waits for the Jetson tests.
+**Tags:** `v2.0-sim-milestone-1`, `v2.0-sim-milestone-2` (checkpoints; not moved; the milestone-2 message has one wrong sentence about our 3,300 m retries, corrected in `docs/open_items.md` section M), and `v2.0-sim-final` (this close-out). `v2.0-rc1` waits for the Jetson bench day (`docs/jetson_day_plan.md`) and the owner's approvals.
 
-**Read first:** `docs/open_items.md` (sections H to N), `docs/task_queue.md` (for Sessions 2 and 3), `docs/phase2_gate.md` (Updates 14 to 20),
-`docs/results_summary.md` (the milestone section), `docs/finish_plan.md` (rules and notes for Sessions 2 and 3).
+**Read first:** `docs/open_items.md` section O (what remains, by phase, with owner and evidence), `docs/jetson_day_plan.md`,
+`docs/phase2_gate.md` (Updates 14 to 20), `docs/results_summary.md`, `docs/task_queue.md` (Sessions 2 and 3).
 
-**What passed (simulation only; SITL, synthetic or real-imagery world with a simulated flight; no flight result):**
-- Final tree nominal split flight seed 7: 202 of 202 VPS fixes, 2.5 m error, 2.0 m route deviation, 0 protection-level violations, 0 EKF failsafes, disarm 470.5 s.
-- Truth-based pass criteria (SR-42) on the Stage B nominal and failsafe re-runs; algo-b and algo-a merged trees pass their nominal flights.
-- CAMERA_FROZEN: hover freeze flagged 0.05 s after onset, zero false alarms (sensor noise on); moving freeze 0.42 s.
-- Take-off check (SR-37): median of five, accuracy-scaled limit, verified in a flight after two defects were fixed.
-- Boresight correction before the prior check; lane lock on every launcher; default pipeline digest unchanged.
-- Suites: 323 v2 tests and 40 algo-a tests, each run twice, all pass. Traceability check passes (82 requirements, F1 to F25).
+**What passed (simulation only; SITL, a synthetic or real-imagery world with a simulated flight; no flight result):**
+- Final tree (both algorithm branches merged, defaults unchanged, digest test): nominal split flight seed 7, 202 of 202 VPS fixes, 2.6 m error, zero protection-level violations, zero EKF failsafes, disarm 470.5 s.
+- Suites: 345 v2 tests, run twice, pass; 62 algo-a tests pass.
+- Truth criteria (SR-42) on the Stage B nominal and failsafe re-runs; the older Stage B fault flights re-run with the truth file.
+- Fault injection: 7 of 22 failure-matrix rows tested and judged safe (SR-15, 17, 18, 20, 21, 23, 29).
+- Fusion restart defect found and fixed (no GPS input until the first fix; zero published protection-level violations after the fix).
+- CAMERA_FROZEN: hover 0.05 s, moving 0.42 s, zero false alarms on static ground.
 
-**What is open (see open_items.md section H):**
-- H1 live reference harness does not land at 160 m with VPS and GPS on (defect of the harness; the split path lands in every gate flight).
-- H2 and H3 algo-a integrity: the protection level does not bound the error on the A+B flight; the smoothing-lag option is off by default because it failed a gate flight.
-- H4 22 failure-matrix rows have no fault-injection run yet.
-- H5 and H6 the 30 m shift is not caught at 3 km; the GNSS comparison is not wired.
-- H14 to H16 Jetson tests, calibrated profiles, and no field data.
+**What remains (grouped in open_items.md section O):**
+- VPS: the live reference harness does not disarm at 160 m with VPS and GPS on (the split path lands); the A7 split-path north error (8 to 20 m, a rectification residual of about 0.35 m per degree of yaw), A7 OFF; the 3.6 m residual at 3,300 m; 15 failure rows not producible yet; the 3 km climb and window (Session 3); the 30 m shift at 3 km not caught; GNSS comparison not wired.
+- Jetson bench: all steps, in `docs/jetson_day_plan.md`; nothing has run on hardware.
+- Mapping flight: the survey procedure is written, not run.
+- Recording flight: the field recorder is a library with SITL tests, not a running service; the guides are written.
+- Real-data algorithms: image VIO and OpenVINS scale (the excitation recordings did not initialise); the replay tool.
 
-**Operating rules:** named units only (`vnav-s1x-*`); ports 5760-5799 only (lane guard and lane lock); one SITL flight at a time;
-heavy offline work at `nice -n 10`; no co-author trailer on commits; push after each step; no other tag moves.
+**Operating rules:** named units only (`vnav-s1x-*`); ports 5760-5799 only (lane lock on every launcher); one SITL flight at a time; heavy offline work at `nice -n 10`; no co-author trailer on commits; no other tag moves.
 
 ## v1 status (27 Nov 2026, EOD). Archived in place, not the v2 plan
 

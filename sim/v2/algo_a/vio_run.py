@@ -127,7 +127,7 @@ BOOT_POS_ONLY = False          # True: boot with EK3_SRC1_VELXY NONE (A5 option 
 HOLD = HeadingHold()
 OV_DRIVER = {"ov": None, "align_t": None}
 HPL_K = None                   # A2 protection-level multiplier (None = fusion default 6)
-BORE = {"on": False, "obs": [], "slope": None, "hist": [], "out_dir": None}   # A1 online boresight (offset form)
+BORE = {"on": False, "obs": [], "slope": None, "hist": [], "out_dir": None, "ref": "estimate", "gps_noise": False}   # A1 online boresight (offset form)
 MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": [],
        "schedule": False, "reach": 80.0}   # A7 flight memory
 RENDER_ATT = True              # False: error-model chain, untilted camera (the baseline render); no attitude in the VPS or memory   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
@@ -369,6 +369,17 @@ def _bore_update(x, est):
         if tl is None:
             return x
         ref_e, ref_n = tl[0], tl[1]
+        if BORE.get("gps_noise"):
+            # realistic GPS model (stated): horizontal white noise sigma 1.5 m per fix, and a wandering bias
+            # (Ornstein-Uhlenbeck, stationary sigma 2 m, time constant 60 s) common to all fixes
+            g = BORE["gps_state"]
+            dt = 0.1 if g["t"] is None else max(0.0, tl[3] - g["t"])
+            g["t"] = tl[3]
+            tau, sb = 60.0, 2.0
+            for k in (0, 1):
+                g["bias"][k] = g["bias"][k] * (1.0 - dt / tau) + g["rng"].normal(0.0, sb * math.sqrt(2.0 * dt / tau))
+            ref_e += g["bias"][0] + g["rng"].normal(0.0, 1.5)
+            ref_n += g["bias"][1] + g["rng"].normal(0.0, 1.5)
     else:
         ref_e, ref_n = est.east_m, est.north_m
     BORE["obs"].append((x.agl_m, raw_fix[0] - ref_e, raw_fix[1] - ref_n))
@@ -522,6 +533,10 @@ def main():
         k = sys.argv.index("--bore-reference")
         BORE["ref"] = sys.argv[k + 1]
         del sys.argv[k:k + 2]
+    if "--gps-noise" in sys.argv:
+        sys.argv.remove("--gps-noise")
+        BORE["gps_noise"] = True
+        BORE["gps_state"] = {"t": None, "bias": [0.0, 0.0], "rng": np.random.default_rng(42)}
     if "--boresight-online" in sys.argv:
         BORE["on"] = True
         BORE["out_dir"] = sys.argv[sys.argv.index("--out") + 1]

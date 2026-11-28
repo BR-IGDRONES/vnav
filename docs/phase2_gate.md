@@ -538,3 +538,18 @@ fixed. The live reference is not a valid baseline for new numbers until this is 
   simulator's attitude), or the keyframe's own position. Next step: test the rectification with a yawed and shifted synthetic frame.
 - Decision: the flag stays OFF. The memory path is not KEPT on the product path. Session 2 owns the algorithm; the wiring is on the
   branch for them to examine.
+
+**Older Stage B fault flights re-run with the truth file (item 5, 28 Nov 2026; batch `gate10-*-truth`, seed 7, 160 m, kill 20 s after cruise, down 30 s).**
+| Fault (unit) | Flight events | Truth criteria (C1 / C2 / C3) | Result |
+|---|---|---|---|
+| VPS restart | route complete, 1 EKF failsafe, disarm 393.7 s | 6.1 m / 11.7 m / 0 | truth PASS; the nominal-type rule fails on the 1 EKF failsafe (the old Stage B criterion for this fault required no EKF failsafe) |
+| flight_memory restart | route complete, 1 EKF failsafe, disarm 330.5 s | 7.8 m / 29.4 m / 0 | FAIL (route deviation above 25 m) |
+| recorder restart | route complete, 1 EKF failsafe, disarm 332.5 s | 7.6 m / 28.9 m / 0 | FAIL (route deviation above 25 m) |
+| fusion restart | route complete, 1 EKF failsafe, disarm 280.6 s | **138.9 m / 13.1 m / 967** | **FAIL, a real defect** |
+**Fusion restart: the defect.** After the restart (at 179 s) the filter started at the take-off point, 138 m from the vehicle, with a
+protection level of 6 m, and GPS_INPUT was sent (1,688 ticks with an error above 25 m; 967 protection-level violations). The
+integrity rule could not catch it, because the protection level was small. **Fix (28 Nov 2026):** a fusion that starts in the air
+sends no GPS_INPUT until its first accepted fix (`Pipeline.require_fix`, set by the fusion runner when AGL is above 10 m at its first
+FcState; test `tests/test_v2_restart_in_air.py`). The fix flight is recorded below.
+The flight_memory and recorder restarts and the VPS restart give route deviations of 29 m, 29 m and 12 m: the restart is handled with a
+cost to the route, not a loss of the estimate; these are recorded as found, not tuned away.

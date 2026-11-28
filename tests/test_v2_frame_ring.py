@@ -72,7 +72,7 @@ class TestFrameRing(unittest.TestCase):
         seq, ep, t = self.w.write(img(4), t_ns=10)
         # simulate the writer starting the next write into the same slot: state WRITING
         off = (seq % self.w.slots) * self.w.stride
-        HDR.pack_into(self.w.shm.buf, off, seq, t, ep, STATE_WRITING)
+        HDR.pack_into(self.w.shm.buf, off, seq, t, ep, 0, STATE_WRITING)
         r = self.reader()
         res = r.read(seq, ep, now_ns=20)
         self.assertIsNone(res.image)
@@ -82,7 +82,7 @@ class TestFrameRing(unittest.TestCase):
     def test_stale_frame_is_reported_not_used(self):
         seq, ep, t = self.w.write(img(5), t_ns=0)
         r = self.reader()
-        res = r.read(seq, ep, now_ns=2_000_000_000, stale_ns=500_000_000)
+        res = r.read(seq, ep, now_ns=time.monotonic_ns() + 2_000_000_000, stale_ns=500_000_000)
         self.assertEqual(res.status, STALE)
         self.assertIsNone(res.image)
         r.close()

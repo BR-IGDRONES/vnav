@@ -15,44 +15,64 @@ def noisy(rng, shape=(8, 8, 1)):
 
 
 class TestFrozenDetector(unittest.TestCase):
-    def test_repeated_identical_frames_are_frozen_after_the_window(self):
+    def test_bit_identical_repeat_is_frozen_at_once_whatever_the_speed(self):
         d = FrozenDetector()
         img = noisy(np.random.default_rng(1))
-        flags = [d.feed(img) for _ in range(FROZEN_WINDOW + 3)]
-        self.assertFalse(flags[0])
-        self.assertTrue(flags[-1])
+        self.assertFalse(d.feed(img, speed_mps=0.0))
+        self.assertTrue(d.feed(img, speed_mps=0.0))          # second identical frame, vehicle still: frozen at once
 
-    def test_identical_frames_while_still_are_not_a_camera_fault(self):
-        """SR-41 as specified: frozen content counts only while the FC reports horizontal motion above the threshold."""
+    def test_near_identical_while_still_is_not_a_camera_fault(self):
+        """The noise floor: near-identical frames with no motion evidence are not a fault (the gate, for below-floor noise)."""
         d = FrozenDetector()
-        img = noisy(np.random.default_rng(5))
-        flags = [d.feed(img, speed_mps=0.0) for _ in range(FROZEN_WINDOW + 5)]
+        rng = np.random.default_rng(5)
+        base = noisy(rng)
+        flags = [d.feed(base + rng.integers(0, 2, base.shape).astype(np.uint8), speed_mps=0.0) for _ in range(FROZEN_WINDOW + 5)]
         self.assertFalse(any(flags))
 
-    def test_identical_frames_while_moving_are_a_camera_fault(self):
+    def test_near_identical_while_moving_is_frozen_after_the_window(self):
         d = FrozenDetector()
-        img = noisy(np.random.default_rng(6))
-        flags = [d.feed(img, speed_mps=5.0) for _ in range(FROZEN_WINDOW + 5)]
+        base = noisy(np.random.default_rng(6))
+        flags = [d.feed(base + (i % 2), speed_mps=5.0) for i in range(FROZEN_WINDOW + 5)]
         self.assertTrue(flags[-1])
 
     def test_unknown_speed_counts_as_moving(self):
         d = FrozenDetector()
-        img = noisy(np.random.default_rng(7))
-        flags = [d.feed(img, speed_mps=None) for _ in range(FROZEN_WINDOW + 5)]
+        base = noisy(np.random.default_rng(7))
+        flags = [d.feed(base + (i % 2), speed_mps=None) for i in range(FROZEN_WINDOW + 5)]
         self.assertTrue(flags[-1])
 
     def test_moving_noisy_frames_are_never_frozen(self):
         rng = np.random.default_rng(2)
         d = FrozenDetector()
-        self.assertFalse(any(d.feed(noisy(rng)) for _ in range(200)))
+        self.assertFalse(any(d.feed(noisy(rng), speed_mps=8.0) for _ in range(200)))
 
     def test_recovery_clears_the_flag(self):
         rng = np.random.default_rng(3)
         d = FrozenDetector()
         img = noisy(rng)
-        for _ in range(FROZEN_WINDOW + 2):
-            d.feed(img)
-        self.assertFalse(d.feed(noisy(rng)))
+        for _ in range(3):
+            d.feed(img, speed_mps=8.0)
+        self.assertFalse(d.feed(noisy(rng), speed_mps=8.0))
+
+
+class TestSimulatedSensorNoise(unittest.TestCase):
+    """The simulated camera adds noise, so a live (not frozen) static scene is never bit-identical from frame to frame."""
+
+    def test_noise_makes_consecutive_static_frames_differ_above_the_floor(self):
+        from sim.v2.world import add_sensor_noise
+        rng = np.random.default_rng(9)
+        view = np.full((40, 64), 120, np.uint8)
+        a = add_sensor_noise(view, rng)
+        b = add_sensor_noise(view, rng)
+        self.assertFalse(np.array_equal(a, b))
+        self.assertGreater(float(np.mean(np.abs(a.astype(float) - b.astype(float)))), 1.0)
+
+    def test_static_noisy_scene_is_not_flagged(self):
+        from sim.v2.world import add_sensor_noise
+        rng = np.random.default_rng(10)
+        view = np.full((40, 64), 120, np.uint8)
+        d = FrozenDetector()
+        self.assertFalse(any(d.feed(add_sensor_noise(view, rng), speed_mps=0.0) for _ in range(300)))
 
 
 class TestCaptureRunnerFrozen(unittest.TestCase):
@@ -106,6 +126,7 @@ class TestSimCameraFreezeFault(unittest.TestCase):
             body = sc.SimCameraBody.__new__(sc.SimCameraBody)
             body.freeze_from_s, body.freeze_until_s = 10.0, 20.0
             body._last_view = None
+            body._noise_rng = np.random.default_rng(1)
             body.world = None
             writes = []
             body.ring = types.SimpleNamespace(write=lambda v, t_ns: (writes.append(v.copy()) or (len(writes), 0, t_ns)))

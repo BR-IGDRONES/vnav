@@ -7,11 +7,13 @@ from __future__ import annotations
 import os
 import sys
 
+import numpy as np
+
 
 from services.common.frame_ring import FrameRing, default_name
 from services.common.health import Health
 from services.common.service import Service
-from sim.v2.world import World, render_view
+from sim.v2.world import World, add_sensor_noise, render_view
 
 F_PX = 933.3          # OV9281 2.8 mm nominal (calculated profile, not calibrated)
 CAM = (400, 640)      # reduced camera size (labelled, as the reference)
@@ -40,6 +42,7 @@ class SimCameraBody(Service):
         self.ring = FrameRing(self.ring_name, self.slots, CAM[0], CAM[1], 1)
         self.ring.open_writer()                     # the ring first: readers may already be waiting for it
         self.world = self._world or World(seed=7)
+        self._noise_rng = np.random.default_rng(7 + 1000)   # seeded: reproducible frames
 
     def step(self, now_ns: int) -> None:
         for _ in range(16):
@@ -57,6 +60,7 @@ class SimCameraBody(Service):
             else:
                 view = render_view(self.world, float(m["e"]), float(m["n"]), agl, F_PX, size=CAM,
                                    lighting_gain=0.9, lighting_offset=5.0, boresight_deg=BORESIGHT_DEG)
+                view = add_sensor_noise(view, self._noise_rng)     # SIMULATION sensor model (see sim/v2/world.py)
                 self._last_view = view
             seq, ep, t = self.ring.write(view.reshape(CAM[0], CAM[1], 1), t_ns=int(float(m["t_s"]) * 1e9))
             self.frames += 1

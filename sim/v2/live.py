@@ -44,7 +44,7 @@ from services.vps.core import MatchResult, VpsParams, verify  # noqa: E402
 from sim.v2.pipeline import Input, Pipeline  # noqa: E402
 from sim.v2.vio_model import VioErrorModel  # noqa: E402
 from sim.v2.truth_criteria import evaluate, rows_from_live  # noqa: E402
-from sim.v2.world import World, render_view, route_points  # noqa: E402
+from sim.v2.world import World, add_sensor_noise, render_view, route_points  # noqa: E402
 from vnav_core.frames import LocalENU  # noqa: E402
 
 BIN = "/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter"
@@ -254,7 +254,8 @@ def main():
         world = RasterWorld(a.world_camera_npy, a.world_camera_grid, a.world_map_npy or None, a.world_map_grid or None,
                             takeoff_utm=tuple(float(x) for x in a.world_takeoff_utm.split(",")) if a.world_takeoff_utm else None)
     else:
-        world = World(seed=7, map_r=a.map_pixel_m)        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
+        world = World(seed=7, map_r=a.map_pixel_m)
+    noise_rng = np.random.default_rng(a.seed + 1000)      # sensor noise: seeded, so runs are reproducible        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
     from services.vps.georef import GeorefCheck           # SR-11: the take-off check (as in the split pipeline)
     georef = GeorefCheck()
     sift = SiftBackend()
@@ -322,6 +323,7 @@ def main():
             on_ground = link.landed == LANDED_ON_GROUND
             view = render_view(world, e_t, n_t, max(agl, 1.0), f_px, size=CAM, lighting_gain=0.9,
                                lighting_offset=5.0, boresight_deg=a.boresight_deg)
+            view = add_sensor_noise(view, noise_rng)          # SIMULATION sensor model (see sim/v2/world.py)
             vio = None
             if a.vio_mode == "model":
                 # VIO ERROR MODEL (demo-v4 parameters): true displacement with injected scale, heading and noise

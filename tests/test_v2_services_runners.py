@@ -70,7 +70,9 @@ class TestCapture(unittest.TestCase):
         b.attach(bus)
         b.setup()
         for i in range(5):
-            seq, ep, t = self.cam.write(np.full((8, 8, 1), 120, np.uint8), t_ns=time.monotonic_ns())
+            # live frames carry sensor noise: bit-identical frames are a frozen camera (CAMERA_FROZEN), not good frames
+            img = np.random.default_rng(i).integers(100, 141, (8, 8, 1)).astype(np.uint8)
+            seq, ep, t = self.cam.write(img, t_ns=time.monotonic_ns())
             bus.inbox.append({"type": "CameraFrame", "seq": seq, "epoch": ep})
         b.step(time.monotonic_ns())
         ready = bus.of("FrameReady")

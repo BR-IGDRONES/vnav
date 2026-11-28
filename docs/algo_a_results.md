@@ -254,6 +254,17 @@ Measured from the truth: the vehicle went up to 724 m from the route (2,828 of 4
 Conclusion: this is a wrong-position failure. The gate requires zero wrong fixes, so A+B does NOT pass the A5 gate. The harness criterion "route index reached" is not a position check and passed a vehicle 1.1 km from its estimate; that criterion needs a position-error check before any future pass is claimed.
 Decision: neither B nor A+B passes. Per the owner's rule, stop iterating on the in-house flow estimator; the next step is OpenVINS (behind the VIO interface, position-only output, 200 Hz simulated IMU, 20 Hz rendered camera).
 
+## OpenVINS (6948812) on the VPS: time-box status (28 Nov 2026)
+Licence: OpenVINS is GPLv3; internal development only. The product VIO remains our own filter (planned).
+- Apt packages installed (owner approved): libeigen3-dev 3.4.0-4build0.1; libceres-dev 2.2.0+dfsg-4.1ubuntu2; libboost-dev, libboost-filesystem-dev, libboost-system-dev 1.83.0.1ubuntu2; libsuitesparse-dev 1:7.6.1+dfsg-1build1; libgoogle-glog-dev 0.6.0-2.1build1; libgflags-dev 2.2.2-2build1; libopencv-dev 4.6.0+dfsg-13.1ubuntu1 (the Jetson used 4.8); and (second approval) libboost-thread-dev and libboost-date-time-dev 1.83.0.1ubuntu2.
+- Configure: OK with ROS off and ArUco off, `/srv/victim/OpenVINS/ov_msckf/build`.
+- Build: `ov_msckf_lib` built (nice -n 10, make -j2), 0 errors; `libov_msckf_lib.so` present.
+- Config (sim/v2/algo_a/ov_config): estimator_config.yaml (upstream rpng_sim, mono, online calibration off), kalibr_imucam_chain.yaml (pinhole 933.3/933.3, principal point 320/200, 640x400, no distortion, R_CtoI = M^T, camera at the IMU origin), kalibr_imu_chain.yaml (noise densities of the simulated IMU: 3.5e-4 rad/s/sqrt(Hz) and 0.02 m/s^2/sqrt(Hz); gyro bias walk 1e-5). The config is a stated model of our simulator.
+- Bridge (sim/v2/algo_a/ov_bridge/bridge.cpp, built to ov_bridge): reads 200 Hz IMU and frames on stdin, feeds VioManager, writes the IMU pose on stdout. Smoke test: 400 IMU samples at rest and 40 frames at 20 Hz run to completion; the estimate is not initialised (no motion), as expected.
+- NOT DONE within the two-hour box: (1) the Python driver that runs the bridge inside the harness tick loop (SITL truth to 200 Hz IMU, rendered camera at 20 Hz, OpenVINS displacement into the pipeline, position-only output); (2) initialisation check on motion; (3) the OpenVINS A5 gate flight judged with truth criteria (sim/v2/truth_criteria.py: C1 error 25 m, C2 route deviation 25 m, C3 PL violations 0, plus zero EKF failsafes).
+- Status: time-box reached with the build and bridge done, the flight integration not started. The next step is the driver (above) and one flight.
+- Protection-level evidence for A+B: cited from docs/phase2_gate.md Update 14 (Session 1): PL above 50 m on 2,794 of the 2,831 ticks where the error exceeded 50 m; error above the PL on 2,039 of 4,599 published ticks; alert-limit rule not on algo-a at that time (now merged). This is an A2 integrity failure: PL did not bound the error.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

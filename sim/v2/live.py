@@ -247,9 +247,9 @@ def main():
     ap.add_argument("--boresight-deg", type=float, default=1.5,
                     help="camera boresight error in the render (honest sim: 1.5). 0.0 is a DIAGNOSTIC run only")
     a = ap.parse_args()
-    if __name__ == "__main__":
-        # one run per lane (lane lock) for a standalone run on the integration lane. A run imported by another bench script
-        # (for example tools/bench/run_live_b.py, algo-b's lane) takes its own lane lock in that script.
+    if __name__ == "__main__" and not os.environ.get("VNAV_LANE_HELD"):
+        # one run per lane (lane lock) for a standalone run on the integration lane. A bench script that already holds its
+        # lane sets VNAV_LANE_HELD=1 (for example tools/bench/run_live_b.py, algo-b's lane) and takes its own lock.
         from sim.v2.split.lanelock import hold_lane
         try:
             hold_lane(5760, tag=f"live-{a.mode}-s{a.seed}")

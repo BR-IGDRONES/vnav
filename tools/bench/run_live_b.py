@@ -69,6 +69,7 @@ def start_sitl_lane(work: str):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     from sim.v2.split.lanelock import hold_lane          # lane lock (Session 1, 28 Nov): one run per lane
     hold_lane(PORT, tag="algo-b run_live_b")             # refuses if the algo-b lane is already held; held until exit
+    os.environ["VNAV_LANE_HELD"] = "1"                   # live.py runs in this process: it must not take the integration lane
     lg.check_port(PORT)                                  # lane guard before every launch
     os.makedirs(work, exist_ok=True)
     unit = f"vnav-b-sitl-{int(time.time())}"

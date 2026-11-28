@@ -15,7 +15,8 @@ LIMIT = 2.5            # max_step_m, per update
 
 
 def _pipe(seed=3):
-    return Pipeline(FusionParams(n_particles=300, seed=seed), init_en=(0.0, 0.0), t0=0.0, boresight_unc_deg=0.2)
+    # lag_protection is algo-a's option; it is OFF by default (it failed a gate flight on the default path, 28 Nov 2026)
+    return Pipeline(FusionParams(n_particles=300, seed=seed, lag_protection=True), init_en=(0.0, 0.0), t0=0.0, boresight_unc_deg=0.2)
 
 
 def test_twenty_metre_correction_is_blended_within_the_step_limit():

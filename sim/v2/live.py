@@ -58,6 +58,18 @@ ROUTE = [(0.0, 0.0), (300.0, 0.0), (300.0, 200.0), (0.0, 200.0), (0.0, 0.0)]
 ROUTE_SPEED = 5.0
 
 
+def climb_timeout_s(cruise_agl: float, explicit: float | None = None, scaled: bool = False) -> float:
+    """Wall-clock limit for the climb to 90 % of cruise. Default 90 s (the reference runs, unchanged). An explicit value
+    wins. scaled=True: 90 s plus 0.5 s per metre of cruise above 100 m (higher scenarios do not depend on climb speed)."""
+    if explicit is not None:
+        if explicit <= 0:
+            raise ValueError("climb timeout must be positive")
+        return float(explicit)
+    if scaled:
+        return 90.0 + 0.5 * max(0.0, float(cruise_agl) - 100.0)
+    return 90.0
+
+
 class Link:
     """One MAVLink link. Reads every message type it is given and keeps the ones the run needs."""
 
@@ -198,6 +210,10 @@ def main():
     ap.add_argument("--cruise-agl", type=float, default=160.0)
     ap.add_argument("--stop-after", type=float, default=60.0, help="failsafe: GPS_INPUT stops after this flight s")
     ap.add_argument("--max-time", type=float, default=1800.0, help="wall-clock limit for the flight loop (s)")
+    ap.add_argument("--climb-timeout-s", type=float, default=None,
+                    help="wall-clock limit for the climb to 90 %% of cruise (default 90 s, the reference)")
+    ap.add_argument("--climb-timeout-scaled", action="store_true",
+                    help="scale the climb limit with the cruise height (90 s + 0.5 s per metre above 100 m)")
     ap.add_argument("--vio-mode", choices=["model", "image"], default="model",
                     help="model: VIO ERROR MODEL with demo-v4 parameters (D-017); image: interim image flow")
     ap.add_argument("--seed", type=int, default=7, help="seed for the error model and the filter")
@@ -356,7 +372,8 @@ def main():
         takeoff_acks = []
         t_wall = time.time()
         last_to = 0.0
-        while time.time() - t_wall < 90 and max_agl < 0.9 * a.cruise_agl:
+        climb_limit = climb_timeout_s(a.cruise_agl, a.climb_timeout_s, a.climb_timeout_scaled)
+        while time.time() - t_wall < climb_limit and max_agl < 0.9 * a.cruise_agl:
             if time.time() - last_to >= 3.0:
                 m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,
                                         0, 0, 0, 0, 0, 0, 0, a.cruise_agl)

@@ -447,6 +447,12 @@ Next step: log the estimate fields (n, span, spread, reason) per decision and te
 ### OpenVINS item 3 (isolated feature-database probe): cause found in the configuration
 The VioManager tracker is constructed with init_max_features (sim/v2/algo_a/ov_config: 15), not num_pts. Probe (diag copy of the bridge, sim/v2/algo_a/ov_bridge/diag): database size per frame with the budget at 15 is 0, 15, 15, 15, 15 (identical frames, static IMU); with the budget at 150 it is 0, 135, 143, 151, 159. So features are not lost inside VioManager; the database follows the budget. The earlier zero replies were the uninitialised pose (init=0 prints zeros). The standalone TrackKLT harness (186 features) used a budget of 250. Next step for real Jetson data: set init_max_features to the intended budget and check init=1 on recorded frames; OpenVINS stays parked until then.
 
+### A1 boresight monitor, GPS-denied baseline flight (`mon_base_s7`): NOT KEPT as designed; drift flight not run
+Monitor (services/vio/boresight_monitor) with the A1 calibration (1.4858 deg, 95 % CI 1.481 to 1.490; intercept -0.038 m): 192 ALARM and 9 WAITING on the baseline with NO injected drift. The gate required the monitor to stay quiet, so it failed. The drift flight was not run: it cannot change the baseline verdict.
+Cause (verified in the log): in GPS-denied flight the monitor residual is fix minus the filter estimate. The filter has already absorbed the fix, so the residual is near zero (mean implied boresight -0.09 deg over the run) whatever the true boresight is. The monitor measures the filter's correction, not the boresight.
+Next step (untested): use the innovation (fix minus the PREDICTED estimate, before the update) and an independent reference (for example the memory match against a keyframe whose boresight is already calibrated); the monitor is not wired for Session 1 until it stays quiet on this baseline.
+Truth criteria on this flight: PASS (max error 3.24 m, route deviation 6.13 m, zero PL violations, VPS 201/201, zero failsafes). passed=False is from the landing: Land mode commanded at 306 s, no disarm (disarm_sim_s None), run ended on the 1800 s wall-clock limit. This is the Session 1 open landing/disarm issue, not a navigation failure.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

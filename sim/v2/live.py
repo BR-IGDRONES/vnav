@@ -234,6 +234,7 @@ def main():
     ap.add_argument("--short-mission", action="store_true",
                     help="landing bisect: hover over the take-off point for --hover-s, then LAND (about 2 minutes)")
     ap.add_argument("--hover-s", type=float, default=30.0, help="short mission: hover time before LAND (s)")
+    ap.add_argument("--gps-stop-at-land", action="store_true", help="landing bisect (b): stop GPS_INPUT when LAND is commanded")
     ap.add_argument("--camera-noise", choices=["on", "off"], default="on",
                     help="simulated sensor noise (default on, the decided model); off is a diagnostic only")
     ap.add_argument("--map-pixel-m", type=float, default=0.5,
@@ -469,6 +470,8 @@ def main():
                     last_target = t_sim
                 done = (t_sim - t_route0 >= a.hover_s) if a.short_mission else (route_idx >= len(route_pts) - 1)
                 if done:
+                    if a.gps_stop_at_land:
+                        sender.enabled = False      # landing bisect (b): the FC lands on its own estimate, no GPS_INPUT
                     m.mav.set_mode_send(m.target_system, mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 9)
                     t_land = t_sim
                     result["land_commanded_sim_s"] = round(t_sim, 2)

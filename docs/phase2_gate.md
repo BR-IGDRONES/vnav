@@ -483,3 +483,23 @@ Not re-flown on current code: the current nominal runs have 0 EKF failsafes (e.g
 - Decision: time-box reached. The landing issue is recorded as OPEN with this evidence. The split flights with noise land and
   disarm normally (gate9-hover-freeze, 470.6 s), so the split path is not affected. The live reference path is not valid for a new
   baseline until this is fixed. The disarm criterion is not relaxed.
+
+**Landing issue: bisect results and the load hypothesis (Update 19, 28 Nov 2026). OPEN, time-box reached.**
+Runs (live reference harness, seed 7, camera noise off unless stated):
+| Run | Mission | Commit | Result |
+|---|---|---|---|
+| bisect1-short-HEAD-nonoise | short: hover over take-off 30 s at 40 m, LAND | HEAD (ef9a0e1 and later) | PASS: LAND 91 s, disarm 135 s, 0 EKF failsafes |
+| bisect2-short-HEAD-160-nonoise | short: hover 30 s at 160 m, LAND | HEAD | FAIL: LAND 136 s, no disarm to 1,306 s (landed 4, 0.09 m, armed); VPS 34 of 38 accepted |
+| diag-live-s7-nonoise | long route, 160 m | HEAD | FAIL (stopped by name) |
+| bisectA-4573738-nonoise | long route, 160 m | 4573738 (before boresight) | FAIL (stopped by name) |
+| ref-defaults-s7 | long route, 160 m | 4d729ce | PASS: disarm 430 s |
+The 160 m short mission reproduces the failure, and the 40 m one does not, so the failure depends on the altitude (VPS active) and not on the route.
+**Load hypothesis, tested and refuted.** bisect2 ran on a quiet machine (load average 0.9 to 1.4, Session 3 stopped). It fails the same way.
+Dataflash comparison, failing bisect2 against passing ref-defaults-s7 (`sitl/logs/00000001.BIN`):
+- Scheduler: the worst loop time (PM MaxT) is 3,332 us in both runs throughout. No loop overrun is visible.
+- Throttle input (CTUN ThI) in the first 60 s after LAND: mean 0.367 against 0.364. The same hover-level throttle in both.
+- EKF vertical velocity (XKF1 VD): 1.50 m/s (sd 0.006) in both at LAND+30 to 60 s; 0.85 m/s in both at LAND+90 to 120 s.
+- Roll and pitch: the same behaviour in both (roll sd 1.3 against 0.9 deg; pitch mean 0.03 to 0.11 deg).
+- Events after LAND: the reference records LAND_COMPLETE_MAYBE (17) at 122.5 s and LAND_COMPLETE (18) at 123.3 s, then disarms. The failing run records no events at all.
+So the two runs are the same until touchdown. The difference is at touchdown: the land detector's conditions there are not identified.
+**Decision.** Time-box reached (four runs, two of them long). Open item A1 stays OPEN with this evidence. The live reference path is not a valid baseline until A1 is fixed. The split flights with noise land and disarm normally (gate9-hover-freeze), so the split path is not affected. The disarm criterion is not relaxed.

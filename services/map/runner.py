@@ -28,11 +28,19 @@ class MapBody(Service):
         except (PackageError, ValueError) as ex:
             self.error = str(ex)
             raise
-        if self._transport is not None:
+        self._announce()
+
+    def _announce(self):
+        import time as _t
+        self._last_announce = _t.monotonic()
+        if self._transport is not None and self.tiles is not None:
             self.publish("MapState", {"ok": True, "package_id": self.tiles.package_id, "m_per_px": self.tiles.mpp})
 
     def step(self, now_ns: int) -> None:
-        return None
+        # republished every second: a service that subscribes later (any start order) must still receive the identity
+        import time as _t
+        if _t.monotonic() - getattr(self, "_last_announce", 0.0) >= 1.0:
+            self._announce()
 
     def assess(self):
         if self.error:

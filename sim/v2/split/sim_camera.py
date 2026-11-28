@@ -25,7 +25,7 @@ class SimCameraBody(Service):
     def __init__(self, ring_name: str, world: World | None = None, slots: int = 8):
         super().__init__()
         self.ring_name = ring_name
-        self.world = world or World(seed=7)
+        self._world = world                         # built in setup, after the ring exists (building takes seconds)
         self.slots = slots
         self.ring: FrameRing | None = None
         self.frames = 0
@@ -33,7 +33,8 @@ class SimCameraBody(Service):
 
     def setup(self):
         self.ring = FrameRing(self.ring_name, self.slots, CAM[0], CAM[1], 1)
-        self.ring.open_writer()
+        self.ring.open_writer()                     # the ring first: readers may already be waiting for it
+        self.world = self._world or World(seed=7)
 
     def step(self, now_ns: int) -> None:
         for _ in range(16):

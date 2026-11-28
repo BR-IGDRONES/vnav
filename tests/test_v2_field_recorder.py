@@ -44,7 +44,7 @@ class TestFieldRecorder(unittest.TestCase):
         f = np.load(os.path.join(d, "frames", "00000000.npy"))
         self.assertEqual(f.dtype, np.uint8)
         self.assertEqual(f.shape, (400, 640))
-        idx = [json.loads(l) for l in open(os.path.join(d, "frames.jsonl"))]
+        idx = [json.loads(line) for line in open(os.path.join(d, "frames.jsonl"))]
         self.assertEqual(idx[3]["sensor_t_ns"], 3 * int(1e8))
         self.assertEqual(idx[3]["exposure_us"], 1500.0)
 

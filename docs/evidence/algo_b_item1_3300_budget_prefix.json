@@ -1,0 +1,42 @@
+[
+  {
+    "run_dir": "/srv/victim/sitl_work/b_item1_3300_budget_prefix_s7",
+    "code_commit": "ba94f99",
+    "code_path": "reference harness sim/v2/live.py, unmodified, launched by tools/bench/run_live_b.py (lane 5840)",
+    "mode": "nominal",
+    "vio_mode": "model",
+    "seed": 7,
+    "boresight_deg_in_render": 1.5,
+    "boresight_mode": "calibrated",
+    "passed": false,
+    "disarm_sim_s": null,
+    "flight_ticks": 29621,
+    "error_median_m": 18.395769755002277,
+    "error_p95_m": 19.28264279900297,
+    "error_max_m": 20.40718966477066,
+    "truth_route_deviation_max_m": 174.3537385653218,
+    "truth_route_deviation_median_m": 16.808487803116407,
+    "coverage_gps_input": 0.5120016204719624,
+    "vps_accepted_fixes": 354,
+    "vps_attempts": 383,
+    "vps_accepted_error_median_m": 20.241896851941465,
+    "vps_accepted_error_max_m": 26.020991157866888,
+    "wrong_fixes_gt_5m": 354,
+    "protection_level_violations": 0,
+    "ladder_transitions": 7,
+    "ladder_levels_seen": [
+      "L0",
+      "L1",
+      "L2",
+      "L3"
+    ],
+    "ekf_failsafe_messages": 1,
+    "gps_gap_ms_max": 551.8,
+    "labels": [
+      "SITL 4.7.3",
+      "SYNTHETIC world",
+      "HONEST SIMULATION",
+      "not a flight result"
+    ]
+  }
+]

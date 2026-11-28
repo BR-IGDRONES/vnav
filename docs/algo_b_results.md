@@ -489,3 +489,15 @@ Export: DINOv2 ViT-S/14 (`dinov2_vits14`, Apache-2.0 main model, VERIFIED) to ON
 | **wrong-place negatives** (query from an independent world; true place NOT in map), 300 m | 0.00 | 0.05 | 0/20 | - | - | **0 / 20** |
 
 Median time per query on the VPS CPU with ONNX Runtime (DINOv2 + top-10 SIFT re-rank): about 3 s; the re-rank dominates. Not the Jetson time. The re-rank is the limiting step for the recovery path, not the descriptor.
+
+## Item 1: 3,300 m on the budget model, BEFORE the pixel-centre fix (`b_item1_3300_budget_prefix_s7`, code `ba94f99`)
+
+Label: **budget model, before the pixel-centre fix** (Session 1's uncertainty budget with the half-pixel term is on `origin/v2`; the half-pixel convention fix is not yet). Real satellite imagery world, simulated flight; not a flight result. The 6 km rerun waits until the fix is on v2.
+
+- Fixes reaching the estimate: **354 of 383** attempts accepted and entered the estimate.
+- **Protection-level violations: 0** (the budget now covers the error: the PL includes the bias allowance).
+- Wrong fixes (> 5 m): 354 (all accepted fixes are biased about 20 m, the same systematic error as before; the half-pixel convention is still wrong).
+- GPS_INPUT coverage 0.51 (the larger PL cuts the stream on half the ticks).
+- Truth readings: error max 20.4 m; true route deviation max 174.4 m; ladder L0-L3; one EKF failsafe; harness passed False (no disarm within the limit).
+
+Reading: the budget closes the protection-level gap (zero violations), which the integrity rule needs. It does not remove the bias, so accepted fixes remain 20 m off until the pixel-centre fix. Availability is now limited by the protection level, not by the matcher.

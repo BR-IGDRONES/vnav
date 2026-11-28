@@ -13,7 +13,7 @@ import math
 
 class FocalCalibrator:
     def __init__(self, f_assumed_px: float, min_pairs: int = 30, min_d_m: float = 20.0,
-                 min_agl_span_m: float = 60.0, max_rel_spread: float = 0.01):
+                 min_agl_span_m: float = 60.0, max_rel_spread: float = 0.02):
         self.f_assumed = float(f_assumed_px)
         self.min_pairs = int(min_pairs)
         self.min_d = float(min_d_m)

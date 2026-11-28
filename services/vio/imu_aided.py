@@ -53,6 +53,63 @@ def rotation_homography(dR: np.ndarray, f_px: float, w_px: int, h_px: int) -> np
     return K @ M_CAM @ dR.T @ M_CAM.T @ np.linalg.inv(K)
 
 
+def rectify_to_nadir(img: np.ndarray, R_body: np.ndarray, f_px: float) -> np.ndarray:
+    """Rectify a tilted, rotated frame to the north-up nadir view using its own ABSOLUTE attitude (roll, pitch,
+    yaw from the flight controller, time-aligned to the frame). Inverse of the camera rotation homography, so
+    the output has no tilt and no heading: flow between two rectified frames converts with AGL / f and yaw 0."""
+    h, w = img.shape[:2]
+    H = rotation_homography(R_body, f_px, w, h)
+    return cv2.warpPerspective(img, np.linalg.inv(H), (w, h), flags=cv2.INTER_LINEAR,
+                               borderMode=cv2.BORDER_REFLECT)
+
+
+def largest_valid_box(valid: np.ndarray, min_px: int):
+    """Largest axis-aligned rectangle (any position) that is entirely True in `valid`, searched by an integral image
+    over a shrinking set of rectangle sizes. Returns (y0, y1, x0, x1) or None if none reaches min_px."""
+    h, w = valid.shape
+    inv = (~valid).astype(np.int64)
+    ii = np.pad(inv.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    for frac in np.linspace(1.0, 0.0, 51)[:-1]:
+        bh, bw = int(round(frac * h)), int(round(frac * w))
+        if bh < min_px or bw < min_px:
+            break
+        best = None
+        for y0 in range(0, h - bh + 1, 4):
+            y1 = y0 + bh
+            s_row = ii[y1, :] - ii[y0, :]                 # cumulative invalid per column boundary for this strip
+            cnt = s_row[bw:] - s_row[:-bw]
+            ok = np.nonzero(cnt == 0)[0]
+            if ok.size:
+                x0 = int(ok[len(ok) // 2])                # centre of the valid runs: most stable position
+                best = (y0, y1, x0, x0 + bw)
+                break
+        if best is not None:
+            return best
+    return None
+
+
+def rectify_pair_crop(prev_img, R_prev, cur_img, R_cur, f_px: float, min_px: int = 96):
+    """Rectify two frames to the north-up nadir view with their own absolute attitudes, then crop BOTH to the same
+    largest rectangle that is fully valid for both (inside the source frame). The same window for both frames adds no
+    shift. A large tilt moves the valid region off-centre, so the window is searched, not centred.
+    Returns (prev_crop, cur_crop) or (None, None) when no window of at least min_px exists."""
+    h, w = prev_img.shape[:2]
+    ones = np.full((h, w), 255, np.uint8)
+    valid = None
+    for R in (R_prev, R_cur):
+        # constant zero border: a reflect border would make every pixel look valid
+        H = rotation_homography(R, f_px, w, h)
+        m = cv2.warpPerspective(ones, np.linalg.inv(H), (w, h), flags=cv2.INTER_NEAREST,
+                                borderMode=cv2.BORDER_CONSTANT, borderValue=0) == 255
+        valid = m if valid is None else (valid & m)
+    box = largest_valid_box(valid, min_px)
+    if box is None:
+        return None, None
+    y0, y1, x0, x1 = box
+    prev_r = rectify_to_nadir(prev_img, R_prev, f_px)[y0:y1, x0:x1]
+    cur_r = rectify_to_nadir(cur_img, R_cur, f_px)[y0:y1, x0:x1]
+    return prev_r, cur_r
+
 class GyroBias:
     """Running mean of the gyro while static. Frozen as soon as the vehicle is airborne."""
 

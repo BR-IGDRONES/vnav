@@ -87,6 +87,26 @@ Design note for the real aircraft: the flight controller's EKF estimates gyro bi
 
 Status: A5 is NOT adopted. Open item with evidence. Return to it with the Stage D work that changes the cause (item 3).
 
+## A5 root-cause step (28 Nov 2026): heading error and render artifact
+Findings, in order of size.
+1. HEADING, not tilt, is the dominant geometric error. In the oracle run, the measured displacement direction is rotated about +66 deg from the truth (per-tick IQR 61 to 71 deg, 1033 moving ticks). The magnitude is within 4 % (median ratio 0.96). The east-scale regression (slope 0.33) was contaminated by this rotation and is not a scale measurement. The estimator passed a hard-coded yaw of 0, while the render applies the vehicle heading. Convention verified offline with rendered frames at known heading and displacement: the estimator output is rotated by +psi, and passing yaw -psi recovers the truth (all tested psi).
+2. TILT scale: a 4 % magnitude shortfall is consistent with about 10 deg of tilt (cos^2). The hypothesis is plausible at this size, but it is small compared with the heading error.
+3. RENDER ARTIFACT (simulator, my construction): the earlier attitude renders warped only the 400x640 nadir crop. A tilt then samples ground outside that crop, which gives mirror-reflected border content. This degraded every attitude-rendered run, so the A5 runs before this fix (interim_att, imu_fc, imu_fc_oracle_rot, the two FC-attitude runs) include this artifact. Fixed in sim/v2/algo_a/attitude_render.py (render_attitude_crop: warp a larger canvas, then cut the camera frame). Those earlier A5 verdicts stand as measured, but they are not clean evidence about the estimator.
+4. Rectification (services/vio/imu_aided.py, rectify_to_nadir and rectify_pair_crop): per-frame rectification with the frame's own absolute attitude. Accuracy: residual 0.02 px at 66 deg heading; 0.01 px at 5 deg pitch; a 15 deg pitch shifts the nadir centre about 250 px off the frame centre, so the valid window must be searched, not centred. The same window is used for both frames.
+5. Tracker limit (core flow, not new): tracking is accurate to about 6 px per frame and drops out at 14 px and above on the synthetic texture. Flight motion is about 0.05 m per tick, about 0.5 px, well inside the limit. The unit test uses 0.3 m per frame (about 3 px) for this reason.
+
+Design (variant fcrect, sim/v2/algo_a/vio_run.py): rectify each frame to the north-up nadir view with its own FC attitude (roll, pitch, yaw, linearly interpolated to the frame time), crop both frames to the same valid window, then measure flow between the rectified crops with yaw 0. This removes the heading, the tilt and the gyro-integration path together. Constant attitude error shifts both frames alike, so it does not bias the flow. Unit tests: 13 passing, including a constant 15 deg pitch with 66 deg heading and pure translation (tolerance 0.02 m).
+
+## A5 verdict after fcrect (28 Nov 2026): NOT PASSED; open item, time-box exceeded
+Run `fcrect_fc_nominal_s7`: variant fcrect (each frame rectified with its FC absolute attitude; flow with yaw 0); FC attitude for rectification and VPS; render with the large-canvas attitude fix; seed 7.
+Result: FAILED gate. 3 EKF failsafe messages; VPS 8 of 22 accepted; ladder L3 for 2371 flight ticks, L2 61, L1 157; estimate error 4.5 m at 100 s, 16.5 m at 150 s, 17.7 m at 200 s; disarm 243 s; max AGL 160.4 m.
+VIO, cruise (AGL >= 25 m), 1448 moving ticks:
+- Heading error: median -5.8 deg, IQR -14.5 to +24.6 deg (was +66 deg with yaw 0). The heading error is removed; the remaining spread is per-tick noise on small displacements.
+- Mean error per tick: (E, N) = (+0.0015, -0.0068) m. Summed over the flight: (+2.9, -13.1) m. The previous north bias summed to +122 m.
+- Magnitude ratio measured/true: median 1.14 (about 14 % over-measured). This is the next candidate: it is not explained by tilt (tilt gives under-measurement) and needs its own test (candidate: FC attitude or AGL conversion error; to check offline).
+Comparison, same seed: baseline (no attitude in image, error-model harness) passed with VPS 201 of 201 and estimate error about 1 m. The fcrect run is still far from that.
+Decision: the A5 time-box (three diagnosed runs, four here) is exceeded. A5 is recorded as an OPEN ITEM with these numbers. It is not adopted. The open items are: (a) magnitude ratio 1.14 in cruise, (b) VPS acceptance 8 of 22 with the estimate drifting outside the window, (c) the FC attitude error budget, not yet measured against truth in flight. Move on to A1 as the finish plan allows; A1 geometry work is tested offline first.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

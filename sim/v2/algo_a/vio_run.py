@@ -33,7 +33,8 @@ import numpy as np  # noqa: E402
 import run_live_a  # noqa: E402,F401  (MUST stay: it moves the SITL launch to instance 4 and the link to port 5800)
 from sim.v2 import live  # noqa: E402  (validated harness, not modified)
 from services.vio.imu_aided import GyroBias, delta_rotation, flow_displacement_imu  # noqa: E402
-from attitude_render import quat_to_R, render_attitude  # noqa: E402
+from attitude_render import quat_to_R, render_attitude_crop  # noqa: E402
+from services.vio.imu_aided import rectify_pair_crop  # noqa: E402
 from imu_sim import RATE_HZ, SimIMU, TruthSample  # noqa: E402
 
 VARIANT = "interim"
@@ -104,6 +105,8 @@ VPS_ATT = "fc"                 # fc: autopilot ATTITUDE (default, honest); truth
 ROT_SRC = "gyro"               # gyro: IMU-integrated rotation (default, honest); truth: ORACLE diagnostic only
 _att_hist: list = []           # (time_boot_s, roll, pitch, yaw) from the autopilot ATTITUDE message
 _att_req = {"sent": False}
+BIG_HW = (800, 1280)           # nadir canvas larger than the camera frame, so tilted frames have valid content
+_frame_Rfc: list = []          # FC absolute attitude per frame (used by the fcrect variant)
 _att_stats = {"fc_frames": 0, "no_fc_frames": 0, "max_stale_s": 0.0, "truth_frames": 0}
 
 
@@ -140,12 +143,16 @@ def _fc_R(t):
 
 def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighting_gain=1.0,
             lighting_offset=0.0):
-    view = _orig_render(world, e, n, agl_m, f_px, size=size, boresight_deg=boresight_deg,
-                        lighting_gain=lighting_gain, lighting_offset=lighting_offset)
+    big = _orig_render(world, e, n, agl_m, f_px, size=BIG_HW, boresight_deg=boresight_deg,
+                       lighting_gain=lighting_gain, lighting_offset=lighting_offset)
     R = _state["R"]                       # physical camera attitude (truth): this is the scene, not an estimate
     t = _tick_time()
     if R is not None:
-        view = render_attitude(view, R, f_px)
+        view = render_attitude_crop(big, R, f_px, size)     # camera frame cut from the attitude-warped big canvas
+    else:
+        view = big[(BIG_HW[0] - size[0]) // 2:(BIG_HW[0] + size[0]) // 2,
+                   (BIG_HW[1] - size[1]) // 2:(BIG_HW[1] + size[1]) // 2].copy()
+    _frame_Rfc.append(_fc_R(t))           # the estimator's absolute attitude for this frame (autopilot ATTITUDE)
     # attitude available to the estimator for the VPS rectification: the autopilot's (default) or truth (diagnostic)
     if VPS_ATT == "truth":
         R_v = R
@@ -169,6 +176,15 @@ _truth_t = {"t": None}
 def _flow(prev, cur, agl, f_px, yaw, p):
     if VARIANT == "interim":
         return _orig_flow(prev, cur, agl, f_px, yaw, p)
+    if VARIANT == "fcrect":
+        from services.vio.core import VioOut
+        if len(_frame_Rfc) < 2 or _frame_Rfc[-1] is None or _frame_Rfc[-2] is None:
+            return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
+        pr, cr = rectify_pair_crop(prev, _frame_Rfc[-2], cur, _frame_Rfc[-1], f_px)
+        if pr is None:
+            return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
+        _stats["imu_frames"] += 1                       # counts rectified pairs for this variant
+        return _orig_flow(pr, cr, agl, f_px, 0.0, p)    # yaw 0: heading and tilt are removed by rectification
     if len(_frame_t) < 2:
         return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, None)
     t0, t1 = _frame_t[-2], _frame_t[-1]
@@ -229,8 +245,8 @@ def main():
         k = sys.argv.index("--vio-variant")
         VARIANT = sys.argv[k + 1]
         del sys.argv[k:k + 2]
-    if VARIANT not in ("interim", "imu"):
-        raise SystemExit("--vio-variant must be interim or imu")
+    if VARIANT not in ("interim", "imu", "fcrect"):
+        raise SystemExit("--vio-variant must be interim, imu or fcrect")
     if "--vps-attitude" in sys.argv:
         k = sys.argv.index("--vps-attitude")
         VPS_ATT = sys.argv[k + 1]
@@ -257,7 +273,11 @@ def main():
         if out and os.path.exists(os.path.join(out, "result.json")):
             p = os.path.join(out, "result.json")
             r = json.load(open(p))
-            if VARIANT == "imu":
+            if VARIANT == "fcrect":
+                r["vio_variant"] = "fcrect (each frame rectified with its FC absolute attitude; flow with yaw 0)"
+                r["labels"] = ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
+                               "image VIO, FC-attitude rectification", "not a flight result"]
+            elif VARIANT == "imu":
                 r["vio_variant"] = "imu (IMU-aided rotation, range-aided scale)"
                 r["labels"] = ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                "image VIO with SYNTHETIC 200 Hz IMU", "not a flight result"]

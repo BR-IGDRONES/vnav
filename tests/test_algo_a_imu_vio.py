@@ -183,3 +183,21 @@ def test_stationary_camera_with_biased_gyro_gives_no_spurious_translation():
     res = flow_displacement_imu(prev, cur, AGL, F, 0.0, VioParams(min_features=20), dR_corr)
     assert res.ok, res.reason
     assert abs(res.de_m) < 0.02 and abs(res.dn_m) < 0.02
+
+
+def test_rectified_frames_remove_constant_tilt_scale_and_heading():
+    """Constant 15 deg tilt and 66 deg heading, pure translation: rectifying each frame with its own true
+    attitude and measuring the flow between the rectified frames (yaw 0) must give the true displacement."""
+    from attitude_render import render_attitude_crop
+    big = _texture(seed=11, h=800, w=1280)     # nadir canvas larger than the camera frame (see attitude_render)
+    R = _rot(0.0, 15.0, 66.0)                  # constant attitude (pitch 15 deg, heading 66 deg)
+    dE, dN = 0.3, -0.2                          # per-frame displacement typical of the flight (about 3 px)
+    dx, dy = -dE / M_PER_PX, dN / M_PER_PX      # nadir content shift for the ENU displacement
+    prev_t = render_attitude_crop(big, R, F, (400, 640))
+    cur_t = render_attitude_crop(_shift(big, dx, dy), R, F, (400, 640))
+    from services.vio.imu_aided import rectify_pair_crop
+    prev, cur = rectify_pair_crop(prev_t, R, cur_t, R, F)
+    assert prev is not None, "no common valid region"
+    res = flow_displacement(prev, cur, AGL, F, 0.0, VioParams(min_features=20))
+    assert res.ok, res.reason
+    assert abs(res.de_m - dE) < 0.02 and abs(res.dn_m - dN) < 0.02

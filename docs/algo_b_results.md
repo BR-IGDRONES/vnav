@@ -544,3 +544,37 @@ Status: **no main matcher chosen.** This table lists the evidence so far per mat
 - The 3-6 km full-system result after Session 1's take-off and pixel-centre work (item 1 reruns, pending the pixel-centre fix on v2).
 - Learned matchers have only been compared at 3 km in the real imagery; the 6 km real-imagery comparison is not run.
 - Blur: both learned matchers are weaker than SIFT under motion blur on the synthetic set.
+
+## 6 km on the current budget model (`b_final6km_budget_s7`, merged `origin/v2` 2d61fea; no pixel-centre fix, which is not coming)
+
+Setup: Sentinel-2 real satellite imagery world, simulated flight; cruise 6000 m; VPS band 3000-9300 m; error-model VIO; seed 7; overrides: climb rate only. Label: budget model (no pixel-centre fix). Real satellite imagery world, simulated flight. Not a flight result. Raw: `docs/evidence/algo_b_final6km_budget.json`.
+
+- **Fixes reaching the estimate: 2 295 of 2 327 attempts** (the first high-altitude run where most fixes enter the estimate and the protection level covers them).
+- **Protection-level violations: 0** (GPS-sent ticks with error above the protection level: 0 of 44 325; ticks with protection level above the 50 m alert limit and GPS sent: 0).
+- **Availability: GPS_INPUT coverage 0.74.**
+- Accuracy: accepted-fix error median 28.6 m, max 42.1 m. **All 2 295 are more than 5 m from truth.** Error max vs truth 38.9 m (estimate). True route deviation max 241.6 m.
+- Not passed: no disarm within the wall-clock limit; one EKF failsafe message; ladder L0-L3 visited.
+
+Reading: at 6 km the budget (match + boresight + map georeferencing + bias allowance) is large enough that the protection level stays above the error on every GPS-sent tick. The estimate still carries a systematic ~29 m bias, so the integrity rule is satisfied, but the position is biased and the vehicle does not land cleanly.
+
+## Offline: is the residual 3.6 m east / 2.0 m north a render-convention effect? (`tools/bench/render_convention_probe.py`)
+
+Setup: Session 1's probe positions (six, zero boresight error, 3,300 m, Sentinel-2 world), the harness's own match and conversion. Variants tested one at a time and together:
+
+| Variant | Mean error east (m) | Mean error north (m) |
+|---|---|---|
+| probe baseline (reproduced) | +3.57 | +1.98 |
+| render: truth point at (w-1)/2, i.e. +0.5 camera px | +5.26 | +2.29 |
+| render: truth point at -0.5 camera px | +1.47 | +3.02 |
+| query centre at (w-1)/2 (-0.5 query px) | -1.43 | +6.97 |
+| map index +0.5 (pixel-centre) conversion | +8.57 | -3.02 |
+| render +0.5 and query -0.5 together | +0.27 | +7.28 |
+
+**Cause: not identified.** No single render, query or conversion convention removes both the east and the north component. The render variants move east by about 1.8 m per half camera pixel, but north moves by a different amount, so the residual is not a single pixel-origin offset. The combination that cancels east worsens north. The residual **stays unexplained**; the render convention is ruled out as a single cause, not as part of a combination that remains untested.
+
+## Final summary update
+
+- **6 km (budget model, no pixel-centre fix):** 2 295 of 2 327 fixes reach the estimate; protection-level violations 0; GPS coverage 0.74; bias ~29 m; not passed (no disarm).
+- **3,300 m (budget model, no pixel-centre fix):** 354 of 383 fixes reach the estimate; violations 0; bias ~20 m.
+- **Decomposition residual:** the 3.6 m east / 2.0 m north at zero boresight is not a single render or pixel-origin convention (table above); it stays unexplained.
+- **Still open:** the camera-stall rerun (CAMERA_FROZEN); A9 (not started); AR0234 flights (not run); the north residual at high altitude; the ~20-29 m bias that remains (not removed by the budget).

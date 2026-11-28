@@ -443,3 +443,27 @@ Not re-flown on current code: the current nominal runs have 0 EKF failsafes (e.g
   shares the CPU and does not share this unit.
 - Hover freeze test (SR-41, 2 s) is therefore not run yet: it needs a landing-complete reference first, or a split flight with the
   same noise model, which is the next run.
+
+**Update 17 (28 Nov 2026): hover freeze verified; boresight order fixed; lane lock.**
+- Hover-freeze, split flight `gate9-hover-freeze` (sensor noise on; freeze 192 to 212 s, vehicle at 0.0 to 0.2 m/s): frozen frames
+  from 192.05 s to 211.95 s; **flagged 0.05 s after onset** (bit-identical repeat, no motion gate); **zero flags before 192 s**
+  (ground, climb, cruise and hover, 0 false alarms); VIO no valid sample during the freeze; the flight landed and disarmed at
+  470.6 s, route complete, 0 EKF failsafes; truth criteria 2.6 m / 1.9 m / 0. PASS. This meets the 2 s requirement for a hover.
+- Sensor noise (labelled simulation model, `sim/v2/world.py`): read 1.5 grey levels; shot 0.3 per sqrt(grey). Used in
+  `sim/v2/live.py` and `sim/v2/split/sim_camera.py`.
+- Reference re-baseline (live, seed 7, noise on): still BLOCKED. The live run never reaches "landed" after LAND (the reference
+  reached `LAND_COMPLETE_MAYBE` at 122.5 s and disarmed at 123.9 s). The same noise in the split flight lands and disarms normally
+  (above), so the difference is specific to the live harness path. Measured on the stopped run's dataflash
+  (`rebase-nominal-s7-noise/sitl/logs/00000001.BIN`): after LAND, the GPS position the FC received is constant to 0.01 m from two
+  minutes after LAND (the near-ground hold reaches the output: no position movement to fix on this path); the motor outputs stay
+  at 1150 to 1290 PWM, comparable with the reference (1315 to 1378). The landing detector's conditions (throttle mix at minimum,
+  attitude, velocity; `ArduCopter/land_detector.cpp`) are not met in the noisy live run; the throttle input (CTUN ThI) is negative
+  after 120 s, which is not explained yet. Not fixed; the disarm criterion is not relaxed.
+- **Boresight correction before the prior check (Session 3's bug): fixed** in `services/vps/runner.py` and `sim/v2/live.py` through
+  one helper, `boresight_corrected` (`services/vps/core.py`); `verify()` now receives the corrected fix. Test
+  `tests/test_v2_boresight_order.py`: at 3 km (shift about 78 m) the uncorrected fix is WRONG_FIX_RISK and the corrected fix is
+  accepted; at 160 m the reference window and decisions are unchanged in the unit test. The 160 m reference run itself is not
+  re-run here (blocked above).
+- **Lane lock: done** (`sim/v2/split/lanelock.py`; `/srv/victim/locks/lane-<name>.lock`; held for the process lifetime; tests
+  `tests/test_v2_lanelock.py`). Sessions 2 and 3 are told in `docs/finish_plan.md`. The lock does not stop a launcher that
+  does not use it (another session's run_live_b.py is not yet using it).

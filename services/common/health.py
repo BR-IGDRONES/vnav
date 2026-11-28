@@ -43,6 +43,8 @@ REASONS = {
     "SPOOF": "GPS inconsistent with vision beyond protection level",
     "CLOCK_JUMP": "clock moved backwards or jumped",
     "PARAM_WRONG": "ArduPilot parameter read back differs from the required value",
+    "KEY_MISMATCH": "the autopilot did not accept a command signed with the expected key",
+    "UNEXPECTED_CLIENT": "a MAVLink client other than the companion is connected to the flight link",
     "GPS_DRIVER_WRONG": "the active GPS driver is not the MAVLink one (GPS_RAW_INT does not match what fc_bridge sends)",
     "SERVICE_DOWN": "a required service is not running or reports FAILED or LOST",
 }

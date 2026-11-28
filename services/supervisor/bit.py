@@ -121,6 +121,15 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
                 f"FC fix {gps.get('fc_fix_type')} sats {gps.get('fc_sats')} vs sent fix {gps.get('sent_fix_type')} "
                 f"sats {gps.get('sent_sats')}")
 
+    # signing: a command signed with the companion's key must be acknowledged by the autopilot (a wrong key gets no ack).
+    # Procedure: docs/system_design_v2.md, security section (keys change only on the ground, controlled procedure).
+    sig = _get(ctx, "signing")
+    _check(rep, "signing_key", None if sig is None else sig.get("signed_ack"),
+           lambda ok: ok is True, "KEY_MISMATCH", "signed command acknowledged by the autopilot")
+    # exactly one MAVLink client on the flight link: the companion. Anything else is refused before arming.
+    clients = _get(ctx, "fc", "clients")
+    _check(rep, "single_fc_client", clients, lambda n: n == 1, "UNEXPECTED_CLIENT", "clients on the flight link")
+
     services = _get(ctx, "services")
     if services is None:
         rep.add("services_healthy", False, "NO_INPUT", "no service status given")

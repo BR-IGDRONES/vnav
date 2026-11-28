@@ -235,6 +235,8 @@ def main():
                     help="landing bisect: hover over the take-off point for --hover-s, then LAND (about 2 minutes)")
     ap.add_argument("--hover-s", type=float, default=30.0, help="short mission: hover time before LAND (s)")
     ap.add_argument("--gps-stop-at-land", action="store_true", help="landing bisect (b): stop GPS_INPUT when LAND is commanded")
+    ap.add_argument("--wp-spd-up", type=float, default=None,
+                    help="guided takeoff climb speed in cm/s, set at boot (the high-altitude climb; recorded in the result)")
     ap.add_argument("--camera-noise", choices=["on", "off"], default="on",
                     help="simulated sensor noise (default on, the decided model); off is a diagnostic only")
     ap.add_argument("--map-pixel-m", type=float, default=0.5,
@@ -303,8 +305,13 @@ def main():
     try:
         m = connect()
         link = Link(m)
-        for name, val in (("SIM_GPS1_ENABLE", 0), ("GPS1_TYPE", 14), ("GPS1_DELAY_MS", 85),
-                          ("EK3_SRC1_POSZ", 1), ("EK3_SRC1_VELZ", 0)):   # height from baro; no GPS vertical velocity (D-023)
+        params = [("SIM_GPS1_ENABLE", 0), ("GPS1_TYPE", 14), ("GPS1_DELAY_MS", 85),
+                  ("EK3_SRC1_POSZ", 1), ("EK3_SRC1_VELZ", 0)]   # height from baro; no GPS vertical velocity (D-023)
+        if a.wp_spd_up is not None:
+            # climb speed of guided takeoff (cm/s), as Session 3's bench sets it at boot: needed to reach 3,300 m in the window
+            params.append(("WP_SPD_UP", a.wp_spd_up))
+            result["wp_spd_up_cms"] = a.wp_spd_up
+        for name, val in params:
             result.setdefault("params_set", {})[name] = set_param(m, link, name, val)
         tkey = int((time.time() - 1420070400) * 1e5)
         m.mav.setup_signing_send(m.target_system, m.target_component, list(key), tkey)

@@ -1,20 +1,21 @@
 # Session 2 (ALGO-A) results
 
-## SUMMARY FOR SESSION 1 (28 Nov 2026): nothing KEPT yet
-Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION).
+## SUMMARY FOR SESSION 1 (28 Nov 2026): what is KEPT, open and deferred
+Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION). Gates judged on the truth criteria (sim/v2/truth_criteria.py), zero EKF failsafes, and the dataflash where the flight did not disarm.
 
-- **KEPT: none.** No algo-a change has passed its gate with the truth criteria (sim/v2/truth_criteria.py) and zero EKF failsafes.
-- **Final round (28 Nov, two hours):** A7 round-3 NOT PASSED (VPS 0/78; failsafe). Control flight shows the wrapper path itself cuts VPS fixes (18/79 without memory; baseline 201/201): a regression to find before any VPS-dependent gate. A1 GPS-available calibration implemented, NOT flown (blocked by the VPS regression; hypotheses in the regression section: render, matcher and ATTITUDE request rejected; pipeline changes or wrapper timing remain).
-- **Earlier round (28 Nov):** A1 calibration flight at 400 m: NOT PASSED (boresight did not converge: -0.8 to +0.6 deg against 1.5; intercept drift confounds the slope; landing issue, Session 1). A7 design fixes implemented (VPS priority, one fix per keyframe per 5 s, sigma kept), not flown.
+- **Follow-ups (28 Nov):** A1 with a realistic GPS reference (1.5 m white, 2 m wandering bias): final 1.70 deg (gate 0.3, PASS at the end) but unsteady (1.50 to 1.71 over the last 100 updates). A7 caveat: only keyframe 0 matched because the matcher tries only the nearest keyframe and the 5 s rate limit stops the search; keyframe 26 matches offline (0.05 m). Fix recorded, not flown.
+- **KEPT (2):**
+  - **A7 flight memory** (`a7_final_s7`, error-model chain): the descent below the VPS band uses the memory (16 of 23 accepted memory fixes during the descent; median 0.99 m from truth, max 2.29 m); zero EKF failsafes; truth criteria pass (max error 1.86 m, route deviation 5.39 m); zero protection-level violations; VPS 201 of 201. Caveat: all accepted fixes used the take-off keyframe.
+  - **A1 GPS-available calibration procedure** (`a1_gps_cal400_s7`, error-model chain, truth stands in for GPS): boresight converged to 1.486 deg against the true 1.5 (tolerance 0.3 deg); 0 wrong corrected fixes (median 0.17 m); truth criteria pass on the flight portion; zero EKF failsafes in the dataflash. The vehicle did not disarm after landing (Session 1's open landing issue, not chased). Follow-up: online monitoring of the residual during GPS-denied flight.
+- **FIXED (not a verdict):** the VPS acceptance regression. The untilted render kept the camera tilt; the untilted flag now clears it. The wrapper control with the fix gives 202 of 202 VPS, equal to the baseline.
 - **OPEN (not adopted):**
-  - A5 (VIO with IMU): image-VIO nominal flights fail (EKF failsafes, route deviation, VPS acceptance). Root causes found: the VIO direction depended on the absolute FC yaw, which the EKF resets (feedback loop; option A and B tested, neither passes). The sigma of the in-house estimator is understated (14.5 sigma needed on the records).
-  - A5 OpenVINS: built (6948812, ROS off, ArUco off); its own simulator initialises. On our simulated frames the tracker returns no features even on identical static frames; the bridge receives frames exactly (byte-identical PNG check). Parked: validation on recorded Jetson data.
-  - A2 integrity: a 14.5 sigma protection level bounds the error on the held-out flight (0 violations), but suppresses about two-thirds of published ticks through the 50 m alert. Target: calibrated sigma with a normal multiplier (5 to 6), to revisit once the VIO error is fixed.
-  - A7 flight memory: memory fixes engage below the VPS band (error-model chain: 473 accepted fixes, median 1.7 m from truth) but up to 14.7 m off; flight NOT KEPT (failsafe, route deviation 35 m, 50 protection-level violations). Needs a tighter consistency gate for memory fixes.
-  - A1 boresight: the online offset estimator is implemented; the flight did not disarm after landing and was stopped; no boresight record. Not established.
+  - **A5 (VIO with IMU):** the in-house estimator's image-VIO flights failed (EKF failsafes, route deviation); the yaw feedback loop was found in the autopilot log; options A and B tested, neither passes. Its sigma is understated (14.5 sigma needed on the records).
+  - **A5 OpenVINS:** built and its own simulator initialises; on our simulated frames the tracker returns no features even on static frames; the bridge receives the frames exactly. Parked for validation on recorded Jetson data.
+  - **A2 integrity:** a 14.5 sigma protection level bounds the error on the held-out flight, but at the cost of suppressing about two-thirds of published ticks. Target: calibrated sigma with a normal multiplier of 5 to 6, to revisit once the VIO error is fixed.
+  - **Confounded verdicts:** the wrapper's VPS regression (tilted render with the untilted flag) affected the A7 model-chain flights before the fix, the control flights, and the first A1 calibration flights. Marked as confounded in the list below; the A5 and OpenVINS wrapper flights used the tilt on purpose and are not affected.
+  - **Landing:** the vehicle does not disarm after the Land mode descent on some flights (Session 1's open issue).
 - **DEFERRED:**
-  - A6 GTSAM factor graph: deferred until the VIO is validated on real recorded data (the factor graph needs trustworthy VIO inputs; GTSAM 4.2.2 is installed in the VPS venv).
-
+  - **A6 GTSAM factor graph:** deferred until the VIO is validated on real recorded data; the factor graph needs trustworthy VIO inputs. GTSAM 4.2.2 is installed in the VPS venv.
 
 ## Rules for this lane (recorded 28 Nov 2026, from the owner)
 - Every message meant for this session starts with the tag `[S2-ALGO-A]`. A message without the tag is not acted on; reply only "Not for S2-ALGO-A" and wait.
@@ -381,6 +382,38 @@ Tested and REJECTED:
 3. ATTITUDE stream request: control flight 2 (request skipped in untilted mode) gives VPS 18 of 79 again. Not the cause.
 Remaining suspects (NOT tested): (a) the pipeline changes since 9d004b0: the velocity hold in the GPS velocity (_velocity_from_vio now holds the last valid velocity for 2 s), the outage hold, the remaining-correction sigma in Fusion.step, Session 1's near-ground hold (merged); any of these can change the estimate that the VPS gate checks. (b) the wrapper's per-SIM_STATE IMU generation (CPU cost) changing harness timing. The VPS acceptance rate fell with the attempt rate (79 attempts, not 201), so the estimate or the timing differs, not the matcher.
 Next test (not run): the control flight on the commit 9d004b0 pipeline, to separate (a) from (b).
+
+### VPS regression: CAUSE FOUND AND FIXED (final round, 28 Nov 2026)
+- Cause: in sim/v2/algo_a/vio_run.py, the render function kept the camera TILT from the SITL attitude even when the untilted option was set (the flag changed only the memory and VPS paths). The VPS matched tilted frames without rectification and rejected them (18 of 79). Fixed: the untilted flag now removes the render tilt.
+- Clean experiment: the minimal wrapper run_live_a.py (unmodified harness, HEAD, error-model, seed 7) gives 201 of 201 accepted VPS fixes, equal to the baseline. The untilted control with the fix gives 202 of 202, passed, zero failsafes, disarm 430 s.
+- CONFOUNDED (ran on the faulty path, judge with care): A7 round 1 on the image chain (the image chain is itself not KEPT); A7 model-chain flights before the fix (a7_model_s7, a7_round3_s7); the control flights ctrl_noatt_s7 and ctrl2_noatt_s7; the A1 calibration flights a1_bore_s7 and a1_cal400_s7 (intended tilt on, but the regression was the earlier version). The OpenVINS and A5 wrapper-based flights used the attitude render on purpose and are not affected by this fix; their verdicts stand as recorded.
+
+### A1 GPS-available calibration (`a1_gps_cal400_s7`): KEPT (flight portion; landing issue, Session 1)
+Label: error-model VIO chain; GPS-available calibration flight (SITL truth stands in for GPS, labelled); image VIO open for real Jetson data.
+Procedure: cruise 400 m (the takeoff climb and the landing descent sweep the VPS band from 146 m to 400 m: 254 m of AGL span); harness boresight uncalibrated (no assumed 0.2 deg); VPS fix offset measured against the GPS reference at each accepted fix; regression offset = slope * AGL + intercept; slope = tan(boresight); the history written incrementally.
+Results: boresight converged to 1.486 deg after 439 fixes (1.456 at 10 updates, 1.470 at 50, 1.485 at 100, 1.490 at 200); last 100 updates within 1.486 to 1.491 deg; true 1.5 deg. Intercept -0.04 m. Gate tolerance 0.3 deg: PASS.
+Wrong fixes: on the corrected fixes used by the pipeline, 0 of 439 exceed 10 m (median 0.17 m, max 0.32 m). The raw harness fixes carry the 1.5 deg shift (median 9.3 m) and are not the ones used.
+Truth criteria (flight portion): max error 5.36 m, max route deviation 11.2 m, protection-level violations 0: PASS. EKF failsafe or glitch messages in the dataflash: none.
+Landing: the vehicle stayed in Land mode without disarming (landed state "in air"), the run stopped by name at about 1,790 s. This is Session 1's open landing issue, noted, not chased.
+Follow-up (not yet done): online monitoring of the boresight residual during GPS-denied flight.
+
+### A7 flight: KEPT
+A7 final (`a7_final_s7`, error-model VIO chain, repaired untilted path, seed 7): implemented fixes: VPS priority (memory only where the harness gives no VPS fix, below the 145.8 m band), at most one memory fix per keyframe per 5 s, keyframe sigma attached to every keyframe and every memory fix, schedule keyframes every 35 m of estimated travel from 60 m AGL (27 stored), memory reach 300 m.
+Gate: (a) descent uses memory: 16 of 23 accepted memory fixes occur during the descent below the band (from 316 s); (b) every accepted memory fix checked against truth: median 0.99 m, p90 2.00 m, max 2.29 m; (c) zero EKF failsafes (harness, dataflash); (d) truth criteria: max error 1.86 m, max route deviation 5.39 m, PASS; (e) protection-level violations 0. VPS 201 of 201 accepted (the regression is gone). Disarm 430 s.
+Caveat: all accepted memory fixes used keyframe 0 (the take-off keyframe); the 26 later keyframes were stored but not used. The memory is therefore a take-off-anchored correction in this flight; using the later keyframes is a follow-up.
+
+### A1 robustness with a realistic GPS reference (`a1_gpsnoise_s7`): PASSED the gate at the end; not fully stable
+Reference model (stated): truth plus horizontal white noise sigma 1.5 m per fix, and a common wandering bias (Ornstein-Uhlenbeck, stationary sigma 2 m, time constant 60 s). Same 400 m calibration flight, untilted render, error-model VIO, seed 7.
+Result: final boresight 1.700 deg (true 1.5): within the 0.3 deg gate (|delta| 0.20). But the last 100 updates range 1.504 to 1.712 deg, so the value depends on when it is read: the 2 m wandering bias moves the slope over the 254 m AGL span by about 0.2 deg. Convergence history: 2.45 deg after 10 updates, 1.04 after 50, 1.26 after 100, 1.61 after 200, 1.53 after 300.
+Corrected fixes: 438; median 1.44 m, max 1.72 m (0 wrong fixes above 10 m). Truth criteria: max error 5.6 m, route deviation 11.4 m, PL violations 0: PASS. EKF failsafes 0 (harness and dataflash). This flight disarmed after landing (677 s).
+Reading: the procedure passes its gate with a realistic reference, but the boresight estimate is only as steady as the reference. Operationally, average over the last N updates (or the whole climb) and report the spread, not the last value. Tighter procedure: a longer calibration span and a reference bias estimated from GPS itself. Not done.
+
+### A7 caveat: why only keyframe 0 ever matched (offline, no flight)
+Keyframes stored: 27 (27 reconstructed from the flight with the same rule). Along the outbound leg (x = 0 to 176 m) and the return leg (y from 113 to 43 m) at 160 m AGL. The descent (316 to 430 s) sat at about (0, 15.6) m.
+Cause 1 (selection): the matcher takes only the single NEAREST keyframe per tick. At the descent that is keyframe 0 (take-off) at about 15.4 m. Keyframe 26 (return leg, 27.6 m) and keyframe 25 (62 m) are never tried.
+Cause 2 (rate limit): one fix per keyframe per 5 s. Keyframe 0 takes the fixes, and it is blocked for 5 s after each one; no other keyframe is offered in that time. This explains the 23 decisions in about 114 s.
+Test: offline, the descent frame at (0, 15.6, 100 m) matched keyframe 26 (rendered at (0, 43.2, 160 m)) with 249 inliers and a 0.05 m error. Keyframe 0 matched with a 0.03 m error. Keyframe 25 (at 62 m) did not match (2 inliers): the footprint overlap, not only the distance, limits the reach.
+Fix needed (not flown): among keyframes within reach, try the nearest K (for example 3) in order of distance, skipping any that are rate-limited, and take the first verified match with the highest inliers; the rate limit must apply per keyframe, not stop the search. The reach should be set by footprint overlap (the frames' ground coverage), not only the distance.
 
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).

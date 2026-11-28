@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import subprocess
 import sys
@@ -40,7 +39,7 @@ from services.fc_bridge.core import gps_week_and_ms, load_signing_key  # noqa: E
 from services.fusion.core import FusionParams  # noqa: E402
 from services.vio.core import VioParams, flow_displacement  # noqa: E402
 from services.vps.backends import SiftBackend, geometry_from_homography  # noqa: E402
-from services.vps.core import MatchResult, VpsParams, boresight_corrected, verify  # noqa: E402
+from services.vps.core import MatchResult, VpsParams, boresight_corrected, fix_uncertainty, verify  # noqa: E402
 from services.vps.matcher import map_window_half_m  # noqa: E402
 from sim.v2.pipeline import Input, Pipeline  # noqa: E402
 from sim.v2.vio_model import VioErrorModel  # noqa: E402
@@ -270,7 +269,9 @@ def main():
                             takeoff_utm=tuple(float(x) for x in a.world_takeoff_utm.split(",")) if a.world_takeoff_utm else None)
     else:
         world = World(seed=7, map_r=a.map_pixel_m)
-    noise_rng = np.random.default_rng(a.seed + 1000)      # sensor noise: seeded, so runs are reproducible        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
+    noise_rng = np.random.default_rng(a.seed + 1000)      # sensor noise: seeded, so runs are reproducible
+    # the map's georeferencing uncertainty (1 sigma, m): 0 for the synthetic world; about 3 m for the Sentinel-2 raster pair
+    georef_sd_m = 3.0 if a.world == "raster" else 0.0        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
     from services.vps.georef import GeorefCheck           # SR-11: the take-off check (as in the split pipeline)
     georef = GeorefCheck()
     sift = SiftBackend()
@@ -386,9 +387,10 @@ def main():
                         if georef.takeoff(fe, fn, agl_m=agl, sigma_m=mr.sigma_m, gsd_m=world.r, bore_resid_deg=0.2) != "MAP_OFFSET":
                             # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
                             # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
-                            sigma_bore = agl * math.tan(math.radians(bore_unc_deg))
-                            sigma_fix = math.hypot(max(2.0, est.sigma_h_m * 0.5), sigma_bore)
-                            fix = (fe, fn, sigma_fix)
+                            # fix uncertainty and bias allowance: the same function as the VPS body (services/vps/core.py)
+                            sigma_fix, bias_fix = fix_uncertainty(est.sigma_h_m, agl, bore_unc_deg, world.r,
+                                                                  georef_sd_m)
+                            fix = (fe, fn, sigma_fix, bias_fix)
                             fixes_ok += 1
             if vio_override is not None:
                 vio = vio_override

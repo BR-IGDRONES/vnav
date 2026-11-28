@@ -35,3 +35,16 @@ renderer is ogre2 (`render_engine` ogre2 in the world).
 - The IMU at 400 Hz and the rangefinder reaching the system the way the Cube Orange delivers them (through the FC's dataflash and
   MAVLink streams, not a direct path).
 - Step 4 (re-test of the reference landing defect and A7 in the new simulator) depends on step 3.
+
+
+## 5. Integration status (28 Nov 2026, the four-hour block)
+- SITL JSON ports inside the lane: `--sim-port-in 5790 --sim-port-out 5791` on the SITL command line (ArduPilot SITL has these options;
+  no source change). The plugin's SDF must match: `fdm_port_in` 5791, `fdm_port_out` 5790. Lane guard check: pending, not yet wired.
+- Terrain world built with Session 3's builder: DEM (Copernicus GLO-30 DSM, resampled onto the Sentinel-2 grid with
+  `tools/sim_worlds/dem_to_grid.py`) and the December 2025 Sentinel-2 texture; heightmap 513 samples, 5.12 km extent, elevation range
+  34.3 m; manifest and SHA-256 written. It loads in headless Gazebo with zero errors (`world_inline.sdf`).
+- Builder issue (for Session 3): the generated `world.sdf` includes `model://sun`, which Gazebo cannot resolve from the repository
+  path; the workaround was an inline directional light. The builder should write the light itself.
+- NOT DONE: the vehicle with the ArduPilot JSON plugin and its camera and rangefinder; SITL in lockstep with Gazebo; the camera bridge
+  into the capture frame ring; the IMU path; one nominal split flight in the simulator; the real-time factor of the full system; the
+  re-tests of the reference-harness landing defect and of A7. The simulator is NOT READY.

@@ -31,3 +31,7 @@ on every launcher; truth criteria (SR-42) on every flight; no tag moves; no edit
 - Status: Gazebo Harmonic and the ArduPilot Gazebo plugin are installed and build; a rendering feasibility run is recorded
   (`docs/gazebo_feasibility.md`). The simulator is NOT usable for flights yet: the SITL lockstep and the sensor integration are not done.
 - Session 2 and Session 3: do not use the Gazebo simulator yet. Tell Session 1 when the integrated simulator reports usable.
+
+- 28 Nov 2026 (4-hour integration block): SIMULATOR NOT READY. Terrain world built and loads; SITL JSON ports are set inside the lane
+  (5790/5791); the vehicle, the lockstep SITL run, the camera bridge and the nominal flight are not done. Do not start on the simulator
+  until a line "SIMULATOR READY" with the exact launch command appears in this file.

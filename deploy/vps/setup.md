@@ -160,3 +160,10 @@ with scipy 1.11 in the system site packages); that does not affect the runtime v
 Model files: `python3 tools/matchers/fetch_models.py` (sha256 pinned in the script). Exports:
 `/srv/victim/venvs/algo-b-export/bin/python -I tools/matchers/aliked_onnx/export_aliked.py` then `verify_onnx.py` (parity).
 Model directory `/srv/victim/models/vnav-matchers`, outside git.
+
+## Gazebo Harmonic and the ArduPilot Gazebo plugin (28 Nov 2026, approved by the owner)
+- OSRF apt repository added (`/etc/apt/sources.list.d/gazebo-stable.list`, key `/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg`).
+- Installed: gz-harmonic (Gazebo Sim 8.15.0), libgz-transport13-dev 13.7.0, rapidjson-dev, libgstreamer1.0-dev and plugins-base dev,
+  cppzmq-dev. Plugin built from `github.com/ArduPilot/ardupilot_gazebo` at commit f116b03 in `/srv/victim/src/ardupilot_gazebo/build`.
+- **Upgraded package: libsqlite3-0 to 3.45.1-1ubuntu2.11** (a dependency of gz-harmonic; the only pre-existing package whose version
+  changed in this install). Recorded here as the owner asked. Nothing else existing was upgraded; no NVIDIA, kernel or boot package.

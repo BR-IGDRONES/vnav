@@ -5,12 +5,11 @@ rangefinder/barometer and geometry on the Jetson). The matcher is injected: matc
 published as accepted=True. A stale or unreadable frame is never matched."""
 from __future__ import annotations
 
-import math
 
 from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
 from services.common.service import SIM, Service
-from services.vps.core import VpsParams, boresight_corrected, envelope, verify
+from services.vps.core import VpsParams, boresight_corrected, envelope, fix_uncertainty, verify
 
 
 class VpsBody(Service):
@@ -27,6 +26,10 @@ class VpsBody(Service):
         from services.vps.georef import GeorefCheck
         self.georef = GeorefCheck()           # SR-37: the take-off check of the map georeference
         self.pending_takeoff = False
+        import os as _os
+        # the map's georeferencing uncertainty (metres, 1 sigma): a per-map-package value, stated. 0 for the synthetic world;
+        # about 3 m for the Sentinel-2 pair (Session 3's measured inter-scene registration). Set per package by the operator.
+        self.georef_sd_m = float(_os.environ.get("VNAV_MAP_GEOREF_SD_M", "0.0"))
         # boresight: the pipeline corrects each accepted fix by the calibrated estimate and reports the residual
         # uncertainty (same rule as the validated harness, D-013/D-015). min_interval_s: one attempt per second (reference).
         self.bore_est_deg, self.bore_unc_deg, self.min_interval_s = bore_est_deg, bore_unc_deg, min_interval_s
@@ -123,14 +126,18 @@ class VpsBody(Service):
             # the estimate drift on VIO alone, the later fixes followed the drift, and the check refused a correct map
             # (flight merge-b-final2-nominal-s7, 28 Nov 2026). After a MAP_OFFSET no later fix is used.
             self.pending_takeoff = st == "PENDING"
-            sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
+            # fix uncertainty (28 Nov 2026): match, boresight residual x AGL, map georeferencing, half-pixel; the bias allowance
+            # goes into the protection level (fusion core)
+            sigma, bias = fix_uncertainty(m.sigma_m, agl, self.bore_unc_deg, gsd, self.georef_sd_m)
             m.sigma_m = sigma
+            self.last_bias_m = bias
             self.accepted += 1
             self.last_reason = "PENDING" if self.pending_takeoff else "NONE"
         else:
             self.rejected += 1
             self.last_reason = v.reason
         self.publish("VpsFix", {"accepted": v.accepted, "east_m": fe, "north_m": fn, "sigma_m": m.sigma_m,
+                                "bias_m": getattr(self, "last_bias_m", 0.0),
                                 "reason": v.reason}, health=v.health, reason=v.reason)
 
     def teardown(self):

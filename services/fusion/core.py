@@ -242,6 +242,7 @@ class Fusion:
         self.ladder = Ladder(self.p)
         self.smoother = Smoother(self.p.max_step_m)
         self.t_last_fix: float | None = None
+        self.fix_bias_m = 0.0                 # systematic part of the last accepted fix (protection level allowance)
         self.t0 = 0.0
         self.coast_dist = 0.0
         self.vio_ok = True
@@ -302,9 +303,10 @@ class Fusion:
         self._vio_sum = (0.0, 0.0)
         self._fix_ref = (fE, fN)
 
-    def fix(self, now: float, fE: float, fN: float, sigma_m: float) -> str:
+    def fix(self, now: float, fE: float, fN: float, sigma_m: float, bias_m: float = 0.0) -> str:
         r = self.pf.update_fix(fE, fN, sigma_m)
         if r == "accepted":
+            self.fix_bias_m = max(0.0, float(bias_m))      # systematic part of this fix (protection level allowance)
             self._learn_heading(fE, fN)
             self.t_last_fix = now
             self.coast_dist = 0.0
@@ -324,6 +326,7 @@ class Fusion:
         if drift > 0:
             sig = math.hypot(sig, drift)
             pl = self.p.hpl_k * sig
+        pl = pl + self.fix_bias_m            # systematic error of the fix the estimate rests on (zero when no bias given)
         hpl_over = pl > self.p.alert_limit_m
         if self.vio_ok:
             self.t_last_vio_ok = now

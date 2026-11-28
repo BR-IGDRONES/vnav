@@ -146,7 +146,7 @@ class Pipeline:
                 self.f.vio_ok = False                         # legacy outage branch (reference behaviour)
                 self.f.pf.predict(0.0, 0.0)
         if x.fix is not None:
-            self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2])
+            self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2], bias_m=(x.fix[3] if len(x.fix) > 3 else 0.0))
         e = self.f.step(x.t_s)
         vel_e, vel_n = self._velocity_from_vio(x)
         if near:

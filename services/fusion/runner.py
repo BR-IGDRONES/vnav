@@ -38,7 +38,7 @@ class FusionBody(Service):
             if t == "FcState" and m.get("agl_m") is not None:
                 self.agl_m = float(m["agl_m"])
             elif t == "VpsFix" and m.get("accepted"):
-                self.pending_fix = (float(m["east_m"]), float(m["north_m"]), float(m["sigma_m"]))
+                self.pending_fix = (float(m["east_m"]), float(m["north_m"]), float(m["sigma_m"]), float(m.get("bias_m", 0.0)))
             elif t == "VioSample":
                 ts = float(m["t_s"])
                 if self.last_t is not None and ts <= self.last_t:

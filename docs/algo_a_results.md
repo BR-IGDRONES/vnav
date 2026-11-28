@@ -33,8 +33,43 @@
 - Test design note: the first run used a 3 deg roll per frame. That is about 48 px of rotation per frame, which Lucas-Kanade cannot track (median error 71 px), so it was a test-design error. Per-frame attitude changes in the tests are now under 1 deg, which is realistic between frames.
 - SITL evidence for A5: not yet run.
 
+## Incident 1 (28 Nov 2026): misdirected flight to another session's SITL
+- Cause: a lint `--fix` removed the `import run_live_a` line in `sim/v2/algo_a/vio_run.py` (it looked unused). Without it the harness used the default port 5760, which belonged to Session 1's running SITL (unit `vnav-s1x-sitl`, flight `-I0`).
+- Effect: unit `vnav-a-imu-img` ran for about 1 minute against Session 1's autopilot before it was stopped by name. Its output file has zero ticks, so it sent no GPS_INPUT and did not arm (not verified from the autopilot side).
+- What was sent to that autopilot: parameter writes `SIM_GPS1_ENABLE 0`, `GPS1_TYPE 14`, `GPS1_DELAY_MS 85`, `EK3_SRC1_POSZ 1`, `EK3_SRC1_VELZ 0` (these are the Session 1 values in `deploy/sitl/vnav_s1.parm`), plus a MAVLink signing setup with this lane's key (`sitl_test.key`), plus message-interval requests.
+- NOT verified: whether the signing setup changed Session 1's signed link. Session 1 needs to check its link.
+- Fix: the import is restored with a `noqa` note, and a start-up guard refuses to run unless the launch and the URL are the instance-4 lane. Verified: the SITL now binds 5800.
+- Rule for this lane: lint `--fix` must not run on the wrapper files without checking the side-effect imports.
+
+
+## Evidence E1 (28 Nov 2026): interim VIO fails at takeoff with the vehicle's real attitude in the image
+Run: `interim_att_nominal_s7` (interim flow, no IMU; render applies TRUE attitude; VPS rectified with TRUTH attitude, diagnostic). Result: FAILED, "takeoff did not reach cruise (max AGL 21.4 m)". Evidence: `/srv/victim/algo_a_runs/interim_att_nominal_s7/`.
+- Ladder: L1 at start, L3 (COAST_TIME) from t = 20 s, 2026 of 2071 ticks in L3. No VPS fix was applied in the whole run (0 fixes).
+- Why no fix: the VPS runs only inside the 145.8 m band. The climb stopped at 21.4 m, so the VPS never ran. The truth-attitude rectification therefore had no effect on this run.
+- VIO per-tick error vs truth, by AGL (interim flow, attitude in image): 0-5 m median 0.000 m; 5-10 m 0.045 m; 10-15 m 0.047 m (p95 0.47 m); 15-20 m 0.110 m (p95 1.03 m); 20-25 m 0.164 m (p95 0.25 m). Baseline with no attitude in the image: median 0.003 m. The attitude-induced error grows with altitude during the climb.
+- EKF: "EKF variance" then "EKF Failsafe: changed to Land Mode" after the EKF lane switches; the vehicle landed. Note: the EKF failsafe is not caused by the VPS (no fixes ever), so this is dead-reckoning from VIO and baro while coasting.
+- Conclusion (stated): with the vehicle's real attitude in the image, the interim VIO without an IMU accumulates attitude-induced displacement error during the climb. Combined with no absolute fix below the VPS band, it fails at takeoff. This is the failure A5 must remove. Whether the IMU-aided run removes it is tested in the comparison below.
+
+
+## A5 gate verdict (28 Nov 2026): NOT PASSED
+Gate: image-VIO nominal flight with zero EKF failsafes, including the descent below the VPS band. Both A5 runs use the same seed 7, the same harness, the same settings, and FC attitude for the VPS rectification (the autopilot's ATTITUDE, time-aligned; labelled FC attitude).
+
+| Run | Variant | Result | Key numbers |
+|---|---|---|---|
+| interim_fc_nominal_s7 | interim flow, no IMU | FAILED at takeoff | max AGL 23.9 m; ladder L3 throughout |
+| imu_fc_nominal_s7 | IMU-aided derotation, range-aided scale | FAILED gate | reached cruise (160.6 m); 1 EKF failsafe; VPS 0 of 22 accepted; estimate error 25 m at 150 s, 116 m at 200 s; ladder L3 for all 2896 ticks; disarm 243 s |
+| baseline (no attitude in image) | interim flow, no attitude | PASSED harness | route complete; 0 EKF failsafes; VPS 201 of 201; estimate error about 1 m |
+
+What the numbers say:
+- The IMU-aided VIO removes most of the climb-phase error that breaks the interim VIO: per-tick median 0.00-0.11 m and p95 about 0.15 m below 25 m AGL (interim with attitude: median 0.16 m and p95 1.0 m at 15-20 m).
+- The IMU-aided VIO still has a systematic error in cruise: mean north error about 0.056 m per tick, summed 122 m over 2165 ticks. The per-tick error is small, but the bias accumulates. With no VPS fix inside its search window, the estimate runs away, and the VPS can never reacquire.
+- The VPS itself is not the cause: offline, SIFT still finds 300+ inliers with 1 deg of attitude error in the rectification.
+- Not yet tested (candidate causes): IMU-to-frame timing (the truth clock carries about 50-100 ms of jitter from the GPS_INPUT-derived time base); residual gyro bias after the static estimate; the derotation convention. Next diagnostic: rerun with the rotation taken from the true SIM_STATE quaternion in the estimator (oracle, labelled). If the bias disappears, the cause is the gyro or timing path; if it stays, the homography model is wrong.
+
+Status: A5 is not passed and is not adopted. The failed gate is recorded with its numbers. A1 depends on a working VIO and VPS on this flight path, so it is held until the A5 cause is found.
+
 ## Gtsam (approved install, record only)
-- Install `gtsam` into the VPS venv `/srv/victim/venvs/vnav2`: pending (needed for A6).
+- Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 
 ## OpenVINS (approved as a timed build, 30 min limit)
 - Not checked yet. Record as a later comparison if the build runs over 30 minutes.

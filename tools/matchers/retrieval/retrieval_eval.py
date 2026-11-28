@@ -24,7 +24,6 @@ import time
 
 import cv2
 import numpy as np
-import torch
 
 ROOT = "/srv/victim/vnav2-algo-b"
 sys.path.insert(0, ROOT)
@@ -40,18 +39,25 @@ GRID_M = 25.0
 LEVELS = [0, 1, 2]
 
 
+ONNX_PATH = "/srv/victim/models/vnav-matchers/dinov2_vits14_224.onnx"   # exported by export_dinov2.py (parity: verify_dinov2.py)
+
+
 def dino():
-    m = torch.hub.load("facebookresearch/dinov2", "dinov2_vits14", trust_repo=True).eval()
-    return m
+    """ONNX Runtime session (the runtime path, also used on the Jetson)."""
+    import onnxruntime as ort
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = int(os.environ.get("VNAV_ORT_THREADS", "3"))
+    opts.inter_op_num_threads = 1
+    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+    return ort.InferenceSession(ONNX_PATH, opts, providers=["CPUExecutionProvider"])
 
 
-@torch.no_grad()
-def embed(model, img_u8: np.ndarray) -> np.ndarray:
+def embed(sess, img_u8: np.ndarray) -> np.ndarray:
     g = cv2.resize(img_u8, (224, 224), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
-    x = np.repeat(g[:, :, None], 3, axis=2)                 # H x W x 3 (grey image, 3 identical channels)
+    x = np.repeat(g[:, :, None], 3, axis=2)
     x = (x - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
-    t = torch.from_numpy(x[None]).permute(0, 3, 1, 2).contiguous().float()
-    e = model(t)[0].numpy()
+    t = np.ascontiguousarray(x.transpose(2, 0, 1)[None].astype(np.float32))
+    e = sess.run(None, {"image": t})[0][0]
     return e / (np.linalg.norm(e) + 1e-12)
 
 
@@ -122,14 +128,16 @@ def run(args):
     res = {"labels": ["SYNTHETIC world", "HONEST SIMULATION", "VPS machine (CPU)", "retrieval + re-rank, not a flight result"],
            "code_commit": cm.commit(), "seed": args.seed, "n_per_scenario": args.n, "top_n": args.top_n,
            "db_tiles": len(meta), "db_build_s": db_s, "scenarios": {}}
-    for scen, agl in [("lost_start", 300.0), ("recovery_agl400", 400.0)]:
+    world_b = World(seed=args.seed + 1000)      # independent texture: the true place is NOT in this world (negatives)
+    for scen, agl, src in [("lost_start", 300.0, world), ("recovery_agl400", 400.0, world),
+                           ("wrong_place_negatives", 300.0, world_b)]:
         scale = (agl / cm.F_PX) / cm.MAP_R
         shift = agl * math.tan(math.radians(cm.BORESIGHT))
         rows = []
         for _ in range(args.n):
             e_t = rng.uniform(-50.0, 250.0)
             n_t = rng.uniform(-30.0, 230.0)
-            view = render_view(world, e_t, n_t, agl, cm.F_PX, size=cm.CAM, boresight_deg=cm.BORESIGHT,
+            view = render_view(src, e_t, n_t, agl, cm.F_PX, size=cm.CAM, boresight_deg=cm.BORESIGHT,
                                lighting_gain=cm.GAIN, lighting_offset=cm.OFFSET)
             q_map = cv2.resize(view, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
             truth_e, truth_n = e_t + shift, n_t
@@ -159,9 +167,10 @@ def run(args):
             "error_p95_m": float(np.percentile(errs, 95)) if errs else None,
             "wrong_fixes": sum(1 for e in errs if e > cm.WRONG_M),
             "median_ms_per_query": float(np.median([r["ms"] for r in rows])),
+            "false_accepts": len(acc) if scen == "wrong_place_negatives" else None,
         }
         print(scen, json.dumps(res["scenarios"][scen]), flush=True)
-    out = os.path.join(ROOT, "docs", "evidence", "algo_b_a4_retrieval.json")
+    out = os.path.join(ROOT, "docs", "evidence", "algo_b_a4_retrieval_onnx.json")
     with open(out, "w") as f:
         json.dump(res, f, indent=2)
     print("wrote", out)

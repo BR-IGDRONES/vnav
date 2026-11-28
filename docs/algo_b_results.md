@@ -1,5 +1,15 @@
 # Session 3 (ALGORITHMS B + BENCHMARK) results
 
+## UPDATE (last round, merged `origin/v2` at 76f4296; branch `algo-b`)
+
+- **Item 1 (3,300 m, budget model BEFORE the pixel-centre fix):** 354 of 383 accepted fixes reach the estimate; protection-level violations 0; all fixes about 20 m biased (wrong at 5 m); GPS coverage 0.51; route deviation 174 m; not passed. The 6 km rerun waits for the pixel-centre fix on v2. Not on v2 yet (Session 1's probe in `docs/open_items.md` J says no convention bug; the bias stays in the allowance).
+- **Decomposition correction:** the half-pixel convention attribution is not supported by Session 1's probe; the east residual of 3-5 m is unexplained (render convention is the next suspect).
+- **Item 2 (retrieval):** DINOv2 ViT-S/14 exported to ONNX, parity PASS (8e-5). Retrieval on ONNX: top-1 0.50 / 0.40, top-10 0.80 / 0.90, wrong fixes 0; wrong-place negatives 0 of 20 accepted.
+- **Item 3 (Jetson bench kit, `tools/jetson_bench/`):** camera check, TensorRT build and graph timing, 30-minute thermal soak, end-to-end latency, README with run order. All UNTESTED until run on the Jetson.
+- **Item 4 (matcher decision table):** in this file. No main matcher chosen. The decision waits on the Jetson measurements and the licence answers listed there.
+- **Item 5:** `docs/task_queue.md` does not exist on `origin/v2` (checked at 76f4296), so there was no queue task to take.
+- **Open:** the 6 km rerun and the item-1 3,300 m rerun after the pixel-centre fix; the camera-stall rerun (CAMERA_FROZEN); A9 (not started); AR0234 flights (not run).
+
 ## FINAL SUMMARY (for Session 1 to merge; branch `algo-b`, last commit at the time of writing `bab2be8`)
 
 **Passed (with evidence in this file):**
@@ -397,7 +407,7 @@ Same setup as 3,300 m, cruise 6000 m, merged `origin/v2` harness (`--window-foot
 
 Matcher: 218 of 238 attempts accepted (merged harness, window override only). **None reached the estimate:** the take-off georeference check (SR-11, `services/vps/georef.py`, fixed 10 m limit) refused the first high-altitude fix and then every later fix (MAP_OFFSET, inferred from the record). Truth readings: error max 8.1 m, route deviation max 165.8 m, coverage 0.13, PL violations 0, wrong fixes 0, ladder L3 throughout. Session 1 is changing the check. Both fixes that made the matcher accept (the footprint window and the boresight order) are described above.
 
-## AR0234 profiles (calculated, NOT flown; 3.0 um pixel pitch unverified)
+## AR0234 profiles (calculated, NOT flown; 3.0 um pixel pitch unverified) [table superseded: see the band note below]
 
 Formula from `docs/architecture_v2.md` section 3: footprint width = h x W_px x pitch / f; lower band = footprint 200 m, so h_min = 200 f_mm / (W_px x pitch); upper band h_max = r x f_px (r = 10 m/px map). **Assumptions, all labelled UNVERIFIED in this repo:** AR0234 width W_px = 1920 and pitch 3.0 um (`live.py` PROFILES use 3.0 um; the architecture doc says the datasheet value is not verified here).
 
@@ -416,3 +426,155 @@ Discrepancy to resolve: the same rule gives about 97 m as the lower band for the
 - **AR0234 flights:** not flown (see above).
 - **Re-evaluation** of all results under Session 1's truth-based criteria and the take-off check change: waits for Session 1's change on v2.
 - **Camera-stall row** rerun: waits for Session 1's CAMERA_FROZEN check.
+
+## Final 3,300 m run, no window override, climb-rate override only (`b_alt3300_final_model_s7`, merged `origin/v2`)
+
+Setup: as the 3,300 m key result, but the wrapper's footprint-window override is removed and the only override is the climb rate (`WP_SPD_UP` 500 cm/s). Harness code: merged `origin/v2` (scaled take-off check SR-11; boresight correction before verify). Labels: real satellite imagery world, simulated flight; SITL 4.7.3; not a flight result.
+
+**Do VPS fixes now reach the estimate? No.** Result: 0 fixes reached the estimate. The matcher logged 22 verdicts, all NO_MATCH, so for most attempts SIFT found no homography in the 400 m-capped window (about 40 px on a 10 m/px map, against a 206 x 129 px query).
+
+Truth-based readings (`docs/evidence/algo_b_alt3300_final.json`): harness passed False, no disarm; error max vs truth 8.3 m; true route deviation max 203.6 m; GPS_INPUT coverage 0.13; protection-level violations 0; wrong fixes 0; ladder L3 throughout; one EKF failsafe. Take-off climb reached 2971 m, which passes the harness's 90 % climb check.
+
+**Finding:** the scaled take-off check (SR-11) is on v2, but it is not the limit at this flight, because no fix is produced at all. The window cap is the limit. The footprint window is in `services/vps/matcher.py` (the production path) and **not in the reference harness `sim/v2/live.py`**, which still has the 400 m cap at line 359. So the harness cannot reproduce the 3,300 m acceptance without the wrapper override. Until Session 1 ports the footprint window into `live.py`, the reference harness will not show a fix at 3 km.
+
+## AR0234 and 2.8 mm band note (corrected)
+
+The VPS band depends on the lens AND the map resolution (ground sample distance, GSD). Upper limit: h_max = GSD x f_px. Lower limit: the operator's two points for the 2.8 mm lens (146 m at 0.5 m GSD, 3 km at 10 m GSD) fit h_min of about 300 x GSD. That is a two-point inference, not a verified rule, and it is marked as such. The 200 m footprint rule in the architecture doc gives a different lower bound and is not used here.
+
+f_px = focal length / pixel pitch. The AR0234 pitch of 3.0 um is UNVERIFIED in this repo.
+
+| Lens | f_px | GSD 0.5 m: h_min - h_max (m) | GSD 10 m: h_min - h_max (m) |
+|---|---|---|---|
+| 2.8 mm (OV9281, f_px 933) | 933 | 146 - 467 (operator's figure, matches live.py) | 3 000 - 9 333 (operator's figure) |
+| 6 mm (AR0234, pitch 3.0 um UNVERIFIED) | 2000 | ~150 - 1 000 (inferred rule) | ~3 000 - 20 000 (inferred rule) |
+| 12 mm (AR0234, UNVERIFIED) | 4000 | ~150 - 2 000 (inferred rule) | ~3 000 - 40 000 (inferred rule) |
+| 25 mm (AR0234, UNVERIFIED) | 8333 | ~150 - 4 167 (inferred rule) | ~3 000 - 83 333 (inferred rule) |
+
+The AR0234 rows use the inferred lower-bound rule and the unverified pitch. Neither is a flight claim. The live.py PROFILES use the same pitch, so its AR0234 bands must not be used until the datasheet value is verified.
+
+## FINAL 3,300 m run on the shared footprint window (`b_alt3300_shared_window_s7`, merged `origin/v2` f91245c)
+
+Setup: Sentinel-2 real satellite imagery world, simulated flight; cruise 3300 m; VPS band 3000-9300 m; error-model VIO; seed 7. The window is now the shared footprint function in `sim/v2/live.py` (`map_window_half_m`, no 400 m cap; grep confirms). Overrides: climb rate only (`WP_SPD_UP` 500). The verdict log is observation only. Labels: real satellite imagery world, simulated flight; SITL 4.7.3; not a flight result. Raw: `docs/evidence/algo_b_alt3300_shared_window.json`.
+
+**Do VPS fixes now reach the estimate? Yes.** 346 of 383 attempts were accepted and entered the estimate (verdicts: 346 NONE, 37 NO_MATCH).
+
+Truth-based readings: harness passed False (no disarm within the limit); **error max vs truth 21.8 m**; **accepted-fix error median 20.1 m (range 14.4-23.4 m)**; true route deviation max 68.5 m; **346 of 346 accepted fixes more than 5 m from truth** (wrong at 5 m, about two-thirds of the way to the 20 m two-pixel threshold); GPS_INPUT coverage 0.77; ladder L0-L3; one EKF failsafe.
+
+**Integrity readings:**
+- The alert rule works: 0 of 7 245 ticks with protection level above the 50 m alert limit sent GPS_INPUT.
+- **The protection level under-states the error:** on 7 089 of 24 009 GPS-sent ticks (30 %) the true error exceeded the protection level (median PL 6.2 m while GPS was sent; error about 20 m). The ~20 m systematic offset in the accepted fixes is not in the protection level. That is the finding for Session 1 and the integrity work: the PL has to include the systematic fix error (boresight and map-resolution residual at 3.3 km on a 10 m/px map), not only the matcher's scatter.
+
+**Summary:** the chain now works end to end (fixes accepted, entered, GPS sent with integrity gating), and the estimate stays within 22 m of truth. The accepted fixes are not wrong by a matcher error; they carry a systematic ~20 m offset that the protection level does not cover, so the claim "protection level bounds the error" is false at this altitude.
+
+## Decomposition of the accepted-fix error at 3,300 m (input for Session 1's fix-uncertainty model)
+
+Offline, from the records of `b_alt3300_shared_window_s7` (346 accepted fixes) and the 160 m reference `b_base_model_s7` (201 accepted fixes). Tool: `tools/bench/decompose_fix_error.py`; numbers: `docs/evidence/algo_b_fix_error_decomposition.json`. East is the boresight-shift direction; north is orthogonal.
+
+| Term | 3,300 m real world (GSD 10 m) | 160 m reference (GSD 0.5 m, synthetic) |
+|---|---|---|
+| Measured mean error, east | **-19.59 m** (std per fix 1.81 m) | -1.16 m (std 0.11 m) |
+| Measured mean error, north | +1.63 m (std 1.82 m) | +0.10 m (std 0.02 m) |
+| (a) boresight residual, 0.2 deg x AGL (mean AGL 3226 m / 160 m) | 11.26 m | 0.56 m |
+| (b) Dec-May registration offset (measured earlier, real world only) | 3.00 m | 0 (synthetic, no inter-scene offset) |
+| (c) pixel-centre half-pixel, systematic (GSD / 2) | 5.00 m | 0.25 m |
+| (c) quantisation, random (GSD / sqrt 12, per axis) | 2.89 m (scatter fits 1.8 m: smaller) | 0.14 m |
+| **(d) remainder, east** = measured - (a) - (b) - (c_sys) | **0.33 m** | **0.35 m** |
+| **(d) remainder, north** | **1.63 m** | 0.10 m |
+
+Reading:
+- **East closes.** At 3,300 m the three named terms (11.3 + 3.0 + 5.0 = 19.3 m) account for the measured −19.6 m, leaving 0.3 m. The 5 m term is a half-pixel convention bias in the centre (the same kind of 0.5 px error I found and fixed in my own offline test), not random quantisation: a random ±5 m term would show a much larger scatter than the measured 1.8 m.
+- **The same ~0.3-0.35 m east remainder is present at 160 m**, so it is a constant term at all altitudes, not one that grows with height.
+- **North is not explained.** +1.6 m at 3,300 m against +0.1 m at 160 m. It grows with altitude, so it is most likely a boresight or registration component in the north direction (not in the terms above). It is not claimed explained.
+- **Status of the terms:** (a) is the harness's assumed residual (0.2 deg), not a measured boresight error; (b) is a measurement from the earlier Dec-May control; (c_sys) is an assumed convention term that the closure supports but does not measure; the closure is a consistency check, not a proof.
+- **For Session 1's uncertainty model:** a fix-error budget at 3.3 km on a 10 m map should carry about 11 m (boresight, 0.2 deg) plus 3 m (inter-scene) plus 5 m (pixel-centre, systematic) in the east direction, plus a 2 m scatter per axis. Those terms are not in the protection level now, which is why the 3,300 m PL (about 6 m) under-stated the ~20 m error.
+
+## A4 retrieval on ONNX Runtime with wrong-place negatives (Jetson-ready path)
+
+Export: DINOv2 ViT-S/14 (`dinov2_vits14`, Apache-2.0 main model, VERIFIED) to ONNX, 224 x 224, opset 17, sha256 `200dc0f6...c2bbd` (`tools/matchers/retrieval/export_dinov2.py`). Parity vs torch (`verify_dinov2.py`, ONNX Runtime 1.20.1): max abs error 8e-5, min cosine 1.0000 -> PASS. The retrieval test now runs on the ONNX graph in the runtime venv (no torch), the same path the Jetson will use. Labels: SYNTHETIC world, HONEST SIMULATION, VPS machine (CPU, ONNX Runtime); retrieval + re-rank, not a flight result. Raw: `docs/evidence/algo_b_a4_retrieval_onnx.json`.
+
+| Scenario | Top-1 recall (25 m) | Top-10 recall | Accepted after SIFT re-rank | Error median / p95 (m) | Wrong fixes (> 5 m) | False accepts |
+|---|---|---|---|---|---|---|
+| lost start, 300 m AGL (true place in map) | 0.50 | 0.80 | 20/20 | 0.30 / 0.31 | 0 | - |
+| recovery, 400 m AGL (true place in map) | 0.40 | 0.90 | 20/20 | 0.18 / 0.19 | 0 | - |
+| **wrong-place negatives** (query from an independent world; true place NOT in map), 300 m | 0.00 | 0.05 | 0/20 | - | - | **0 / 20** |
+
+Median time per query on the VPS CPU with ONNX Runtime (DINOv2 + top-10 SIFT re-rank): about 3 s; the re-rank dominates. Not the Jetson time. The re-rank is the limiting step for the recovery path, not the descriptor.
+
+## Item 1: 3,300 m on the budget model, BEFORE the pixel-centre fix (`b_item1_3300_budget_prefix_s7`, code `ba94f99`)
+
+Label: **budget model, before the pixel-centre fix** (Session 1's uncertainty budget with the half-pixel term is on `origin/v2`; the half-pixel convention fix is not yet). Real satellite imagery world, simulated flight; not a flight result. The 6 km rerun waits until the fix is on v2.
+
+- Fixes reaching the estimate: **354 of 383** attempts accepted and entered the estimate.
+- **Protection-level violations: 0** (the budget now covers the error: the PL includes the bias allowance).
+- Wrong fixes (> 5 m): 354 (all accepted fixes are biased about 20 m, the same systematic error as before; the half-pixel convention is still wrong).
+- GPS_INPUT coverage 0.51 (the larger PL cuts the stream on half the ticks).
+- Truth readings: error max 20.4 m; true route deviation max 174.4 m; ladder L0-L3; one EKF failsafe; harness passed False (no disarm within the limit).
+
+Reading: the budget closes the protection-level gap (zero violations), which the integrity rule needs. It does not remove the bias, so accepted fixes remain 20 m off until the pixel-centre fix. Availability is now limited by the protection level, not by the matcher.
+
+### Correction to the decomposition (Session 1's pixel-centre probe, `docs/open_items.md` section J)
+
+The decomposition above attributed the 5 m east term to a half-pixel convention bias. Session 1's probe (`sim/v2/conv_probe.py`, known truth, zero boresight error) shows: at 3,300 m the mean error is still +3.6 m east and +2.0 m north with the harness's own match and conversion. The two candidate convention corrections cancel each other, so the matcher's index-to-metre conversion is self-consistent. **The half-pixel attribution is therefore not supported.** The residual 3-5 m east is unexplained; the simulator's render convention is the next suspect (not tested). The half-pixel term stays in the bias allowance as a conservative budget entry.
+
+## Matcher decision table (item 4)
+
+Status: **no main matcher chosen.** This table lists the evidence so far per matcher and the exact Jetson and licence answers that decide it. All "VPS CPU" numbers are VPS machine, ONNX Runtime; they do not predict the Jetson.
+
+| Matcher | Synthetic hard cases (VPS CPU) | Real imagery, 3 km Dec-May (VPS CPU) | Rotation (0-180 raw / 5-10 residual) | Wrong fixes / false accepts | VPS CPU median per match | Weight licence | Jetson TRT FP16 timing | Decides |
+|---|---|---|---|---|---|---|---|---|
+| SIFT (CPU fallback, Apache-2.0 code) | 100 % accept, 0 wrong | 55 % accept; 0 wrong at 20 m, 4 over 5 m | invariant (100 %) | 0 / 0 | 0.16-0.33 s | n/a (VERIFIED code) | n/a (CPU) | only as fallback |
+| ALIKED + LightGlue (ONNX/TRT) | 100 % except raw 0-180 (25 %); blur p95 0.79 m | 100 % accept; 0 wrong at 20 m, 4 over 5 m | 25 % / 100 % | 0 / 0 | 1.5-3 s | **OPEN: no weight licence stated** (code BSD-3, LightGlue Apache-2.0) | **UNTESTED: step 4 of the bench** | main, if the weight licence and the Jetson time allow |
+| XFeat + LighterGlue (ONNX/TRT) | 100 % except raw 0-180 (25 %); blur p95 1.23 m | 95 % accept; 1 over 20 m | 25 % / 100 % | 0 / 0 | 0.23-0.3 s | **OPEN: weight licence not stated** (code Apache-2.0) | **UNTESTED: step 4** | fast path, if licence and Jetson time allow |
+| LoFTR outdoor | not run (export not completed) | not run | not run | - | - | PARTIAL (operator rule) | not exported | backup only |
+| DINOv2 ViT-S/14 (retrieval, A4) | top-1 40-50 %, top-10 80-90 %; negatives 0/20 false accept | not run | - | 0 / 0 | ~3 s per query with re-rank | Apache-2.0 main model, VERIFIED | **UNTESTED: step 4** | retrieval for startup and recovery |
+
+**Exact measurements that will decide it (Jetson, in this order; see `tools/jetson_bench/README.md`):**
+1. Camera check: IMX477 mode 2 at 60 fps, zero dropped frames (phase-1 criterion).
+2. TensorRT FP16 build of every graph (build log per graph). A matcher whose graphs do not build is out.
+3. Per-graph timing (median, p95) for ALIKED, XFeat/LighterGlue, LightGlue and DINOv2 on the GPU.
+4. 30-minute soak with thermal logging: throttling or drift of the per-call time.
+5. End-to-end VPS fix latency on recorded frames: median and p99 against the 100 / 150 ms budget (architecture section 15).
+
+**Licence answers that will decide it (not technical):**
+- ALIKED weights: a written weight licence from the authors, or replacement of ALIKED in the main path.
+- XFeat and LighterGlue weights: a written weight licence, or no use in the product.
+- TensorRT 10.16.2 licence text, read from the installed Jetson package docs (licences.md section 5, operator decision 7). Blocks product use of any TensorRT path until recorded.
+
+**Technical gaps the decision also depends on (open, not in the table's numbers):**
+- The 3-6 km full-system result after Session 1's take-off and pixel-centre work (item 1 reruns, pending the pixel-centre fix on v2).
+- Learned matchers have only been compared at 3 km in the real imagery; the 6 km real-imagery comparison is not run.
+- Blur: both learned matchers are weaker than SIFT under motion blur on the synthetic set.
+
+## 6 km on the current budget model (`b_final6km_budget_s7`, merged `origin/v2` 2d61fea; no pixel-centre fix, which is not coming)
+
+Setup: Sentinel-2 real satellite imagery world, simulated flight; cruise 6000 m; VPS band 3000-9300 m; error-model VIO; seed 7; overrides: climb rate only. Label: budget model (no pixel-centre fix). Real satellite imagery world, simulated flight. Not a flight result. Raw: `docs/evidence/algo_b_final6km_budget.json`.
+
+- **Fixes reaching the estimate: 2 295 of 2 327 attempts** (the first high-altitude run where most fixes enter the estimate and the protection level covers them).
+- **Protection-level violations: 0** (GPS-sent ticks with error above the protection level: 0 of 44 325; ticks with protection level above the 50 m alert limit and GPS sent: 0).
+- **Availability: GPS_INPUT coverage 0.74.**
+- Accuracy: accepted-fix error median 28.6 m, max 42.1 m. **All 2 295 are more than 5 m from truth.** Error max vs truth 38.9 m (estimate). True route deviation max 241.6 m.
+- Not passed: no disarm within the wall-clock limit; one EKF failsafe message; ladder L0-L3 visited.
+
+Reading: at 6 km the budget (match + boresight + map georeferencing + bias allowance) is large enough that the protection level stays above the error on every GPS-sent tick. The estimate still carries a systematic ~29 m bias, so the integrity rule is satisfied, but the position is biased and the vehicle does not land cleanly.
+
+## Offline: is the residual 3.6 m east / 2.0 m north a render-convention effect? (`tools/bench/render_convention_probe.py`)
+
+Setup: Session 1's probe positions (six, zero boresight error, 3,300 m, Sentinel-2 world), the harness's own match and conversion. Variants tested one at a time and together:
+
+| Variant | Mean error east (m) | Mean error north (m) |
+|---|---|---|
+| probe baseline (reproduced) | +3.57 | +1.98 |
+| render: truth point at (w-1)/2, i.e. +0.5 camera px | +5.26 | +2.29 |
+| render: truth point at -0.5 camera px | +1.47 | +3.02 |
+| query centre at (w-1)/2 (-0.5 query px) | -1.43 | +6.97 |
+| map index +0.5 (pixel-centre) conversion | +8.57 | -3.02 |
+| render +0.5 and query -0.5 together | +0.27 | +7.28 |
+
+**Cause: not identified.** No single render, query or conversion convention removes both the east and the north component. The render variants move east by about 1.8 m per half camera pixel, but north moves by a different amount, so the residual is not a single pixel-origin offset. The combination that cancels east worsens north. The residual **stays unexplained**; the render convention is ruled out as a single cause, not as part of a combination that remains untested.
+
+## Final summary update
+
+- **6 km (budget model, no pixel-centre fix):** 2 295 of 2 327 fixes reach the estimate; protection-level violations 0; GPS coverage 0.74; bias ~29 m; not passed (no disarm).
+- **3,300 m (budget model, no pixel-centre fix):** 354 of 383 fixes reach the estimate; violations 0; bias ~20 m.
+- **Decomposition residual:** the 3.6 m east / 2.0 m north at zero boresight is not a single render or pixel-origin convention (table above); it stays unexplained.
+- **Still open:** the camera-stall rerun (CAMERA_FROZEN); A9 (not started); AR0234 flights (not run); the north residual at high altitude; the ~20-29 m bias that remains (not removed by the budget).

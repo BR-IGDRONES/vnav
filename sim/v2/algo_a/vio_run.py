@@ -53,6 +53,8 @@ _landed_now = {"on_ground": True}
 
 def _pump(self, timeout, enu):
     end = time.time() + timeout
+    if not _att_req["sent"] and not RENDER_ATT:
+        _att_req["sent"] = True          # untilted render: nothing uses the FC attitude, so no ATTITUDE stream request
     if not _att_req["sent"]:
         # request the autopilot's own ATTITUDE at 20 Hz (the FC estimate is what the aircraft would have)
         self.m.mav.command_long_send(self.m.target_system, self.m.target_component,

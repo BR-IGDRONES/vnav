@@ -4,7 +4,7 @@
 Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION).
 
 - **KEPT: none.** No algo-a change has passed its gate with the truth criteria (sim/v2/truth_criteria.py) and zero EKF failsafes.
-- **Final round (28 Nov, two hours):** A7 round-3 NOT PASSED (VPS 0/78; failsafe). Control flight shows the wrapper path itself cuts VPS fixes (18/79 without memory; baseline 201/201): a regression to find before any VPS-dependent gate. A1 GPS-available calibration implemented, NOT flown (blocked by the VPS regression).
+- **Final round (28 Nov, two hours):** A7 round-3 NOT PASSED (VPS 0/78; failsafe). Control flight shows the wrapper path itself cuts VPS fixes (18/79 without memory; baseline 201/201): a regression to find before any VPS-dependent gate. A1 GPS-available calibration implemented, NOT flown (blocked by the VPS regression; hypotheses in the regression section: render, matcher and ATTITUDE request rejected; pipeline changes or wrapper timing remain).
 - **Earlier round (28 Nov):** A1 calibration flight at 400 m: NOT PASSED (boresight did not converge: -0.8 to +0.6 deg against 1.5; intercept drift confounds the slope; landing issue, Session 1). A7 design fixes implemented (VPS priority, one fix per keyframe per 5 s, sigma kept), not flown.
 - **OPEN (not adopted):**
   - A5 (VIO with IMU): image-VIO nominal flights fail (EKF failsafes, route deviation, VPS acceptance). Root causes found: the VIO direction depended on the absolute FC yaw, which the EKF resets (feedback loop; option A and B tested, neither passes). The sigma of the in-house estimator is understated (14.5 sigma needed on the records).
@@ -372,6 +372,15 @@ Implemented: (1) memory fixes only where the harness gives no VPS fix (below the
 - CONTROL (`ctrl_noatt_s7`): the same error-model chain with the wrapper's no-attitude render and NO memory and NO boresight: VPS 18 of 79, EKF failsafe 1, disarm 303 s. The baseline without the wrapper (`baseline_nominal_s7`) had VPS 201 of 201 and no failsafe. So the VPS collapse comes from the wrapper's flight path, not from the memory. Suspects (not yet tested): the extra ATTITUDE stream request in the wrapper's link (more messages changing the SITL timing), or the big-canvas render crop. Until this is found, no VPS-dependent gate (A7, A1) can be trusted on this path.
 - A1 GPS-available calibration flight: NOT FLOWN. The option is implemented (--bore-reference gps: truth stands in for GPS, labelled; regression of the raw VPS offset against AGL; slope = tan boresight; history written incrementally). It needs VPS fixes, which this path does not produce, so the flight was not run.
 - Operator calibration procedure (recorded, not yet validated): a GPS-available climb through the VPS band (160 m to 400 m and back), regress the VPS offset against AGL; the slope gives the boresight. Follow-up: monitor the residual during GPS-denied flight.
+
+### Wrapper VPS regression: hypotheses tested (28 Nov 2026, offline and one control flight)
+Symptom: the wrapper's error-model flight gets VPS 18 of 79 accepted, against 201 of 201 for the baseline (`baseline_nominal_s7`, commit 9d004b0, no wrapper). Earlier wrapper-based verdicts (A5 variants, A7, A1) may be confounded by this; they are noted as such.
+Tested and REJECTED:
+1. Render: the original harness render and the wrapper's untilted crop from the larger canvas are identical except 712 pixels by one gray level (float rounding from the canvas size). Not the cause.
+2. Matcher: the wrapper's patched SiftBackend.match with no attitude gives the same homography as the original (482 inliers, identical H). Not the cause.
+3. ATTITUDE stream request: control flight 2 (request skipped in untilted mode) gives VPS 18 of 79 again. Not the cause.
+Remaining suspects (NOT tested): (a) the pipeline changes since 9d004b0: the velocity hold in the GPS velocity (_velocity_from_vio now holds the last valid velocity for 2 s), the outage hold, the remaining-correction sigma in Fusion.step, Session 1's near-ground hold (merged); any of these can change the estimate that the VPS gate checks. (b) the wrapper's per-SIM_STATE IMU generation (CPU cost) changing harness timing. The VPS acceptance rate fell with the attempt rate (79 attempts, not 201), so the estimate or the timing differs, not the matcher.
+Next test (not run): the control flight on the commit 9d004b0 pipeline, to separate (a) from (b).
 
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).

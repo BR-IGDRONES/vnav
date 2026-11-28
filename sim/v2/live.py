@@ -231,6 +231,8 @@ def main():
     ap.add_argument("--world-takeoff-utm", default=None, help="raster world: take-off point 'x,y' (default: the AOI centre)")
     ap.add_argument("--camera-profile", choices=sorted(PROFILES), default="ov9281-2p8",
                     help="camera profile (focal length in pixels); the default is the reference")
+    ap.add_argument("--camera-noise", choices=["on", "off"], default="on",
+                    help="simulated sensor noise (default on, the decided model); off is a diagnostic only")
     ap.add_argument("--map-pixel-m", type=float, default=0.5,
                     help="synthetic world map pixel size (m); the default 0.5 is the reference")
     ap.add_argument("--vps-band-min", type=float, default=None, help="VPS band minimum AGL (m); needed for other profiles")
@@ -285,7 +287,7 @@ def main():
     except Exception:  # noqa: BLE001
         _commit = "unknown"
     result = {"world": a.world, "camera_profile": a.camera_profile, "f_px": f_px, "map_pixel_m": world.r,
-              "vps_band_m": list(band), "takeoff_check": "SR-11 (MAP_OFFSET refuses the fix after a failed first fix)",
+              "camera_noise": a.camera_noise, "vps_band_m": list(band), "takeoff_check": "SR-11 (MAP_OFFSET refuses the fix after a failed first fix)",
               "code_commit": _commit, "mode": a.mode, "vio_mode": a.vio_mode, "seed": a.seed, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                          "interim VIO (flow, no IMU)", "not a flight result"]}
     rec = open(rec_path, "w", encoding="utf-8")
@@ -328,7 +330,8 @@ def main():
             on_ground = link.landed == LANDED_ON_GROUND
             view = render_view(world, e_t, n_t, max(agl, 1.0), f_px, size=CAM, lighting_gain=0.9,
                                lighting_offset=5.0, boresight_deg=a.boresight_deg)
-            view = add_sensor_noise(view, noise_rng)          # SIMULATION sensor model (see sim/v2/world.py)
+            if a.camera_noise == "on":
+                view = add_sensor_noise(view, noise_rng)      # SIMULATION sensor model (see sim/v2/world.py)
             vio = None
             if a.vio_mode == "model":
                 # VIO ERROR MODEL (demo-v4 parameters): true displacement with injected scale, heading and noise

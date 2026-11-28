@@ -25,7 +25,15 @@ WINDOW_S = 2.0
 FC_STALE_S = 2.0               # FC state older than this is no input
 NOMINAL_CAMERA_HZ = 10.0       # SITL camera rate (the truth rate of the simulator)
 NOMINAL_IMU_HZ = 200.0         # IMU rate (sim_imu)
-PARAMS_REQUIRED = {"SIM_GPS1_ENABLE": 0, "GPS1_TYPE": 14, "GPS1_DELAY_MS": 85, "EK3_SRC1_POSZ": 1, "EK3_SRC1_VELZ": 0}
+PARAMS_REQUIRED = {"SIM_GPS1_ENABLE": 0, "GPS1_TYPE": 14, "GPS1_DELAY_MS": 85, "EK3_SRC1_POSZ": 1, "EK3_SRC1_VELZ": 0,
+                   "EK3_SRC1_VELXY": 3}
+
+
+def required_params(velocity: bool = True) -> dict:
+    """The parameters the BIT reads back, for the configuration in use: velocity sent (GPS) or position-only (none)."""
+    p = dict(PARAMS_REQUIRED)
+    p["EK3_SRC1_VELXY"] = 3 if velocity else 0
+    return p
 
 # VPS SITL platform profile: the declared values (labelled DECLARED in the report)
 VPS_SITL_PROFILE = {"platform": "VPS SITL (declared: temperature and power mode have no sensor here)",
@@ -162,7 +170,8 @@ class SupervisorBody(Service):
         self.last_bit = now
         ctx = self._ctx(now)
         rep = run_bit(ctx, route_en=self.route_en, map_dir=self.map_dir, map_key=self.map_key,
-                      required_params=PARAMS_REQUIRED, map_margin_m=self.profile.get("map_margin_m", 500.0))
+                      required_params=required_params(os.environ.get("VNAV_GPS_VELOCITY", "on") != "off"),
+                      map_margin_m=self.profile.get("map_margin_m", 500.0))
         failed = [{"name": c.name, "reason": c.reason, "detail": c.detail} for c in rep.checks if not c.ok]
         self.bit = {"go": rep.go, "failed": failed, "platform": self.profile["platform"],
                     "declared": ["temp_c", "power_mode", "dem_present", "map_margin_m"]}

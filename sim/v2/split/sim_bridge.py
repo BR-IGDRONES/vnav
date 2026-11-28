@@ -13,6 +13,15 @@ from services.common.service import Service
 from vnav_core.frames import LocalENU
 
 HOME = (-35.363261, 149.165230, 584.0)
+
+def run_home(default):
+    """The run's home (lat, lon, alt): VNAV_HOME='lat,lon,alt' set by the launcher; default keeps the synthetic run."""
+    import os as _os
+    raw = _os.environ.get("VNAV_HOME")
+    if not raw:
+        return default
+    lat, lon, alt = (float(x) for x in raw.split(","))
+    return (lat, lon, alt)
 MSG_SIM_STATE = 108
 MSG_GLOBAL_POSITION_INT = 33
 
@@ -20,7 +29,8 @@ MSG_GLOBAL_POSITION_INT = 33
 class SimBridgeBody(Service):
     name = "sim"
 
-    def __init__(self, link, home=HOME):
+    def __init__(self, link, home=None):
+        home = run_home(HOME) if home is None else home
         super().__init__()
         self.link = link
         self.enu = LocalENU(home[0], home[1], home[2])

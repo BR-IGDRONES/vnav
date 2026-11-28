@@ -12,6 +12,15 @@ import sys
 import time
 
 HOME = (-35.363261, 149.165230, 584.0)
+
+def run_home(default):
+    """The run's home (lat, lon, alt): VNAV_HOME='lat,lon,alt' set by the launcher; default keeps the synthetic run."""
+    import os as _os
+    raw = _os.environ.get("VNAV_HOME")
+    if not raw:
+        return default
+    lat, lon, alt = (float(x) for x in raw.split(","))
+    return (lat, lon, alt)
 ROUTE_S1 = [(0.0, 0.0), (60.0, 0.0)]          # one leg, metres east (stage S1: short flight, 40 m, no VPS band)
 ROUTE_S2 = [(0.0, 0.0), (300.0, 0.0), (300.0, 200.0), (0.0, 200.0), (0.0, 0.0)]   # the reference route (sim/v2/live.py)
 SPEED = 5.0
@@ -38,7 +47,8 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     from pymavlink import mavutil
     from vnav_core.frames import LocalENU
     mavutil.set_dialect("ardupilotmega")
-    enu = LocalENU(HOME[0], HOME[1], HOME[2])
+    _h = run_home(HOME)
+    enu = LocalENU(_h[0], _h[1], _h[2])
     res = {"stage": "S1", "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "VIO ERROR MODEL",
                                      "split processes (D-026)", "not a flight result"], "cruise_agl_m": cruise_agl}
     from services.common.identity import GROUND, resolve

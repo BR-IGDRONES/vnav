@@ -70,4 +70,4 @@ class TestPendingIsAStatusReason(unittest.TestCase):
     def test_pending_is_a_known_reason_and_a_status_can_be_built(self):
         from services.common.health import REASONS, Health, Status
         self.assertIn("PENDING", REASONS)
-        Status("vps", Health.OK, "PENDING")
+        Status("vps", Health.DEGRADED, "PENDING")      # an OK status carries no reason; PENDING is DEGRADED (not a failure)

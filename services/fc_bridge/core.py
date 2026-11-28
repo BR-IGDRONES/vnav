@@ -134,10 +134,11 @@ def now_unix() -> float:
     return time.time()
 
 
-def sign_mavlink_link(m, key: bytes, mavutil, link_id: int = 0) -> None:
+def sign_mavlink_link(m, key: bytes, mavutil, link_id: int = 0, provision: bool = False) -> None:
     """MAVLink 2 signing on one connection. Once the autopilot holds a signing key, it rejects UNSIGNED commands on every
     link, so every client that sends commands must sign (measured on SITL 4.7.3, D-026)."""
     import time as _t
     tkey = int((_t.time() - 1420070400) * 1e5)
-    m.mav.setup_signing_send(m.target_system, m.target_component, list(key), tkey)
+    if provision:                                   # ground step only (operator procedure, provision.py): never at normal start
+        m.mav.setup_signing_send(m.target_system, m.target_component, list(key), tkey)
     m.setup_signing(bytearray(key), initial_timestamp=tkey, link_id=link_id)

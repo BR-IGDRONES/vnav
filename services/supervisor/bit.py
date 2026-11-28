@@ -127,6 +127,9 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
     sig = _get(ctx, "signing")
     _check(rep, "signing_key", None if sig is None else sig.get("signed_ack"),
            lambda ok: ok is True, "KEY_MISMATCH", "signed command acknowledged by the autopilot")
+    # the companion must be on a non-zero channel (TELEM2 on the aircraft). Channel 0 is USB, which accepts bad signatures.
+    chan = _get(ctx, "link", "channel")
+    _check(rep, "companion_channel", chan, lambda c: c >= 1, "CHANNEL_ZERO", f"companion link channel: {chan}")
     # exactly one MAVLink client on the flight link: the companion. Anything else is refused before arming.
     clients = _get(ctx, "fc", "clients")
     _check(rep, "single_fc_client", clients, lambda n: n == 1, "UNEXPECTED_CLIENT",

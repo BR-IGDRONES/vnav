@@ -10,6 +10,7 @@ is still checked against its limit.
 from __future__ import annotations
 
 import collections
+import os
 import shutil
 import subprocess
 import time
@@ -125,6 +126,8 @@ class SupervisorBody(Service):
         # (measured 28 Nov 2026: the no-FC fault kept the last heartbeat and passed the link check)
         if self.fc is not None and now - self.fc[1] > FC_STALE_S:
             self.fc = None
+        ch = os.environ.get("VNAV_FC_CHANNEL")           # 0 = USB (not allowed in flight); missing = no input
+        ctx["link"] = {"channel": int(ch) if ch is not None else None}
         if self.fc is not None:
             f, t_rx = self.fc
             fc = {"heartbeat_age_s": f.get("hb_age_s"), "timesync_rtt_ms": f.get("timesync_rtt_ms"),

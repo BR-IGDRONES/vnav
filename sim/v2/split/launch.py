@@ -137,10 +137,13 @@ def main() -> int:
         os.makedirs(d, exist_ok=True)
     env = {"VNAV_RUN_ID": a.tag, "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
-           "VNAV_FC_URL": "tcp:127.0.0.1:5760", "VNAV_SIGN_PROBE_URL": "tcp:127.0.0.1:5763", "VNAV_SIM_URL": "tcp:127.0.0.1:5762",
+           # SITL wiring (mirrors the aircraft): serial 0 = simulator (clock), serial 1 = companion (channel 1, TELEM2 on the
+           # aircraft), serial 2 = ground station and signing probe. Channel 0 is never the companion (BIT CHANNEL_ZERO).
+           "VNAV_FC_URL": "tcp:127.0.0.1:5762", "VNAV_FC_CHANNEL": "1", "VNAV_SIGN_PROBE_URL": "tcp:127.0.0.1:5763",
+           "VNAV_SIM_URL": "tcp:127.0.0.1:5760",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
            "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2",
-           "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": "5760", "VNAV_WEB_PORT": "5790",
+           "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": "5762", "VNAV_WEB_PORT": "5790",
            "VNAV_GPS_STOP_FLAG": os.path.join(a.out, "gps_stop.flag"), "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
            "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "VNAV_WAIT_RECORDER": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
     sitl_unit = f"vnav-{a.tag}-sitl"
@@ -180,8 +183,15 @@ def main() -> int:
         systemd_run(sitl_unit, [BIN, "-S", "--model", "+", "--speedup", "1", "--home",
                                 f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", defaults, "-w", "-I0"],
                     {}, sitl_dir)
-        # fc_bridge owns port 1 and stays connected: SITL opens ports 2 and 3 only after that link is up
-        # No socket probes on any SITL port: a probe connects and closes, and SITL's clock stops until a client holds port 1.
+        # Key provisioning (ground step): the autopilot must hold the expected key BEFORE any signed traffic. The correct key is
+        # always provisioned; the signing fault gives the companion a wrong key, so the probe must refuse it.
+        prov = subprocess.run([PY, "-m", "sim.v2.split.provision", "--url", "tcp:127.0.0.1:5760", "--key-file", KEY_FILE],
+                              cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])},
+                              capture_output=True, text=True, timeout=200)
+        result["provisioned"] = prov.returncode == 0
+        if prov.returncode != 0:
+            raise RuntimeError("key provisioning failed: " + prov.stderr[-300:])
+        # SITL serial 0 (the simulator) connects next; the companion on serial 1 starts after it
         order = sorted(STAGES[a.stage], key=lambda sm: 0 if sm[0] == "fcbridge" else 1)
         for suffix, module in order:
             unit = f"vnav-{a.tag}-{suffix}"
@@ -189,7 +199,7 @@ def main() -> int:
             systemd_run(unit, [PY, "-m", module], env, ROOT)
             time.sleep(4.0)                              # fc_bridge connects and must stay connected
             if suffix == "fcbridge" and "active" != unit_state(unit).lower():
-                raise RuntimeError("fc_bridge did not stay connected to SITL port 5760")
+                raise RuntimeError("fc_bridge did not stay connected to SITL port 5762")
         if a.fault in ("camera", "imu", "no_fc", "service"):
             victim = {"camera": "simcam", "imu": "simimu", "no_fc": "fcbridge", "service": "vps"}[a.fault]
             subprocess.run(["systemctl", "--user", "stop", f"vnav-{a.tag}-{victim}"], capture_output=True, text=True)
@@ -197,7 +207,7 @@ def main() -> int:
             extra = f"vnav-{a.tag}-extra"
             units.append(extra)
             systemd_run(extra, [PY, "-c", "import time,os;os.environ['MAVLINK20']='1';from pymavlink import mavutil;"
-                        "m=mavutil.mavlink_connection('tcp:127.0.0.1:5760',source_system=77,source_component=190);"
+                        "m=mavutil.mavlink_connection('tcp:127.0.0.1:5762',source_system=77,source_component=190);"
                         f"time.sleep({max(a.bit_only, 30.0) + 30.0})"], env, ROOT)
         if a.bit_only > 0:
             time.sleep(a.bit_only)

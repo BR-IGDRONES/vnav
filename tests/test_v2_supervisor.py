@@ -59,6 +59,7 @@ def healthy_bus(now_msgs=None):
 
 class TestSupervisorBit(unittest.TestCase):
     def setUp(self):
+        os.environ["VNAV_FC_CHANNEL"] = "1"            # the companion on a non-zero channel (TELEM2 / SITL serial 1)
         self.d = tempfile.mkdtemp(prefix="vnav-sup-map-")
         make_package(self.d)
         self.body = SupervisorBody(self.d, KEY, ROUTE, log_dir=self.d, fc_port=None)
@@ -68,6 +69,7 @@ class TestSupervisorBit(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.d, ignore_errors=True)
+        os.environ.pop("VNAV_FC_CHANNEL", None)
 
     def run_once(self, msgs, clients=1):
         import services.supervisor.runner as sr

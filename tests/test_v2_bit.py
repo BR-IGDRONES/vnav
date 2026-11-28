@@ -37,6 +37,7 @@ def healthy():
         "system": {"temp_c": 55.0, "power_mode": "MAXN"},
         "fc": {"timesync_rtt_ms": 4.0, "heartbeat_age_s": 0.2, "params": dict(PARAMS), "clients": 1},
         "gps": {"fc_fix_type": 3, "fc_sats": 10, "sent_fix_type": 3, "sent_sats": 10},
+        "link": {"channel": 1},
         "signing": {"signed_ack": True},
         "services": {n: "OK" for n in ("capture", "imu", "vio", "vps", "fusion", "fc_bridge", "map")},
     }
@@ -125,6 +126,11 @@ class TestPreflightBit(unittest.TestCase):
         ctx = healthy()
         ctx["fc"]["clients"] = 2
         self.assertEqual(self.failed(self.run_with(ctx)), {"single_fc_client": "UNEXPECTED_CLIENT"})
+
+    def test_companion_on_channel_zero_is_no_go(self):
+        ctx = healthy()
+        ctx["link"] = {"channel": 0}
+        self.assertEqual(self.failed(self.run_with(ctx)), {"companion_channel": "CHANNEL_ZERO"})
 
     def test_missing_gps_comparison_is_no_input(self):
         ctx = healthy()

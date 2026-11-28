@@ -282,6 +282,14 @@ Question: why does OpenVINS's static initialiser see fewer than 15 features ("no
 NOT YET CHECKED: the tracker's own per-frame counts (set OpenVINS verbosity to DEBUG and read the tracked-feature counts and KLT survival per frame); the feature database update during the window; whether the frame timestamps (track_frequency 21 Hz against 20 Hz frames) skip frames inside the initialiser. The initialiser also needs the features to persist across the window (compute_disparity over the feature database), which the per-frame counts would show.
 Status: OpenVINS does not yet initialise on the simulated frames. No OpenVINS gate result. The next step is the DEBUG per-frame tracker count, not another flight.
 
+## OpenVINS sanity check (28 Nov 2026): the build is fine; the fault is in our feeding; OPEN ITEM
+- Built OpenVINS's own simulator (`run_simulation`, ov_msckf/build, nice -n 10, make -j2): built, 0 errors.
+- Ran it on its bundled config (config/rpng_sim/estimator_config.yaml), unmodified, from a workspace layout `OpenVINS-ws/src/open_vins` (the trajectory data path): exit 0, 2,917 estimator updates printed, and ZERO "not enough feats" warnings. The estimator initialised and tracked. Log: /srv/victim/OpenVINS/run_sim_upstream.log.
+- Conclusion: the build and the estimator are sound. The fault is in how our bridge feeds it. The upstream simulator uses feature points, not images, so it does not test the image path or our time base.
+- Checked so far: image size and bytes (match: 400 x 640); features in the frames (present); mask (zero = no mask, as upstream ROS); grid (fine).
+- Not yet checked: the timestamp order of frames and IMU (camera times from the SITL truth time base with 10 Hz steps and duplicates; IMU samples on a 200 Hz grid from the same base, fed up to the newest truth); the tracker's per-frame counts (DEBUG verbosity).
+- Hour limit reached. OpenVINS is an OPEN ITEM with this evidence. Its next step, if pursued: the per-frame tracker counts and the timestamp order on a recorded flight, using the bridge log.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

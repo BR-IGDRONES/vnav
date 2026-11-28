@@ -1,0 +1,114 @@
+"""VIO core, IMU-aided rotation (Session 2, algorithm A5). Same output type as services/vio/core.py.
+
+Per frame pair (prev, cur):
+  1. Rotation from the IMU, not from the image: the body rotation between the two frames is integrated from
+     the gyro samples in the interval, bias removed. Only the INCREMENT is needed, not the absolute attitude.
+  2. Derotation: a pure camera rotation with body increment dR moves an image point by the homography
+         H = K M dR^T M^T K^-1,   M = body -> camera axes (nadir camera: x = body right, y = -body forward, z = down).
+     Tracked points are predicted with H; the residual is the translational flow.
+  3. Range-aided scale: metres per pixel = AGL / f_px. Same conversion as core.py.
+
+Gyro bias: the mean gyro output while the vehicle is on the ground (static), frozen after take-off.
+The residual bias error after the static estimate is part of the stated error budget.
+If no IMU interval is supplied the function reports NO_IMU; no IMU output is invented here.
+"""
+from __future__ import annotations
+
+import math
+
+import cv2
+import numpy as np
+
+from services.vio.core import VioOut, VioParams
+
+M_CAM = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])   # body -> camera axes
+
+
+def rodrigues(w: np.ndarray) -> np.ndarray:
+    """Rotation matrix for the rotation vector w (rad)."""
+    th = float(np.linalg.norm(w))
+    if th < 1e-12:
+        return np.eye(3)
+    k = w / th
+    K = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
+    return np.eye(3) + math.sin(th) * K + (1.0 - math.cos(th)) * (K @ K)
+
+
+def delta_rotation(gyro: np.ndarray, dt: float, bias: np.ndarray) -> np.ndarray:
+    """Body rotation increment from gyro samples (N x 3, rad/s), bias removed, one step per sample.
+    Returns dR with R_2 = R_1 @ dR (body increment)."""
+    dR = np.eye(3)
+    for w in np.asarray(gyro, dtype=float):
+        dR = dR @ rodrigues((w - bias) * dt)
+    return dR
+
+
+def K_matrix(f_px: float, w_px: int, h_px: int) -> np.ndarray:
+    return np.array([[f_px, 0.0, w_px / 2.0], [0.0, f_px, h_px / 2.0], [0.0, 0.0, 1.0]])
+
+
+def rotation_homography(dR: np.ndarray, f_px: float, w_px: int, h_px: int) -> np.ndarray:
+    """Pixel-to-pixel homography of a pure camera rotation with body increment dR."""
+    K = K_matrix(f_px, w_px, h_px)
+    return K @ M_CAM @ dR.T @ M_CAM.T @ np.linalg.inv(K)
+
+
+class GyroBias:
+    """Running mean of the gyro while static. Frozen as soon as the vehicle is airborne."""
+
+    def __init__(self):
+        self.sum = np.zeros(3)
+        self.n = 0
+        self.frozen = False
+
+    def feed_static(self, gyro: np.ndarray):
+        if not self.frozen:
+            self.sum += np.asarray(gyro, dtype=float)
+            self.n += 1
+
+    def freeze(self):
+        self.frozen = True
+
+    @property
+    def bias(self) -> np.ndarray:
+        return self.sum / self.n if self.n > 0 else np.zeros(3)
+
+
+def flow_displacement_imu(prev: np.ndarray, cur: np.ndarray, agl_m: float, f_px: float, north_up_yaw_rad: float,
+                          p: VioParams, dR: np.ndarray | None) -> VioOut:
+    """Translational flow after removing the IMU-integrated camera rotation. dR is the body rotation increment
+    between prev and cur (None: no IMU for this interval, reported as NO_IMU)."""
+    if not (math.isfinite(agl_m) and agl_m > 0 and math.isfinite(f_px) and f_px > 0):
+        return VioOut(False, "DEGRADED", "ENVELOPE", 0.0, 0.0, 0)
+    if dR is None or not np.all(np.isfinite(dR)):
+        return VioOut(False, "DEGRADED", "NO_IMU", 0.0, 0.0, 0)
+    pts = cv2.goodFeaturesToTrack(prev, maxCorners=p.max_points, qualityLevel=0.01, minDistance=7)
+    if pts is None or len(pts) < p.min_features:
+        return VioOut(False, "DEGRADED", "FEATURES_LOW", 0.0, 0.0, 0 if pts is None else len(pts))
+    lk = dict(winSize=(31, 31), maxLevel=5)
+    nxt, st, _ = cv2.calcOpticalFlowPyrLK(prev, cur, pts, None, **lk)
+    back, st2, _ = cv2.calcOpticalFlowPyrLK(cur, prev, nxt, None, **lk)
+    ok = (st.reshape(-1) == 1) & (st2.reshape(-1) == 1)
+    fb = np.linalg.norm((pts - back).reshape(-1, 2), axis=1)
+    ok &= fb < p.max_fb_err_px
+    p0 = pts.reshape(-1, 2)[ok]
+    p1 = nxt.reshape(-1, 2)[ok]
+    n = int(len(p0))
+    if n < p.min_features:
+        return VioOut(False, "DEGRADED", "FEATURES_LOW", 0.0, 0.0, n)
+    h, w = prev.shape[:2]
+    H = rotation_homography(dR, f_px, w, h)
+    ph = np.hstack([p0, np.ones((n, 1))]) @ H.T
+    pred = ph[:, :2] / ph[:, 2:3]
+    resid = p1 - pred                                   # translational part of the flow, pixels
+    flow = np.median(resid, axis=0)
+    if not np.all(np.isfinite(flow)) or np.linalg.norm(flow) > p.max_flow_px:
+        return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, n)
+    m_per_px = agl_m / f_px
+    dx, dy = float(flow[0]), float(flow[1])
+    c, s = math.cos(north_up_yaw_rad), math.sin(north_up_yaw_rad)
+    de_img = -dx * m_per_px
+    dn_img = dy * m_per_px
+    de = c * de_img - s * dn_img
+    dn = s * de_img + c * dn_img
+    return VioOut(True, "OK", "NONE", de, dn, n)

@@ -35,3 +35,7 @@ on every launcher; truth criteria (SR-42) on every flight; no tag moves; no edit
 - 28 Nov 2026 (4-hour integration block): SIMULATOR NOT READY. Terrain world built and loads; SITL JSON ports are set inside the lane
   (5790/5791); the vehicle, the lockstep SITL run, the camera bridge and the nominal flight are not done. Do not start on the simulator
   until a line "SIMULATOR READY" with the exact launch command appears in this file.
+
+- 28 Nov 2026, later: the simulator is still NOT READY. The vehicle and camera are in the terrain world and the lane guard passes;
+  SITL does not yet receive the simulator's sensor packets (see docs/gazebo_feasibility.md section 6). Integration stopped at a
+  permission denial; the owner decides how to proceed.

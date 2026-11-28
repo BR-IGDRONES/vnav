@@ -48,3 +48,20 @@ renderer is ogre2 (`render_engine` ogre2 in the world).
 - NOT DONE: the vehicle with the ArduPilot JSON plugin and its camera and rangefinder; SITL in lockstep with Gazebo; the camera bridge
   into the capture frame ring; the IMU path; one nominal split flight in the simulator; the real-time factor of the full system; the
   re-tests of the reference-harness landing defect and of A7. The simulator is NOT READY.
+
+
+## 6. Integration progress and the stop (28 Nov 2026, four-hour block)
+- Done: the lane guard passes on ports 5790 and 5791 (`sim.v2.split.lanes.assert_lane`). The vehicle (iris with the ArduPilot plugin,
+  a copy in `/srv/victim/scratch-golden/gz/models`) with a downward camera at 1280 x 800 and 20 Hz is in the terrain world
+  (`world_vehicle.sdf`), and the world loads headless with zero errors. SITL home is the crop centre (28.4676140, 77.5030149,
+  200.12 m), vehicle start 16.66 m above the terrain base.
+- Not working yet: SITL in JSON mode reports "No JSON sensor message received, resending servos". The simulator plugin does not
+  deliver sensor packets to SITL on the lane ports 5790/5791 (the plugin's port settings are the open question: its `fdm_port_out` is
+  deprecated and the connection is auto-detected). SITL's serial-0 port (5760) therefore has no heartbeat yet.
+- Stopped on a permission denial: the sandbox refused a command that stops the earlier gz and SITL test processes (the first
+  simulator is PID in `/srv/victim/sitl_work/gz-lock1/gz.pid`, SITL in `.../sitl.pid`; both are still running) and then restarts
+  the test on the stock JSON ports. That restart is the next diagnostic. It needs the owner's permission to stop those processes,
+  or the owner may stop them by name.
+- Still to do after the handshake: the camera bridge into the capture frame ring (Gazebo topic to FrameRing, sensor timestamp, frame
+  number, exposure), the IMU path through the autopilot, the nominal split flight with the error-model VIO and truth criteria, the
+  full-system real-time factor, and the landing-defect and A7 re-tests. Simulator not ready.

@@ -113,3 +113,12 @@ Compared: `ref-defaults-s7` (passes: GPS sent, disarm at 430 s) and `bisect2-sho
 - Item 6 (field recording mode and guides): NOT done. The recorder for raw frames, IMU at 200 Hz, GPS, rangefinder and FC dataflash
   time sync is not written; the two guides are not written. Owner: Session 1 next round; phase FIELD (SITL test of the recorder SIM).
 - Item 3 (A7 memory): wired, OFF by default, the flight fails the truth criteria (see the A7 record).
+
+## M. Round of 28 Nov 2026 (items 1 to 3 of the last round)
+- Correction to the milestone-2 tag message (not moved, tags are not changed): it says our own 3,300 m retries topped out near 2,700 m
+  or reached cruise without fixes. The last retry (`alt3300-s2-fu-c`, `--wp-spd-up 1000`) reached 3,300.2 m, with accepted fixes from
+  2,900.5 m (366 ticks with a fix in the raw record), zero protection-level violations on 16,314 published ticks, max error 20.4 m,
+  route deviation 60 m. It was stopped by name during LAND. Session 3's run is the verification cited in the tag.
+- A7 split-path north error: diagnosed, not fixed (phase2_gate.md). Owner Session 2 (rectification). Phase SIM.
+- Failure matrix (item 1): see `docs/requirements.md` section 9 for each row's status and the fault runs listed in phase2_gate.md.
+- Field recording (item 2): library and SITL-tested quality check; guides written; not a running service; not flown. Phase FIELD.

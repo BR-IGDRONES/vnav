@@ -201,3 +201,28 @@ def test_rectified_frames_remove_constant_tilt_scale_and_heading():
     res = flow_displacement(prev, cur, AGL, F, 0.0, VioParams(min_features=20))
     assert res.ok, res.reason
     assert abs(res.de_m - dE) < 0.02 and abs(res.dn_m - dN) < 0.02
+
+
+def test_chained_reference_cancels_absolute_error_and_frame_fc_noise():
+    """Spec: absolute attitude error 1 deg plus frame-to-frame FC noise 0.5 deg must still give the true displacement
+    within 0.02 m (per-frame FC rectification gives errors of up to 1.6 m under the same noise)."""
+    from attitude_render import render_attitude_crop
+    from services.vio.imu_aided import rectify_pair_chained, rodrigues
+    big = _texture(seed=11, h=800, w=1280)
+    rng = np.random.default_rng(5)
+    Rp = _rot(0.0, 10.0, 66.0)
+    dR = rodrigues(np.radians([0.0, 0.0, 0.2]) * 0.1)        # true body increment for this tick
+    Rc = Rp @ dR
+    dE, dN = 0.3, -0.2
+    dx, dy = -dE / M_PER_PX, dN / M_PER_PX
+    prev = render_attitude_crop(big, Rp, F, (400, 640))
+    cur = render_attitude_crop(_shift(big, dx, dy), Rc, F, (400, 640))
+    E = rodrigues(np.radians(1.0) * np.array([0.6, 0.8, 0.0]))            # constant absolute error: 1 deg
+    for _ in range(8):
+        N = rodrigues(np.radians(0.5) * rng.normal(size=3) / np.sqrt(3))  # frame-to-frame FC noise: 0.5 deg
+        R_prev_fc = Rp @ E @ N
+        p, c = rectify_pair_chained(prev, R_prev_fc, cur, dR, F)
+        assert p is not None
+        res = flow_displacement(p, c, AGL, F, 0.0, VioParams(min_features=20))
+        assert res.ok, res.reason
+        assert abs(res.de_m - dE) < 0.02 and abs(res.dn_m - dN) < 0.02, (res.de_m, res.dn_m)

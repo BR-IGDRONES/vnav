@@ -107,6 +107,8 @@ _att_hist: list = []           # (time_boot_s, roll, pitch, yaw) from the autopi
 _att_req = {"sent": False}
 BIG_HW = (800, 1280)           # nadir canvas larger than the camera frame, so tilted frames have valid content
 _frame_Rfc: list = []          # FC absolute attitude per frame (used by the fcrect variant)
+_frame_Rtruth: list = []       # truth attitude per frame (ORACLE rectification diagnostic only)
+RECT_ATT = "fc"                # fc: FC attitude (default); truth: ORACLE diagnostic only
 _att_stats = {"fc_frames": 0, "no_fc_frames": 0, "max_stale_s": 0.0, "truth_frames": 0}
 
 
@@ -153,6 +155,7 @@ def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighti
         view = big[(BIG_HW[0] - size[0]) // 2:(BIG_HW[0] + size[0]) // 2,
                    (BIG_HW[1] - size[1]) // 2:(BIG_HW[1] + size[1]) // 2].copy()
     _frame_Rfc.append(_fc_R(t))           # the estimator's absolute attitude for this frame (autopilot ATTITUDE)
+    _frame_Rtruth.append(R)               # truth, kept for the oracle diagnostic only
     # attitude available to the estimator for the VPS rectification: the autopilot's (default) or truth (diagnostic)
     if VPS_ATT == "truth":
         R_v = R
@@ -178,9 +181,10 @@ def _flow(prev, cur, agl, f_px, yaw, p):
         return _orig_flow(prev, cur, agl, f_px, yaw, p)
     if VARIANT == "fcrect":
         from services.vio.core import VioOut
-        if len(_frame_Rfc) < 2 or _frame_Rfc[-1] is None or _frame_Rfc[-2] is None:
+        Rlist = _frame_Rtruth if RECT_ATT == "truth" else _frame_Rfc
+        if len(Rlist) < 2 or Rlist[-1] is None or Rlist[-2] is None:
             return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
-        pr, cr = rectify_pair_crop(prev, _frame_Rfc[-2], cur, _frame_Rfc[-1], f_px)
+        pr, cr = rectify_pair_crop(prev, Rlist[-2], cur, Rlist[-1], f_px)
         if pr is None:
             return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
         _stats["imu_frames"] += 1                       # counts rectified pairs for this variant
@@ -235,6 +239,13 @@ def _match_rectified(self, q, win):
 
 def main():
     global VARIANT, _orig_match, VPS_ATT, ROT_SRC
+    global RECT_ATT
+    if "--rect-attitude" in sys.argv:
+        k = sys.argv.index("--rect-attitude")
+        RECT_ATT = sys.argv[k + 1]
+        del sys.argv[k:k + 2]
+    if RECT_ATT not in ("fc", "truth"):
+        raise SystemExit("--rect-attitude must be fc or truth")
     if "--rotation-source" in sys.argv:
         k = sys.argv.index("--rotation-source")
         ROT_SRC = sys.argv[k + 1]
@@ -289,6 +300,9 @@ def main():
             else:
                 r["vps_input"] = "rectified to nadir before SIFT; attitude = TRUTH (DIAGNOSTIC ONLY, not for claims)"
             r["rotation_source"] = ROT_SRC
+            r["rect_attitude"] = RECT_ATT
+            if RECT_ATT == "truth":
+                r["rect_attitude_note"] = "ORACLE DIAGNOSTIC: fcrect rectification with TRUE attitude; not an honest result"
             if ROT_SRC == "truth":
                 r["rotation_source_note"] = "ORACLE DIAGNOSTIC: between-frame rotation from true SIM_STATE attitude; not an honest result"
             r["vps_attitude_source"] = VPS_ATT

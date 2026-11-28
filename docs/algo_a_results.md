@@ -133,6 +133,18 @@ New: `services/vio/a1_geometry.py`, `tests/test_algo_a_a1_geometry.py` (4 tests,
 - Tests (synthetic fixture, same camera-axes convention as the code): clean matches recover a 1.5 deg boresight within 0.1 deg; 40 % mismatched map points still recover it within 0.1 deg with at least 55 % inliers; grazing matches are rejected (no fix); rough-terrain matches are removed before the fit.
 - NOT done: the flight gate (honest 1.5 deg boresight flight with zero EKF failsafes and zero wrong fixes). It depends on the A5 chain, which is open.
 
+## Oracle rectification flight and frame-noise hypothesis (28 Nov 2026): REFUTED
+Run `fcrect_oracle_rect_s7`: fcrect with the TRUE attitude for rectification (labelled ORACLE diagnostic, not an honest result). Result: 1 EKF failsafe; VPS 19 of 22 accepted; disarm 243 s.
+Scale (cruise, AGL >= 25 m), compared with the FC-rectified run:
+| Run | Pooled vector scale | Median |m|/|t| (steps > 0.1 m) | Angle error median, IQR |
+|---|---|---|---|
+| fcrect (FC attitude) | 0.747 | 0.717 | -3.8 deg, -34.0 to +56.2 |
+| fcrect ORACLE (true attitude) | 0.290 | 0.160 | -1.3 deg, -29.1 to +40.3 |
+Reading: the hypothesis that per-frame FC attitude noise causes the shortfall (and the direction spread) is REFUTED. With the true attitude the scale is worse, and the direction spread is still wide. Frame-to-frame attitude noise is not the cause.
+Offline check of the estimator with the flight's exact render path (boresight 1.5, big-canvas attitude crop, true rectification, pitch 10, heading 66, AGL 160): flow ratio 1.039 (0.05 m), 0.979 (0.10 m), 1.015 (0.20 m), 0.994 (0.50 m). The pipeline is exact offline at all flight step sizes.
+Open: the offline result is exact and the in-flight oracle is not (0.16 to 0.29). The untested suspect is the frame-to-truth pairing inside the live loop (the frame and truth samples used for each tick). Next check, if A5 is resumed: log the render truth (e, n, R) per frame alongside the flow and test the pairing directly.
+Chained-reference design (rectify_pair_chained): unit test passes (absolute error 1 deg plus frame noise 0.5 deg: displacement within 0.02 m). It is NOT flown yet; the flight test waits on the open pairing check, since the oracle run shows an error that the rectification design does not explain.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

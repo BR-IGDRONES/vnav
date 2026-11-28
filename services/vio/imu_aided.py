@@ -110,6 +110,17 @@ def rectify_pair_crop(prev_img, R_prev, cur_img, R_cur, f_px: float, min_px: int
     cur_r = rectify_to_nadir(cur_img, R_cur, f_px)[y0:y1, x0:x1]
     return prev_r, cur_r
 
+def rectify_pair_chained(prev_img, R_prev_fc, cur_img, dR_gyro, f_px: float, min_px: int = 96):
+    """Hybrid reference for a frame pair. Frame k-1 is rectified with its FC absolute attitude R_prev_fc. Frame k is
+    rectified with the SAME reference chained through the gyro increment: R_prev_fc @ dR_gyro (body increment from
+    k-1 to k). The absolute attitude error and the FC noise of frame k-1 then appear in both frames and cancel; only
+    the gyro increment error remains. (Rectifying frame k with its own FC sample instead leaves that sample's noise
+    in one frame only: at 160 m, 0.5 deg of noise gives about 1.4 m of false translation per frame.)
+    Returns (prev_crop, cur_crop) or (None, None)."""
+    R_cur_ref = R_prev_fc @ dR_gyro
+    return rectify_pair_crop(prev_img, R_prev_fc, cur_img, R_cur_ref, f_px, min_px)
+
+
 class GyroBias:
     """Running mean of the gyro while static. Frozen as soon as the vehicle is airborne."""
 

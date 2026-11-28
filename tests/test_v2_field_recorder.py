@@ -1,6 +1,11 @@
 """Field recording mode (Session 1, 28 Nov 2026): lossless frames with their timestamps, one clock, and the post-landing quality check.
 SITL test only: synthetic streams with the SITL-like rates; the real sensor rates are measured on the Jetson."""
-import json, os, shutil, sys, tempfile, unittest
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
 import numpy as np
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)

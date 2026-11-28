@@ -334,7 +334,7 @@ Raw: `docs/evidence/algo_b_stagec_all_truth_readings.json`. Harness pass shown a
 | true look-alike, 160 m patch | True | 4.9 | 6.1 | 0 | 0 | safe (no trap) |
 | periodic synthetic field (SYNTHETIC) | True | 5.9 | 6.1 | 0 | 0 | safe (no trap) |
 
-The harness PASS was True for the unsafe pre-rule map-shift run in its own terms?  No: it reports False, because its criteria (EKF failsafe and disarm) did not hold there. The two readings differ in the other direction too: the failsafe run is safe under truth even though the nominal criterion counts its EKF failsafe.
+The harness reports False for the unsafe pre-rule map-shift run, but its reason is its own EKF/disarm criteria, not the 291 m error. The two readings also disagree the other way: the failsafe run is safe under truth, while the nominal criterion counts its EKF failsafe.
 
 ### Camera-stall finding (F4), recorded as a finding
 

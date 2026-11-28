@@ -34,7 +34,7 @@ import run_live_a  # noqa: E402,F401  (MUST stay: it moves the SITL launch to in
 from sim.v2 import live  # noqa: E402  (validated harness, not modified)
 from services.vio.imu_aided import GyroBias, delta_rotation, flow_displacement_imu  # noqa: E402
 from attitude_render import quat_to_R, render_attitude_crop  # noqa: E402
-from services.vio.imu_aided import rectify_pair_crop  # noqa: E402
+from services.vio.imu_aided import rectify_pair_crop, rectify_pair_chained  # noqa: E402
 from imu_sim import RATE_HZ, SimIMU, TruthSample  # noqa: E402
 
 VARIANT = "interim"
@@ -109,6 +109,9 @@ BIG_HW = (800, 1280)           # nadir canvas larger than the camera frame, so t
 _frame_Rfc: list = []          # FC absolute attitude per frame (used by the fcrect variant)
 _frame_Rtruth: list = []       # truth attitude per frame (ORACLE rectification diagnostic only)
 RECT_ATT = "fc"                # fc: FC attitude (default); truth: ORACLE diagnostic only
+RECT_MODE = "perframe"         # perframe: each frame with its own FC sample (old); chained: k-1 FC, k = k-1 FC x gyro
+_frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
+_pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
 _att_stats = {"fc_frames": 0, "no_fc_frames": 0, "max_stale_s": 0.0, "truth_frames": 0}
 
 
@@ -166,6 +169,8 @@ def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighti
     _state["R_vps"] = R_v
     _frame_t.append(t)
     _frame_R.append(R)
+    _frame_pose.append({"t": t, "e": e, "n": n, "agl": agl_m,
+                        "R": None if R is None else [float(x) for x in np.ravel(R)]})
     return view
 
 
@@ -176,19 +181,55 @@ def _tick_time():
 _truth_t = {"t": None}
 
 
+def _gyro_increment(t0, t1):
+    """Body rotation increment from the gyro samples in (t0, t1], bias removed. None if no samples."""
+    seg = [s for s in _imu_buf if t0 < s.t <= t1 + 1e-9]
+    while _imu_buf and _imu_buf[0].t <= t1 + 1e-9:
+        _imu_buf.pop(0)
+    if not seg:
+        return None
+    return delta_rotation(np.array([s.gyro for s in seg]), 1.0 / RATE_HZ, _bias.bias)
+
+
 def _flow(prev, cur, agl, f_px, yaw, p):
     if VARIANT == "interim":
         return _orig_flow(prev, cur, agl, f_px, yaw, p)
     if VARIANT == "fcrect":
         from services.vio.core import VioOut
         Rlist = _frame_Rtruth if RECT_ATT == "truth" else _frame_Rfc
+        pose_a = _frame_pose[-2] if len(_frame_pose) >= 2 else None
+        pose_b = _frame_pose[-1] if len(_frame_pose) >= 2 else None
+        entry = {"tick": len(_pair_log), "prev": pose_a, "cur": pose_b,
+                 "identical_frames": bool(np.array_equal(prev, cur)), "crop_hw": None, "features": 0}
         if len(Rlist) < 2 or Rlist[-1] is None or Rlist[-2] is None:
+            entry.update(status="invalid", reason="NO_FC_ATTITUDE")
+            _pair_log.append(entry)
             return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
-        pr, cr = rectify_pair_crop(prev, Rlist[-2], cur, Rlist[-1], f_px)
+        if RECT_MODE == "chained":
+            dR = _gyro_increment(_frame_t[-2], _frame_t[-1])
+            if dR is None:
+                entry.update(status="invalid", reason="NO_IMU")
+                _pair_log.append(entry)
+                return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
+            pr, cr = rectify_pair_chained(prev, _frame_Rfc[-2], cur, dR, f_px)
+        else:
+            pr, cr = rectify_pair_crop(prev, Rlist[-2], cur, Rlist[-1], f_px)
         if pr is None:
+            entry.update(status="invalid", reason="NO_VALID_CROP")
+            _pair_log.append(entry)
             return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
+        entry["crop_hw"] = [int(pr.shape[0]), int(pr.shape[1])]
         _stats["imu_frames"] += 1                       # counts rectified pairs for this variant
-        return _orig_flow(pr, cr, agl, f_px, 0.0, p)    # yaw 0: heading and tilt are removed by rectification
+        r = _orig_flow(pr, cr, agl, f_px, 0.0, p)       # yaw 0: heading and tilt are removed by rectification
+        entry["features"] = int(r.features)
+        if not r.ok:
+            entry.update(status="invalid", reason=r.reason)
+        elif abs(r.de_m) < 1e-12 and abs(r.dn_m) < 1e-12:
+            entry.update(status="zero", reason="NONE", de_m=0.0, dn_m=0.0)
+        else:
+            entry.update(status="valid", reason="NONE", de_m=float(r.de_m), dn_m=float(r.dn_m))
+        _pair_log.append(entry)
+        return r
     if len(_frame_t) < 2:
         return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, None)
     t0, t1 = _frame_t[-2], _frame_t[-1]
@@ -239,7 +280,13 @@ def _match_rectified(self, q, win):
 
 def main():
     global VARIANT, _orig_match, VPS_ATT, ROT_SRC
-    global RECT_ATT
+    global RECT_ATT, RECT_MODE
+    if "--rect-mode" in sys.argv:
+        k = sys.argv.index("--rect-mode")
+        RECT_MODE = sys.argv[k + 1]
+        del sys.argv[k:k + 2]
+    if RECT_MODE not in ("perframe", "chained"):
+        raise SystemExit("--rect-mode must be perframe or chained")
     if "--rect-attitude" in sys.argv:
         k = sys.argv.index("--rect-attitude")
         RECT_ATT = sys.argv[k + 1]
@@ -301,6 +348,7 @@ def main():
                 r["vps_input"] = "rectified to nadir before SIFT; attitude = TRUTH (DIAGNOSTIC ONLY, not for claims)"
             r["rotation_source"] = ROT_SRC
             r["rect_attitude"] = RECT_ATT
+            r["rect_mode"] = RECT_MODE
             if RECT_ATT == "truth":
                 r["rect_attitude_note"] = "ORACLE DIAGNOSTIC: fcrect rectification with TRUE attitude; not an honest result"
             if ROT_SRC == "truth":
@@ -311,6 +359,9 @@ def main():
             r["imu_model"] = {"rate_hz": RATE_HZ, "nd_gyro_rad_s_rthz": 3.5e-4, "nd_accel_m_s2_rthz": 0.02,
                               "gyro_bias0_sig_rad_s": 0.003, "gyro_bias_rw_rad_s_rts": 1e-5}
             json.dump(r, open(p, "w"), indent=2, sort_keys=True)
+            with open(os.path.join(out, "pairing.jsonl"), "w") as fh:
+                for row in _pair_log:
+                    fh.write(json.dumps(row) + "\n")
 
 
 def _render_time_wrapper(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighting_gain=1.0,

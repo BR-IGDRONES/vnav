@@ -145,6 +145,16 @@ Offline check of the estimator with the flight's exact render path (boresight 1.
 Open: the offline result is exact and the in-flight oracle is not (0.16 to 0.29). The untested suspect is the frame-to-truth pairing inside the live loop (the frame and truth samples used for each tick). Next check, if A5 is resumed: log the render truth (e, n, R) per frame alongside the flow and test the pairing directly.
 Chained-reference design (rectify_pair_chained): unit test passes (absolute error 1 deg plus frame noise 0.5 deg: displacement within 0.02 m). It is NOT flown yet; the flight test waits on the open pairing check, since the oracle run shows an error that the rectification design does not explain.
 
+## Pairing check and corrected scale (instrumented fcrect run, 28 Nov 2026)
+Run `fcrect_instr_s7` (FC rectification, per-frame, instrumented). Log per tick: status, reason, crop size, features, identical-frame flag, and both frames' truth poses (`pairing.jsonl`). Analysis: `sim/v2/algo_a/analyse_pairing.py`.
+- Pairing: all 2457 logged pairs match a harness row by truth position (0 unmatched). The frames are scored against the truth they were rendered from. The pairing is correct. (An earlier index-based check gave a false mismatch; it was my alignment, not the pipeline.)
+- Ticks: valid 82.5 %, zero 11.7 %, invalid 5.9 % (FEATURES_LOW 127, NO_VALID_CROP 17).
+- Zero ticks: 287 of 287 have identical frames, and 0 of 287 have truth motion > 0.01 m. The zero status is correct.
+- Truth path in cruise: valid ticks 94.7 %, invalid NO_VALID_CROP 5.3 %, zero 0 %.
+- SCALE CORRECTION: pooled vector scale on VALID cruise ticks is 0.996. The earlier 0.75 (and the "25 % under-measurement") is withdrawn. Across three fcrect runs the same valid-tick pooled statistic gives 1.335, 1.126 and 0.996, so the scale is noisy between runs and is not a stable 25 % shortfall. The estimator's scale is about right.
+- REMAINING SYSTEMATIC ERROR: on valid cruise ticks, the per-step error has a bias of (-0.025, -0.026) m, summing to (-41.7, -42.3) m over the route. The direction error median is -24.8 deg, IQR -48.5 to -6.7 deg. This bias is what accumulates into the estimate drift. Its source is not yet isolated; the chained reference (below) removes the per-frame FC attitude difference, which is the first candidate.
+- Chained-reference flight (`fcrect_chained_s7`, rect-mode chained: frame k-1 with its FC attitude, frame k with that attitude times the gyro increment): in progress when this was recorded.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

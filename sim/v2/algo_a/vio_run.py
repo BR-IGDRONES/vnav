@@ -125,7 +125,10 @@ BOOT_POS_ONLY = False          # True: boot with EK3_SRC1_VELXY NONE (A5 option 
 HOLD = HeadingHold()
 OV_DRIVER = {"ov": None, "align_t": None}
 HPL_K = None                   # A2 protection-level multiplier (None = fusion default 6)
-MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": []}   # A7 flight memory   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
+BORE = {"on": False, "n": 0, "sum": (0.0, 0.0), "c": None, "hist": []}   # A1 online boresight (offset form)
+MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": [],
+       "schedule": False, "reach": 80.0}   # A7 flight memory
+RENDER_ATT = True              # False: error-model chain, untilted camera (the baseline render); no attitude in the VPS or memory   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
 _pending_heading = {"psi": None, "t": None}
 _frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
 _pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
@@ -188,11 +191,11 @@ def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighti
         R_v = R
         _att_stats["truth_frames"] += 1
     else:
-        R_v = _fc_R(t)
+        R_v = _fc_R(t) if RENDER_ATT else None
         _att_stats["fc_frames" if R_v is not None else "no_fc_frames"] += 1
     _state["R_vps"] = R_v
     MEM["last_view"] = view
-    MEM["last_R"] = _fc_R(t)
+    MEM["last_R"] = _fc_R(t) if RENDER_ATT else np.eye(3)
     _frame_t.append(t)
     _frame_R.append(R)
     _frame_pose.append({"t": t, "e": e, "n": n, "agl": agl_m,
@@ -353,6 +356,8 @@ _orig_tick_mem = None
 
 
 def _tick_with_memory(self, x):
+    if BORE["on"] and not MEM["on"]:
+        return _tick_boresight_only(self, x)
     """A7: keyframes on the climb (estimate good, every 35 m), and below the VPS band a memory fix from the nearest
     keyframe, verified by the match (inliers) and a consistency gate. Every decision is logged with the truth."""
     import dataclasses
@@ -361,13 +366,14 @@ def _tick_with_memory(self, x):
     img, R = MEM["last_view"], MEM["last_R"]
     t = x.t_s
     if MEM["on"] and est is not None and img is not None and R is not None and x.agl_m is not None and x.fix is None:
-        if x.agl_m >= 60.0 and est.sigma_h_m < 5.0:
+        if x.agl_m >= 60.0 and (MEM["schedule"] or est.sigma_h_m < 5.0):
             last = MEM["kfs"][-1] if MEM["kfs"] else None
             if last is None or math.hypot(est.east_m - last.e, est.north_m - last.n) >= 35.0:
-                MEM["kfs"].append(make_keyframe(len(MEM["kfs"]), t, est.east_m, est.north_m, x.agl_m, live.F_PX, img, R))
+                MEM["kfs"].append(make_keyframe(len(MEM["kfs"]), t, est.east_m, est.north_m, x.agl_m, live.F_PX, img, R,
+                                                sigma=est.sigma_h_m))
         if x.agl_m < VPS_BAND_LOW and MEM["kfs"]:
             kf = min(MEM["kfs"], key=lambda k: math.hypot(k.e - est.east_m, k.n - est.north_m))
-            if math.hypot(kf.e - est.east_m, kf.n - est.north_m) < 80.0:
+            if math.hypot(kf.e - est.east_m, kf.n - est.north_m) < MEM["reach"]:
                 res, inl = relative_displacement(kf, img, R, x.agl_m, live.F_PX)
                 if res is not None and inl >= 40:
                     cand = (kf.e + res[0], kf.n + res[1])
@@ -381,15 +387,47 @@ def _tick_with_memory(self, x):
                                        "accepted": accepted, "cand_err_truth_m": terr,
                                        "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
                     if accepted:
-                        fix = (cand[0], cand[1], 2.0 + 0.01 * math.hypot(res[0], res[1]))
+                        # the memory fix is never more certain than its keyframe: sigma = hypot(keyframe sigma, match sigma)
+                        fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])))
                         x = dataclasses.replace(x, fix=fix)
+    if BORE["on"] and x.fix is not None and est is not None and x.agl_m is not None:
+        # A1 online boresight (offset form): the VPS fix minus the estimate is the boresight shift at this AGL.
+        # The mean over accepted fixes is the shift c; the boresight is atan(c / AGL). Applied to later fixes.
+        if BORE["c"] is not None:
+            x = dataclasses.replace(x, fix=(x.fix[0] - BORE["c"][0], x.fix[1] - BORE["c"][1], x.fix[2]))
+        BORE["n"] += 1
+        BORE["sum"] = (BORE["sum"][0] + (x.fix[0] - est.east_m), BORE["sum"][1] + (x.fix[1] - est.north_m))
+        if BORE["n"] >= 3:
+            c = (BORE["sum"][0] / BORE["n"], BORE["sum"][1] / BORE["n"])
+            BORE["c"] = c
+            BORE["hist"].append({"t_s": t, "n_fixes": BORE["n"], "agl": x.agl_m,
+                                 "bore_deg": math.degrees(math.atan2(c[0], x.agl_m)), "c_e": c[0], "c_n": c[1]})
+    out = _orig_tick_mem(self, x)
+    MEM["last_out"] = out
+    return out
+
+
+def _tick_boresight_only(self, x):
+    """Pipeline tick with only the A1 boresight estimator (memory off)."""
+    import dataclasses
+    est = MEM["last_out"]
+    if BORE["on"] and x.fix is not None and est is not None and x.agl_m is not None:
+        if BORE["c"] is not None:
+            x = dataclasses.replace(x, fix=(x.fix[0] - BORE["c"][0], x.fix[1] - BORE["c"][1], x.fix[2]))
+        BORE["n"] += 1
+        BORE["sum"] = (BORE["sum"][0] + (x.fix[0] - est.east_m), BORE["sum"][1] + (x.fix[1] - est.north_m))
+        if BORE["n"] >= 3:
+            c = (BORE["sum"][0] / BORE["n"], BORE["sum"][1] / BORE["n"])
+            BORE["c"] = c
+            BORE["hist"].append({"t_s": x.t_s, "n_fixes": BORE["n"], "agl": x.agl_m,
+                                 "bore_deg": math.degrees(math.atan2(c[0], x.agl_m)), "c_e": c[0], "c_n": c[1]})
     out = _orig_tick_mem(self, x)
     MEM["last_out"] = out
     return out
 
 
 def main():
-    global VARIANT, _orig_match, VPS_ATT, ROT_SRC, HPL_K
+    global VARIANT, _orig_match, VPS_ATT, ROT_SRC, HPL_K, _orig_tick_mem
     global RECT_ATT, RECT_MODE
     if "--rect-mode" in sys.argv:
         k = sys.argv.index("--rect-mode")
@@ -447,11 +485,28 @@ def main():
     global _orig_match
     _orig_match = SiftBackend.match
     SiftBackend.match = _match_rectified                   # VPS sees the rectified (nadir) view
+    global RENDER_ATT
+    if "--no-render-attitude" in sys.argv:
+        RENDER_ATT = False
+        sys.argv.remove("--no-render-attitude")
+    if "--memory-schedule" in sys.argv:
+        MEM["schedule"] = True
+        sys.argv.remove("--memory-schedule")
+    if "--memory-reach" in sys.argv:
+        k = sys.argv.index("--memory-reach")
+        MEM["reach"] = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
+    if "--boresight-online" in sys.argv:
+        BORE["on"] = True
+        sys.argv.remove("--boresight-online")
+        from sim.v2.pipeline import Pipeline as _PLB
+        if _orig_tick_mem is None:
+            _orig_tick_mem = _PLB.tick
+            _PLB.tick = _tick_with_memory
     if "--memory" in sys.argv:
         MEM["on"] = True
         sys.argv.remove("--memory")
         from sim.v2.pipeline import Pipeline as _PLM
-        global _orig_tick_mem
         _orig_tick_mem = _PLM.tick
         _PLM.tick = _tick_with_memory
     if VARIANT == "ov":
@@ -546,6 +601,11 @@ def main():
             r["rect_mode"] = RECT_MODE
             r["coast_model"] = COAST_MODEL
             r["heading_mode"] = HEADING_MODE
+            r["render_attitude"] = RENDER_ATT
+            r["boresight_online"] = BORE["on"]
+            if BORE["on"]:
+                r["boresight_hist"] = BORE["hist"]
+                r["boresight_final_deg"] = BORE["hist"][-1]["bore_deg"] if BORE["hist"] else None
             if MEM["on"]:
                 r["memory"] = {"keyframes": len(MEM["kfs"]), "decisions": len(MEM["log"]),
                                "accepted": sum(1 for m in MEM["log"] if m["accepted"])}

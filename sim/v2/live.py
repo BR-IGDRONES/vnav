@@ -376,7 +376,8 @@ def main():
                         # SR-11 take-off check (the split pipeline has it too): the first accepted fix must agree with the
                         # take-off point; after a MAP_OFFSET every later fix is refused, so the estimate coasts and the
                         # integrity rule stops the GPS stream
-                        if georef.state != "MAP_OFFSET" and georef.takeoff(fe, fn) != "MAP_OFFSET":
+                        # SR-37 take-off check (same as the VPS body): PENDING withholds the fix; MAP_OFFSET refuses it
+                        if georef.takeoff(fe, fn, agl_m=agl, sigma_m=mr.sigma_m, gsd_m=world.r, bore_resid_deg=0.2) == "OK":
                             # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
                             # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
                             sigma_bore = agl * math.tan(math.radians(bore_unc_deg))

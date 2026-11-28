@@ -74,3 +74,16 @@ Phase: SIM = closable in simulation; VPS = needs the VPS machine work; JETSON = 
 | H15 | All Jetson tests: camera, TensorRT timing, thermal, 30-minute soak, TELEM2 and signing, BIT on hardware | Operator | JETSON | `jetson_handoff.md` |
 | H16 | Real flights: none made. No field data; no real map package for the planned routes (FR-03) | Operator | FIELD | `imagery_sources_india.md` |
 | H17 | Tag v2.0-rc1 waits for H14 and H15 and for H1, H2, H4 to close | Maintainers | JETSON | this list |
+
+## I. Landing analysis at touchdown (28 Nov 2026, item 4 of the closing round; analysis only, no fix)
+Compared: `ref-defaults-s7` (passes: GPS sent, disarm at 430 s) and `bisect2-short-HEAD-160-nonoise` (fails: no disarm).
+- Harness per-tick output at touchdown (agl below 0.5 m): both GPS input sent (gps_input True), no fix at that tick, ladder L3 with
+  reason COAST_TIME, landed state 4. The protection level is 15.3 m (reference) against 18.2 m (failing); the sigma 2.56 m against 3.03 m.
+- What the flight controller received (dataflash GPS and GPA messages, 2 s around touchdown, LAND at +121 s in both runs): status 3
+  (3D fix) in both; 10 satellites in both; HDop 0.51 against 0.60; horizontal accuracy (HAcc) 2.55 m against 3.02 m; vertical
+  accuracy 0.0 m in both; speed accuracy 0.5 m in both; vertical DOP 0.5 in both.
+- The difference at touchdown is about 0.5 m of horizontal accuracy and 3 m of protection level. Those values come from the
+  harness's coasting estimate (L3), so the two runs differ in their sigma only through the path that led to touchdown.
+- Conclusion: the GPS input reaching the flight controller at touchdown is not the discriminator. The landing defect is not
+  explained by the GPS fields, and the cause remains open (item A1 and H1). The two 160 m runs were made before the fix-uncertainty
+  change; their sigma values are from the earlier model.

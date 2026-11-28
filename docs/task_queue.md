@@ -1,0 +1,27 @@
+# Task queue for the VPS lanes (Session 1, 28 Nov 2026)
+
+Read on "continue". One lane, one owner. Each task names its evidence and its done-criterion. Tasks for Session 1 (integration)
+are in `docs/status.md`. Rules: named units only in your lane; one SITL flight at a time; the lane lock (`sim/v2/split/lanelock.py`)
+on every launcher; truth criteria (SR-42) on every flight; no tag moves; no edits to Session 1's runners without asking.
+
+## Session 2: algo-a, lane 5800 to 5839 (units vnav-a-*)
+| # | Task | Done when | Evidence |
+|---|---|---|---|
+| A-1 | A7 memory on the product path: find why the accepted memory fixes are 12.9 m off (median; mostly north). Suspects: the attitude convention in `rectify_to_nadir` against the FC attitude (roll, pitch, yaw as the bridge reports them), and the keyframe's own position | a memory-on split flight (`--memory-fix`) passes the truth criteria with zero protection-level violations | `docs/phase2_gate.md` (A7 wiring); `sitl_work/a7-memory-on-s7` |
+| A-2 | A2 protection level in the algo-a branch: the alert-limit rule (50 m) is on v2 only; bring the protection-level bound (SR-43) into your branch and show it on a flight | a flight with zero protection-level violations and with an alert-limit stop | `docs/open_items.md` H2 |
+| A-3 | A3 smoothing-lag protection (sigma and protection level cover the unapplied correction): make it pass a gate flight on the default path, or keep it off | a flight with it on passes; or the option stays off and the reason is recorded | `FusionParams.lag_protection`; `merge-a-final-nominal-s7` |
+| A-4 | A9 focal calibration: log the estimate fields per decision (n, span, spread, reason) and test the spread limit offline before a second flight | the calibrator converges on the wrong-focal flight, or the limit is changed with its reason | algo_a_results A9 |
+| A-5 | OpenVINS: the initialisation fix (init_max_features) on the bridge, and the image-VIO variants on real Jetson data later | a bridge run with features on the sim frames | algo_a_results OpenVINS item 3 |
+
+## Session 3: algo-b, lane 5840 to 5879 (units vnav-b-*)
+| # | Task | Done when | Evidence |
+|---|---|---|---|
+| B-1 | 3,300 m and 6 km on the merged v2 with the pixel-centre fix once it is on your branch (the half-pixel term is still in the bias budget; the probe found no convention bug, `docs/open_items.md` J) | the 6 km run reaches cruise, zero protection-level violations, fixes reach the estimate | `docs/algo_b_results.md` items 1 and 6 km |
+| B-2 | The 3,300 m climb: Session 1's `--wp-spd-up` option on the reference harness reached 3,300 m (run `alt3300-s2-fu-c`, max AGL 3,300.2 m, first accepted fix at 2,900.5 m); compare with your climb override | your climb reaches cruise without the wrapper override, or you state the override as the reason | `docs/open_items.md` H7 |
+| B-3 | Matcher backends (XFeat, ALIKED) remain optional; SIFT stays the default. Any change to the default needs the default-unchanged digest test and one nominal split flight | the decision table is filled from measurements on the VPS; the Jetson decides the backend | `docs/algo_b_results.md` matcher decision table |
+| B-4 | The 3 km Sentinel-2 climb and VPS window (the window function is shared: `map_window_half_m` in `services/vps/matcher.py`) | a 3 km run with fixes reaching the estimate and zero protection-level violations | `docs/open_items.md` H5, H7 |
+| B-5 | The A0 limit: a 30 m map shift at 3 km is inside the expected accuracy of a 10 m map; the GNSS comparison (SR-38) is the defence and is not wired | either a defence that catches it at 3 km, or the limit stays stated | `docs/open_items.md` A0 / H5 |
+
+## Both lanes
+- Do not move any tag. The milestone tags are `v2.0-sim-milestone-1` and `v2.0-sim-milestone-2` (Session 1 only).
+- Report to Session 1 by a commit on your branch with the evidence path, not by a message.

@@ -229,6 +229,9 @@ class Smoother:
         return self.pos
 
 
+MEMORY_BIAS_M = 0.5      # A7 memory fixes carry a stated 0.5 m systematic allowance (Session 2's A2 redesign)
+
+
 @dataclass
 class Fusion:
     """Assembles the parts. The service calls predict() on every VIO sample, update_fix() on every
@@ -313,6 +316,13 @@ class Fusion:
             self.pf.corr_D = 0.0
         self.last_fix_reason = r
         return r
+
+    def accept_memory_fix(self, now: float, fE: float, fN: float, kf_sigma_m: float, match_sigma_m: float) -> str:
+        """A7 memory fix intake (product path). The fix is never more certain than its keyframe: its sigma is the
+        keyframe's stored sigma combined with the match sigma. Callers rate-limit per keyframe (one per 5 s)."""
+        if not (math.isfinite(kf_sigma_m) and math.isfinite(match_sigma_m) and kf_sigma_m >= 0 and match_sigma_m > 0):
+            return "REJECTED_NONFINITE"
+        return self.fix(now, fE, fN, math.hypot(kf_sigma_m, match_sigma_m), bias_m=MEMORY_BIAS_M)
 
     def step(self, now: float) -> Estimate:
         if self.t_last_fix is None:

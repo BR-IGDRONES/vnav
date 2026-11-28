@@ -128,6 +128,14 @@ HOLD = HeadingHold()
 OV_DRIVER = {"ov": None, "align_t": None}
 HPL_K = None                   # A2 protection-level multiplier (None = fusion default 6)
 BORE = {"on": False, "obs": [], "slope": None, "hist": [], "out_dir": None, "ref": "estimate", "gps_noise": False}   # A1 online boresight (offset form)
+F_USE = None          # A9: focal length used by the wrapper's VPS rectification and memory (None = simulator F_PX)
+FOCAL = None          # A9 online focal calibrator (services/vio/focal_calib), enabled by --focal-calib
+FOCAL_SWITCH = {"done": None}
+MON = {"on": False, "mon": None, "out": None}     # A1 boresight monitor (services/vio/boresight_monitor), --monitor-cal
+DRIFT = {"deg": 0.0, "t": None}                   # injected render boresight drift (diagnostic), --inject-drift-deg / --drift-at
+SIM_T = {"t": 0.0}
+def _f_use():
+    return F_USE if F_USE is not None else live.F_PX
 MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": [],
        "schedule": False, "reach": 80.0}   # A7 flight memory
 RENDER_ATT = True              # False: error-model chain, untilted camera (the baseline render); no attitude in the VPS or memory   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
@@ -170,6 +178,8 @@ def _fc_R(t):
 
 def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighting_gain=1.0,
             lighting_offset=0.0):
+    if DRIFT["t"] is not None and SIM_T["t"] >= DRIFT["t"]:
+        boresight_deg = boresight_deg + DRIFT["deg"]     # injected drift (diagnostic); the monitor must alarm
     big = _orig_render(world, e, n, agl_m, f_px, size=BIG_HW, boresight_deg=boresight_deg,
                        lighting_gain=lighting_gain, lighting_offset=lighting_offset)
     R = _state["R"] if RENDER_ATT else None   # physical camera attitude (truth): the scene. Untilted when RENDER_ATT is off
@@ -339,7 +349,7 @@ def _match_rectified(self, q, win):
     if R is not None:
         from services.vio.imu_aided import rotation_homography
         h_q, w_q = q.shape[:2]
-        f_q = live.F_PX * w_q / 640.0                       # the view is 640 px wide before the VPS resize
+        f_q = _f_use() * w_q / 640.0                       # the view is 640 px wide before the VPS resize
         H = rotation_homography(R, f_q, w_q, h_q)
         q = cv2.warpPerspective(q, np.linalg.inv(H), (w_q, h_q), flags=cv2.INTER_LINEAR,
                                 borderMode=cv2.BORDER_CONSTANT, borderValue=0)   # no mirrored content
@@ -407,6 +417,14 @@ _orig_tick_mem = None
 
 
 def _tick_with_memory(self, x):
+    global F_USE
+    SIM_T["t"] = x.t_s
+    if MON["on"] and x.fix is not None and x.agl_m is not None and x.agl_m >= VPS_BAND_LOW and MEM.get("last_out") is not None:
+        est_mon = MEM["last_out"]
+        st = MON["mon"].add_fix(x.agl_m, x.fix[0] - est_mon.east_m)
+        with open(os.path.join(MON["out"], "monitor_log.jsonl"), "a") as fh:
+            fh.write(json.dumps({"t_s": x.t_s, "agl": x.agl_m, "status": st, "mean_deg": MON["mon"].mean_deg(),
+                                 "w_eff_deg": getattr(MON["mon"], "w_eff", None)}) + "\n")
     if BORE["on"] and not MEM["on"]:
         return _tick_boresight_only(self, x)
     """A7: keyframes on the climb (estimate good, every 35 m), and below the VPS band a memory fix from the nearest
@@ -420,30 +438,51 @@ def _tick_with_memory(self, x):
         if x.agl_m >= 60.0 and (MEM["schedule"] or est.sigma_h_m < 5.0):
             last = MEM["kfs"][-1] if MEM["kfs"] else None
             if last is None or math.hypot(est.east_m - last.e, est.north_m - last.n) >= 35.0:
-                MEM["kfs"].append(make_keyframe(len(MEM["kfs"]), t, est.east_m, est.north_m, x.agl_m, live.F_PX, img, R,
+                MEM["kfs"].append(make_keyframe(len(MEM["kfs"]), t, est.east_m, est.north_m, x.agl_m, _f_use(), img, R,
                                                 sigma=est.sigma_h_m))
+                MEM.setdefault("kf_truth", {})[MEM["kfs"][-1].idx] = (_link_ref["link"].truth if _link_ref["link"] is not None else None)
         if x.agl_m < VPS_BAND_LOW and MEM["kfs"]:
-            kf = min(MEM["kfs"], key=lambda k: math.hypot(k.e - est.east_m, k.n - est.north_m))
-            if math.hypot(kf.e - est.east_m, kf.n - est.north_m) < MEM["reach"]:
-                res, inl = relative_displacement(kf, img, R, x.agl_m, live.F_PX)
-                last_t = MEM.setdefault("last_fix", {}).get(kf.idx)
-                if res is not None and inl >= 40 and (last_t is None or t - last_t >= 5.0):
-                    # one memory fix per keyframe per 5 s: repeated matches share the keyframe's error (correlated)
-                    MEM["last_fix"][kf.idx] = t
-                    cand = (kf.e + res[0], kf.n + res[1])
-                    d = math.hypot(cand[0] - est.east_m, cand[1] - est.north_m)
-                    gate = max(30.0, 3.0 * est.sigma_h_m)
-                    accepted = d <= gate
-                    tl = _link_ref["link"].truth if _link_ref["link"] is not None else None
-                    terr = None if tl is None else math.hypot(cand[0] - tl[0], cand[1] - tl[1])
-                    MEM["log"].append({"t_s": t, "kf": kf.idx, "inliers": inl, "cand_e": cand[0], "cand_n": cand[1],
-                                       "est_e": est.east_m, "est_n": est.north_m, "jump_m": d, "gate_m": gate,
-                                       "accepted": accepted, "cand_err_truth_m": terr,
-                                       "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
-                    if accepted:
-                        # the memory fix is never more certain than its keyframe: sigma = hypot(keyframe sigma, match sigma)
-                        fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])))
-                        x = dataclasses.replace(x, fix=fix)
+            # A7 selection (services/flight_memory core): nearest K keyframes in footprint reach, rate-limited ones skipped
+            from services.flight_memory.image_memory import select_memory_fix
+            lf = MEM.setdefault("last_fix", {})
+            sel = select_memory_fix(
+                MEM["kfs"], est.east_m, est.north_m, x.agl_m, _f_use(),
+                try_match=lambda kf: relative_displacement(kf, img, R, x.agl_m, _f_use()),
+                can_try=lambda kf: lf.get(kf.idx) is None or t - lf[kf.idx] >= 5.0)
+            if sel is not None:
+                kf, res, inl = sel
+                tl_now = _link_ref["link"].truth if _link_ref["link"] is not None else None
+                tl_kf = MEM.get("kf_truth", {}).get(kf.idx)
+                focal_status = None
+                if FOCAL is not None:
+                    if tl_now is not None and tl_kf is not None:
+                        d_true = math.hypot(tl_now[0] - tl_kf[0], tl_now[1] - tl_kf[1])
+                        d_meas = math.hypot(res[0], res[1])
+                        if d_meas > 0:
+                            FOCAL.add_pair(d_meas * _f_use() / x.agl_m, x.agl_m, d_true)   # reference: truth distance (labelled)
+                    r_f = FOCAL.estimate()
+                    focal_status = r_f["status"]
+                    if r_f["status"] == "CONVERGED" and FOCAL_SWITCH["done"] is None:
+                        global F_USE
+                        F_USE = r_f["f_px"]
+                        FOCAL_SWITCH["done"] = t
+                lf[kf.idx] = t
+                cand = (kf.e + res[0], kf.n + res[1])
+                d = math.hypot(cand[0] - est.east_m, cand[1] - est.north_m)
+                gate = max(30.0, 3.0 * est.sigma_h_m)
+                accepted = d <= gate
+                tl = _link_ref["link"].truth if _link_ref["link"] is not None else None
+                terr = None if tl is None else math.hypot(cand[0] - tl[0], cand[1] - tl[1])
+                MEM["log"].append({"t_s": t, "kf": kf.idx, "inliers": inl, "cand_e": cand[0], "cand_n": cand[1],
+                                   "est_e": est.east_m, "est_n": est.north_m, "jump_m": d, "gate_m": gate,
+                                   "accepted": accepted, "focal": focal_status, "f_use": _f_use(), "cand_err_truth_m": terr,
+                                   "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
+                if accepted:
+                    # never more certain than the keyframe: sigma = hypot(keyframe sigma, match sigma)
+                    # bias allowance (0.5 m, stated): the relative-match systematic (about 0.05 m offline) plus the
+                    # rectification attitude error; carried as the fix's systematic part (protection level allowance)
+                    fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])), 0.5)
+                    x = dataclasses.replace(x, fix=fix)
     x = _bore_update(x, est)
     out = _orig_tick_mem(self, x)
     MEM["last_out"] = out
@@ -525,6 +564,30 @@ def main():
     if "--memory-schedule" in sys.argv:
         MEM["schedule"] = True
         sys.argv.remove("--memory-schedule")
+    global F_USE, FOCAL
+    if "--monitor-cal" in sys.argv:
+        k = sys.argv.index("--monitor-cal")
+        cal = json.load(open(sys.argv[k + 1]))
+        del sys.argv[k:k + 2]
+        from services.vio.boresight_monitor import BoresightMonitor
+        MON["on"] = True
+        MON["mon"] = BoresightMonitor(cal["boresight_deg"], cal["half_width_deg"], cal["intercept_m"])
+        MON["out"] = sys.argv[sys.argv.index("--out") + 1]
+    if "--inject-drift-deg" in sys.argv:
+        k = sys.argv.index("--inject-drift-deg")
+        DRIFT["deg"] = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
+        k = sys.argv.index("--drift-at")
+        DRIFT["t"] = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
+    if "--wrong-focal-frac" in sys.argv:
+        k = sys.argv.index("--wrong-focal-frac")
+        F_USE = live.F_PX * float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
+    if "--focal-calib" in sys.argv:
+        sys.argv.remove("--focal-calib")
+        from services.vio.focal_calib import FocalCalibrator
+        FOCAL = FocalCalibrator(_f_use())
     if "--memory-reach" in sys.argv:
         k = sys.argv.index("--memory-reach")
         MEM["reach"] = float(sys.argv[k + 1])

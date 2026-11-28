@@ -131,6 +131,9 @@ BORE = {"on": False, "obs": [], "slope": None, "hist": [], "out_dir": None, "ref
 F_USE = None          # A9: focal length used by the wrapper's VPS rectification and memory (None = simulator F_PX)
 FOCAL = None          # A9 online focal calibrator (services/vio/focal_calib), enabled by --focal-calib
 FOCAL_SWITCH = {"done": None}
+MON = {"on": False, "mon": None, "out": None}     # A1 boresight monitor (services/vio/boresight_monitor), --monitor-cal
+DRIFT = {"deg": 0.0, "t": None}                   # injected render boresight drift (diagnostic), --inject-drift-deg / --drift-at
+SIM_T = {"t": 0.0}
 def _f_use():
     return F_USE if F_USE is not None else live.F_PX
 MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": [],
@@ -175,6 +178,8 @@ def _fc_R(t):
 
 def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighting_gain=1.0,
             lighting_offset=0.0):
+    if DRIFT["t"] is not None and SIM_T["t"] >= DRIFT["t"]:
+        boresight_deg = boresight_deg + DRIFT["deg"]     # injected drift (diagnostic); the monitor must alarm
     big = _orig_render(world, e, n, agl_m, f_px, size=BIG_HW, boresight_deg=boresight_deg,
                        lighting_gain=lighting_gain, lighting_offset=lighting_offset)
     R = _state["R"] if RENDER_ATT else None   # physical camera attitude (truth): the scene. Untilted when RENDER_ATT is off
@@ -412,6 +417,14 @@ _orig_tick_mem = None
 
 
 def _tick_with_memory(self, x):
+    global F_USE
+    SIM_T["t"] = x.t_s
+    if MON["on"] and x.fix is not None and x.agl_m is not None and x.agl_m >= VPS_BAND_LOW and MEM.get("last_out") is not None:
+        est_mon = MEM["last_out"]
+        st = MON["mon"].add_fix(x.agl_m, x.fix[0] - est_mon.east_m)
+        with open(os.path.join(MON["out"], "monitor_log.jsonl"), "a") as fh:
+            fh.write(json.dumps({"t_s": x.t_s, "agl": x.agl_m, "status": st, "mean_deg": MON["mon"].mean_deg(),
+                                 "w_eff_deg": getattr(MON["mon"], "w_eff", None)}) + "\n")
     if BORE["on"] and not MEM["on"]:
         return _tick_boresight_only(self, x)
     """A7: keyframes on the climb (estimate good, every 35 m), and below the VPS band a memory fix from the nearest
@@ -552,6 +565,21 @@ def main():
         MEM["schedule"] = True
         sys.argv.remove("--memory-schedule")
     global F_USE, FOCAL
+    if "--monitor-cal" in sys.argv:
+        k = sys.argv.index("--monitor-cal")
+        cal = json.load(open(sys.argv[k + 1]))
+        del sys.argv[k:k + 2]
+        from services.vio.boresight_monitor import BoresightMonitor
+        MON["on"] = True
+        MON["mon"] = BoresightMonitor(cal["boresight_deg"], cal["half_width_deg"], cal["intercept_m"])
+        MON["out"] = sys.argv[sys.argv.index("--out") + 1]
+    if "--inject-drift-deg" in sys.argv:
+        k = sys.argv.index("--inject-drift-deg")
+        DRIFT["deg"] = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
+        k = sys.argv.index("--drift-at")
+        DRIFT["t"] = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
     if "--wrong-focal-frac" in sys.argv:
         k = sys.argv.index("--wrong-focal-frac")
         F_USE = live.F_PX * float(sys.argv[k + 1])

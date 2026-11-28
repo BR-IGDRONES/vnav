@@ -9,6 +9,7 @@ boresight-dependent fixes are not trusted silently. The alarm is an integrity fl
 from __future__ import annotations
 
 import math
+import statistics
 from collections import deque
 
 
@@ -33,8 +34,13 @@ class BoresightMonitor:
         if len(self.impl) < self.min_fixes:
             self.status = "WAITING"
             return self.status
-        mean = sum(self.impl) / len(self.impl)
-        self.alarm = abs(mean - self.b0) > self.w
+        n = len(self.impl)
+        mean = sum(self.impl) / n
+        # the tolerance is the calibration half-width or three standard errors of the window mean, whichever is larger:
+        # a single GPS-denied fix carries far more boresight noise than the calibration interval (see docs)
+        sd = statistics.stdev(self.impl) if n >= 2 else 0.0
+        self.w_eff = max(self.w, 3.0 * sd / math.sqrt(n))
+        self.alarm = abs(mean - self.b0) > self.w_eff
         self.status = "ALARM" if self.alarm else "OK"
         return self.status
 

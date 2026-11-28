@@ -1,5 +1,28 @@
 # Session 3 (ALGORITHMS B + BENCHMARK) results
 
+## FINAL SUMMARY (for Session 1 to merge; branch `algo-b`, last commit at the time of writing `bab2be8`)
+
+**Passed (with evidence in this file):**
+- **A3 matchers, synthetic:** ALIKED+LightGlue and XFeat+LighterGlue on ONNX Runtime behind the VPS interface, parity-checked. Zero wrong fixes in every synthetic condition; zero false accepts on wrong-place pairs. ALIKED fails at 0-180 deg raw rotation (robustness note only; the operator's residual rotation row is 100 % for both learned matchers).
+- **A3 real imagery (two dates, simulated viewpoint, Sentinel-2 Dec 2025 vs May 2026, 3 km):** SIFT 55 % accepted, ALIKED+LightGlue 100 %, XFeat+LighterGlue 95 %. Zero wrong fixes at 20 m (two map pixels); at 5 m, 4 fixes over the line for SIFT and ALIKED. Same-scene control 0.1-0.15 m.
+- **A4 retrieval (synthetic):** DINOv2 + SIFT re-rank accepted all queries with zero wrong fixes (top-1 recall 40-50 %, so re-rank does the work).
+- **Stage C, reference harness (commit `d2e367d`, plus later docs-only commits):** nominal error-model and image VIO; haze; 250 m cruise with a climb-speed override; the VPS-outage row (40 attempts); the true look-alike with a 60 m and a 160 m duplicate (no trap); the periodic synthetic field (no trap). The outbound/return case (GPS stop after the first leg) passes under the fault-safety reading.
+- **Safety finding, pre-rule:** a 30 m global map georeferencing shift produced 30 549 protection-level violations and 91 wrong fixes (291 m error). **Re-run on merged v2 with the integrity rule:** zero PL violations; GPS_INPUT stopped; EKF-failsafe LAND; still 24 wrong fixes accepted before the cut (the take-off check is the defence for that, see below).
+
+**Open (not passed):**
+- **High-altitude (3,300 m and 6 km) on the real Sentinel-2 world:** the matcher accepts (218/238 at 3,300 m; 1,908/1,933 at 6 km) but **no fix reaches the estimate**, because the take-off georeference check (SR-11, fixed 10 m limit) refuses the first high-altitude fix and then every later fix. Truth-based result: FAIL at both altitudes (route deviation 166 m and 479 m). Session 1 is changing that check. The two fixes that made the matcher accept were: the footprint-sized VPS window (wrapper override; the reference still has the 400 m cap) and the boresight correction before `verify()` (now in the merged harness).
+- **Camera stall (F4):** injected; not detected. The reference VIO reports a frozen camera as valid zero motion (unsafe). Rerun waits for Session 1's CAMERA_FROZEN check on v2.
+- **Re-evaluation of all results** under Session 1's truth-based criteria and the take-off change: waits for those on v2.
+- **AR0234 profiles:** calculated bands only (table below this summary), not flown; the 3.0 um pixel pitch and the 1920-px width are unverified in the repo. The band rule gives about 97 m for the 2.8 mm lens, while the operator's figure is 3 km; the rule needs resolving.
+- **A9 (auto-calibration):** not started.
+- **Look-alike trap with repeating structure:** the periodic field did not trap the matcher in one configuration; a harder trap (wrong prior by a period) is not run.
+
+**Matcher decision: NOT MADE.** The evidence above does not choose a main matcher. Waiting on: (1) the Jetson TensorRT FP16 timing (the TensorRT code is written and marked UNTESTED); (2) the high-altitude result after Session 1's take-off check change, since the learned matchers and SIFT have not been compared at 3-6 km on equal terms through the full system; (3) the ALIKED and XFeat weight licences (open product decision, `docs/licences.md` section 9). The real-imagery acceptance (SIFT 55 %, learned 95-100 % at 3 km) is the only real-data evidence and is one tile and one date pair.
+
+**Overrides still in the wrapper (`tools/bench/run_live_b.py`), each recorded in `run_meta.json`:** `--window-footprint` (needed until the harness uses a footprint window), `--wp-spd-up` (climb speed), `--map-shift`, `--duplicate`, `--periodic-map`, `--vps-block`, `--cam-stall`, `--haze`, `--log-vps-verdicts` (diagnostic). `--verify-after-boresight` is no longer needed on the merged harness and should not be passed.
+
+**Lane:** the wrapper takes a `flock` lane lock and refuses a second launch. A collision earlier this session (two harness processes attached to one SITL) is recorded in `CONTAMINATED_collision_*` run folders, which are not used for any result.
+
 ## Operating rules recorded for this session
 
 - **Tag rule (from the operator, 28 Nov 2026):** every message meant for this session starts with `[S3-ALGO-B]`. A message without that tag is not acted on; the reply is only "Not for S3-ALGO-B".

@@ -1,0 +1,121 @@
+{
+  "stage": "S1",
+  "labels": [
+    "SITL 4.7.3",
+    "SYNTHETIC world",
+    "HONEST SIMULATION",
+    "VIO ERROR MODEL",
+    "split processes (D-026)",
+    "not a flight result"
+  ],
+  "cruise_agl_m": 160.0,
+  "params_set": {
+    "SIM_GPS1_ENABLE": true,
+    "GPS1_TYPE": true,
+    "GPS1_DELAY_MS": true,
+    "EK3_SRC1_POSZ": true,
+    "EK3_SRC1_VELZ": true
+  },
+  "params_readback": {
+    "SIM_GPS1_ENABLE": 0.0,
+    "GPS1_TYPE": 14.0,
+    "GPS1_DELAY_MS": 85.0,
+    "EK3_SRC1_POSZ": 1.0,
+    "EK3_SRC1_VELZ": 0.0
+  },
+  "armed": true,
+  "t_arm_s": 75.34,
+  "takeoff_max_agl_m": 144.24,
+  "land_commanded_s": 337.24,
+  "route_complete": true,
+  "disarm_s": 461.34,
+  "max_agl_m": 144.24,
+  "ekf_failsafe_messages": 0,
+  "statustext": [
+    [
+      0.0,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      45.34,
+      "PreArm: GPS 1: not healthy"
+    ],
+    [
+      46.64,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      48.64,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      50.64,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      52.64,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      54.64,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      56.74,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      58.74,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      60.74,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      62.74,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      64.74,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      66.84,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      68.84,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      70.84,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      72.84,
+      "Arm: GPS 1: not healthy"
+    ],
+    [
+      74.84,
+      "Arming motors"
+    ],
+    [
+      80.64,
+      "EKF3 IMU1 MAG0 in-flight yaw alignment complete"
+    ],
+    [
+      80.64,
+      "EKF3 IMU0 MAG0 in-flight yaw alignment complete"
+    ],
+    [
+      458.94,
+      "SIM Hit ground at 0.499368 m/s"
+    ],
+    [
+      461.04,
+      "Disarming motors"
+    ]
+  ],
+  "passed": true
+}

@@ -35,8 +35,9 @@ def healthy():
         "route": {"matchable_fraction": 0.98},
         "disk": {"free_gb": 40.0},
         "system": {"temp_c": 55.0, "power_mode": "MAXN"},
-        "fc": {"time_offset_ms": 3.0, "heartbeat_age_s": 0.2, "params": dict(PARAMS)},
+        "fc": {"timesync_rtt_ms": 4.0, "heartbeat_age_s": 0.2, "params": dict(PARAMS), "clients": 1},
         "gps": {"fc_fix_type": 3, "fc_sats": 10, "sent_fix_type": 3, "sent_sats": 10},
+        "signing": {"signed_ack": True},
         "services": {n: "OK" for n in ("capture", "imu", "vio", "vps", "fusion", "fc_bridge", "map")},
     }
 
@@ -114,6 +115,16 @@ class TestPreflightBit(unittest.TestCase):
         ctx = healthy()
         ctx["gps"] = {"fc_fix_type": 1, "fc_sats": 3, "sent_fix_type": 3, "sent_sats": 10}   # u-blox still active
         self.assertEqual(self.failed(self.run_with(ctx)), {"gps_driver_active": "GPS_DRIVER_WRONG"})
+
+    def test_wrong_signing_key_is_no_go(self):
+        ctx = healthy()
+        ctx["signing"] = {"signed_ack": False}
+        self.assertEqual(self.failed(self.run_with(ctx)), {"signing_key": "KEY_MISMATCH"})
+
+    def test_unexpected_client_is_no_go(self):
+        ctx = healthy()
+        ctx["fc"]["clients"] = 2
+        self.assertEqual(self.failed(self.run_with(ctx)), {"single_fc_client": "UNEXPECTED_CLIENT"})
 
     def test_missing_gps_comparison_is_no_input(self):
         ctx = healthy()

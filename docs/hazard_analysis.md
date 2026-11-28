@@ -72,3 +72,9 @@ Each row: cause, effect, detection, our action, FC action (as in the failure mat
 - The FMEA is reviewed against the failure-matrix tests before rc1 (brief). A row without a passing test stays R or U in §3.
 - ArduPilot's own failsafes are the last line of defence for every row. They are never disabled to pass a test.
 - This FMEA is a design-stage analysis. Likelihood values are targets. They are updated from the Jetson soak and from flight data, and never from simulation alone.
+
+## H-SIGN: signing key changed by an unauthorised link (added 28 Nov 2026)
+- Cause: SETUP_SIGNING accepted on any link while disarmed (libraries/GCS_MAVLink/GCS_Signing.cpp; see system_design_v2.md).
+- Effect: companion and ground station lose the signed link; GPS_INPUT rejected; the pre-flight BIT must refuse arming.
+- Mitigations: controlled ground-only key procedure; BIT key-fingerprint check; alarm on key-change STATUSTEXT; separate
+  identities (D-027). Status: procedure to be written in the operator manual (Stage E); lane guard and identity separation done.

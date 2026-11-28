@@ -35,6 +35,8 @@ class WebViewBody(Service):
             m = self.receive(0)
             if m is None:
                 break
+            if m.get("type") == "BitState":
+                self.state["bit"] = {"go": m.get("go"), "failed": m.get("failed", [])}
             if m.get("type") == "Heartbeat" and m.get("service"):
                 self.state[m["service"]] = {"health": m.get("health"), "reason": m.get("reason")}
 

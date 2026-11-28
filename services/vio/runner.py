@@ -17,7 +17,7 @@ F_PX_DEFAULT = None   # set from the camera profile (focal length in pixels) by 
 
 class VioBody(Service):
     name = "vio"
-    subscribes: list = ["capture", SIM]
+    subscribes: list = ["capture", "fc_bridge", SIM]
 
     def __init__(self, frames_ring: str, shape: tuple, f_px: float, slots: int = 8,
                  params: VioParams | None = None, flow_fn=None):
@@ -44,6 +44,9 @@ class VioBody(Service):
             if m is None:
                 break
             t = m.get("type")
+            if t == "FcState" and m.get("agl_m") is not None:
+                self.agl_m = float(m["agl_m"])          # AGL as the FC reports it (EKF relative altitude)
+                continue
             if t == "SimState":
                 self.agl_m = float(m["agl_m"]) if m.get("agl_m") is not None else None
                 self.yaw_rad = float(m.get("yaw_rad", 0.0))

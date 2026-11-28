@@ -153,7 +153,7 @@ class BusTransport:
 
 
 ALL_SERVICES = ["capture", "imu", "vio", "vps", "map", "flight_memory", "recorder", "supervisor", "gcs_status",
-                "web_view", "fusion", "fc_bridge", "camera"]
+                "web_view", "fusion", "fc_bridge", "camera", "imu_driver", "vio_model"]
 SIM = "sim"        # the harness on the VPS (simulated camera, IMU and SITL link); on the Jetson it is the drivers
 
 

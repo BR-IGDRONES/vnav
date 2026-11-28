@@ -1,24 +1,29 @@
-"""Process entry for vnav-supervisor.service (python -I -m services.supervisor). Configured from the environment.
-A missing required input stops the unit with a named reason (exit code 1), never a guessed value."""
+"""Process entry for vnav-supervisor.service (python -I -m services.supervisor). Needs the signed map package and its key
+(VNAV_MAP_DIR, VNAV_MAP_KEY_FILE) and the planned route (VNAV_ROUTE: 'x,y;x,y;...' in metres ENU). A missing input stops the
+unit with a named reason."""
 import os
 import sys
 
 from services.common.service import run_process
+from services.fc_bridge.core import load_signing_key
 from services.supervisor.runner import SupervisorBody
 
-
-def _need_frames(name):
-    raise RuntimeError(f"{name}: no frame source configured (shared-memory reader not yet written, see docs/status.md)")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
-def _need_link():
-    raise RuntimeError("fc_bridge: no MAVLink link configured (set VNAV_FC_LINK; SITL/FC link only)")
+def build_body(env=None):
+    env = os.environ if env is None else env
+    pkg, key_file, route = env.get("VNAV_MAP_DIR"), env.get("VNAV_MAP_KEY_FILE"), env.get("VNAV_ROUTE")
+    if not pkg or not key_file or not route:
+        raise RuntimeError("supervisor: VNAV_MAP_DIR, VNAV_MAP_KEY_FILE and VNAV_ROUTE must be set")
+    route_en = [tuple(float(v) for v in p.split(",")) for p in route.split(";")]
+    key = load_signing_key(key_file, repo_root=ROOT)
+    return SupervisorBody(pkg, key, route_en, log_dir=env.get("VNAV_LOG_DIR", "/tmp"),
+                          fc_port=int(env.get("VNAV_FC_PORT", "5760")) if env.get("VNAV_FC_PORT", "5760") else None)
 
 
 def main() -> int:
-    bus_dir = os.environ.get("VNAV_BUS_DIR", "/run/vnav/bus")
-    body = SupervisorBody(expected=os.environ.get('VNAV_EXPECTED', 'capture,imu,vio,vps,fusion,fc_bridge,flight_memory,recorder').split(','))
-    return run_process(body, bus_dir)
+    return run_process(build_body())
 
 
 if __name__ == "__main__":

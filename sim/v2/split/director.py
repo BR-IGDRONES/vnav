@@ -18,7 +18,8 @@ SPEED = 5.0
 MSG_GLOBAL_POSITION_INT = 33
 
 
-def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, key: bytes | None = None) -> dict:
+def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, key: bytes | None = None,
+        gps_stop_flag: str | None = None, stop_after_s: float | None = None) -> dict:
     os.environ.setdefault("MAVLINK20", "1")
     os.environ.setdefault("MAVLINK_DIALECT", "ardupilotmega")
     from pymavlink import mavutil
@@ -28,6 +29,8 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     res = {"stage": "S1", "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "VIO ERROR MODEL",
                                      "split processes (D-026)", "not a flight result"], "cruise_agl_m": cruise_agl}
     from services.common.identity import GROUND, resolve
+    from sim.v2.split.lanes import assert_lane
+    assert_lane(int(url.rsplit(":", 1)[1]))              # never connect outside this session's lane
     ident = resolve(GROUND)
     m = mavutil.mavlink_connection(url, source_system=ident.sysid, source_component=ident.compid)
     m.wait_heartbeat(timeout=120)
@@ -124,8 +127,13 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     t_disarm = None
     last_target = -1e9
     t0 = time.time()
+    stream_stopped = False
     while time.time() - t0 < timeout_s:
         elapsed = state["t_boot"] - t_route0
+        if gps_stop_flag and stop_after_s is not None and not stream_stopped and elapsed >= stop_after_s:
+            open(gps_stop_flag, "w").close()           # the fc_bridge stops the GPS stream when this exists (failsafe gate)
+            stream_stopped = True
+            res["stream_stop_s"] = round(state["t_boot"], 2)
         if t_land is None:
             if state["t_boot"] - last_target >= 5.0 or last_target < 0:
                 idx = 0
@@ -151,8 +159,16 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     res["max_agl_m"] = round(max_agl, 2)
     res["ekf_failsafe_messages"] = sum(1 for _t, x in texts if "EKF Failsafe" in x and "Cleared" not in x)
     res["statustext"] = texts[-40:]
-    res["passed"] = bool(t_land is not None and t_disarm is not None and t_disarm > t_land
-                         and max_agl >= 0.9 * cruise_agl and res["ekf_failsafe_messages"] == 0)
+    if gps_stop_flag and stop_after_s is not None:
+        # failsafe gate (same strict rule as the reference): LAND within ~8 s of the stream stop, disarm after landing on
+        # the ground; the EKF failsafe message is expected in this mode, so it is not a failure here
+        land_latency = None if (t_land is None or "stream_stop_s" not in res) else round(t_land - res["stream_stop_s"], 2)
+        res["land_latency_after_stop_s"] = land_latency
+        res["passed"] = bool(land_latency is not None and 0 < land_latency <= 8.5 and t_disarm is not None
+                             and t_disarm > t_land and max_agl >= 0.9 * cruise_agl)
+    else:
+        res["passed"] = bool(t_land is not None and t_disarm is not None and t_disarm > t_land
+                             and max_agl >= 0.9 * cruise_agl and res["ekf_failsafe_messages"] == 0)
     return res
 
 
@@ -163,12 +179,15 @@ def main() -> int:
     ap.add_argument("--cruise-agl", type=float, default=40.0)
     ap.add_argument("--key-file", required=True)
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
+    ap.add_argument("--gps-stop-flag", default=None)
+    ap.add_argument("--stop-after", type=float, default=None)
     a = ap.parse_args()
     from services.fc_bridge.core import load_signing_key
     key = load_signing_key(a.key_file, repo_root=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     try:
-        res = run(a.url, a.out, a.cruise_agl, ROUTE_S2 if a.route == "s2" else ROUTE_S1, key=key)
+        res = run(a.url, a.out, a.cruise_agl, ROUTE_S2 if a.route == "s2" else ROUTE_S1, key=key,
+                  gps_stop_flag=a.gps_stop_flag, stop_after_s=a.stop_after)
     except Exception as ex:  # noqa: BLE001
         res = {"passed": False, "error": repr(ex)}
     with open(a.out, "w") as f:

@@ -1,5 +1,21 @@
 # Session 2 (ALGO-A) results
 
+## SUMMARY FOR SESSION 1 (28 Nov 2026): nothing KEPT yet
+Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION).
+
+- **KEPT: none.** No algo-a change has passed its gate with the truth criteria (sim/v2/truth_criteria.py) and zero EKF failsafes.
+- **Final round (28 Nov, two hours):** A7 round-3 NOT PASSED (VPS 0/78; failsafe). Control flight shows the wrapper path itself cuts VPS fixes (18/79 without memory; baseline 201/201): a regression to find before any VPS-dependent gate. A1 GPS-available calibration implemented, NOT flown (blocked by the VPS regression; hypotheses in the regression section: render, matcher and ATTITUDE request rejected; pipeline changes or wrapper timing remain).
+- **Earlier round (28 Nov):** A1 calibration flight at 400 m: NOT PASSED (boresight did not converge: -0.8 to +0.6 deg against 1.5; intercept drift confounds the slope; landing issue, Session 1). A7 design fixes implemented (VPS priority, one fix per keyframe per 5 s, sigma kept), not flown.
+- **OPEN (not adopted):**
+  - A5 (VIO with IMU): image-VIO nominal flights fail (EKF failsafes, route deviation, VPS acceptance). Root causes found: the VIO direction depended on the absolute FC yaw, which the EKF resets (feedback loop; option A and B tested, neither passes). The sigma of the in-house estimator is understated (14.5 sigma needed on the records).
+  - A5 OpenVINS: built (6948812, ROS off, ArUco off); its own simulator initialises. On our simulated frames the tracker returns no features even on identical static frames; the bridge receives frames exactly (byte-identical PNG check). Parked: validation on recorded Jetson data.
+  - A2 integrity: a 14.5 sigma protection level bounds the error on the held-out flight (0 violations), but suppresses about two-thirds of published ticks through the 50 m alert. Target: calibrated sigma with a normal multiplier (5 to 6), to revisit once the VIO error is fixed.
+  - A7 flight memory: memory fixes engage below the VPS band (error-model chain: 473 accepted fixes, median 1.7 m from truth) but up to 14.7 m off; flight NOT KEPT (failsafe, route deviation 35 m, 50 protection-level violations). Needs a tighter consistency gate for memory fixes.
+  - A1 boresight: the online offset estimator is implemented; the flight did not disarm after landing and was stopped; no boresight record. Not established.
+- **DEFERRED:**
+  - A6 GTSAM factor graph: deferred until the VIO is validated on real recorded data (the factor graph needs trustworthy VIO inputs; GTSAM 4.2.2 is installed in the VPS venv).
+
+
 ## Rules for this lane (recorded 28 Nov 2026, from the owner)
 - Every message meant for this session starts with the tag `[S2-ALGO-A]`. A message without the tag is not acted on; reply only "Not for S2-ALGO-A" and wait.
 - Branch `algo-a` only. Ports 5800-5839. Units `vnav-a-*`. At most ONE SITL flight at a time.
@@ -329,6 +345,42 @@ What worked: the memory matching is accurate. The candidate fixes were 2.4 m med
 Why the descent did not use it: (1) only one keyframe was stored (at take-off). The climb keyframes require the estimate to be good (sigma below 5 m), and after about 100 s it was not, so none were stored. (2) The memory decisions happened only between 72 and 106 s, near take-off. After 106 s the vehicle was more than 80 m from the keyframe (the route runs east to about 150 m), so the descent below the VPS band (about 125 to 152 m east, AGL 70 to 0 m) had no keyframe in reach.
 Estimate error for reference: 1.2 m at 70 s; 2.9 m at 100 s; 12.3 m at 150 s; 13.8 m at 200 s (sigma 18 to 24 m, honest).
 Verdict: A7 gate NOT met (no descent use). The matching works; the keyframe policy (sigma gate on the climb) and the 80 m reach limit prevent use on this route. Next: store climb keyframes on a schedule independent of the sigma gate, and extend the reach along the route; both are design changes to test on a flight.
+
+### A7 on the error-model VIO chain (`a7_model_s7`): NOT KEPT
+Label: error-model VIO chain (VIO error model; untilted render; VPS fixes as the baseline); image VIO open for real Jetson data.
+Setup: schedule keyframes every 35 m of estimated travel from AGL 60 m, each with its sigma; memory reach 300 m; memory fixes below the VPS band (145.8 m); each fix's sigma = hypot(keyframe sigma, match sigma); seed 7.
+Result: EKF failsafe 1; VPS 17 of 80 accepted (baseline 201 of 201: the memory changed the estimate and the VPS acceptance fell); truth criteria FAIL: max error 6.97 m (ok), route deviation 34.8 m (limit 25: FAIL), protection-level violations 50 (FAIL).
+Memory: 473 decisions, all accepted, from keyframes 0 and 9; accepted fixes between 72 and 266 s. Each checked against truth: median error 1.74 m, p90 9.5 m, max 14.7 m. So the memory engaged below the VPS band, but some accepted fixes were up to 14.7 m from truth: the consistency gate is not strict enough for these fixes.
+Verdict: NOT KEPT. The memory works in principle (matches and fixes) but the gate accepts fixes that are wrong by up to 15 m, and it lowers the VPS acceptance. Open items: tighter consistency gate for memory fixes, and the cause of the VPS acceptance drop.
+
+### A1 flight gate, error-model chain (`a1_bore_s7`): NOT PASSED, no result
+Setup: harness boresight mode uncalibrated (no assumed 0.2 deg calibration), online boresight (offset form, atan(mean VPS-fix offset / AGL)), error-model VIO, seed 7.
+Result: the flight did not finish. From landing the autopilot stayed in Land mode with landed state "in air" and did not disarm; the run was stopped by name at about 1,790 s of sim time (about 30,000 ticks, against about 5,000 for a normal flight). No result.json was written, and the boresight history was held only in the wrapper's memory, so there is no convergence measurement for this run. The boresight is NOT established by this flight.
+Open: (a) the landing and disarm behaviour in this run (the EKF or the landing logic did not complete), (b) persist the boresight history to disk during the run, so a stopped run still gives its convergence record.
+
+### A1 calibration flight (`a1_cal400_s7`, 400 m cruise, boresight regression): NOT PASSED (flight portion)
+Setup: cruise 400 m (the takeoff climb and landing descent sweep the VPS band from 146 m to 400 m: 255 m of AGL span); climb timeout scaled (--climb-timeout-scaled; the default timed out at 214 m in the first attempt); harness boresight uncalibrated (no assumed 0.2 deg); boresight by regressing the VPS fix offset against AGL (slope = tan boresight, intercept = position bias); history written incrementally to boresight_history.jsonl (346 updates). Error-model VIO, seed 7.
+Result: the regression did NOT converge. Boresight over the flight: -0.76 deg (at 148 s, 102 m span), +0.00 (208 s), -0.47 (293 s), -0.39 (375 s), -0.37 (441 s), +0.12 (500 s), +0.63 deg (559 s, final). True 1.5 deg. The intercept (position bias) drifted from +5.1 m to -3.1 m over the same period: the offset regression is confounded with the drift of the estimate. The estimate is not stable enough at this altitude span for the slope to be read.
+Landing: the vehicle stayed in Land mode with landed state "in air" and did not disarm (stopped by name at about 1,788 s). This is Session 1's open landing issue; not chased.
+Verdict: A1 gate NOT met (no convergence to 1.5 deg +/- a stated tolerance). The online estimator is implemented and writes its history incrementally; the gate needs a cleaner offset (the estimate drift must be removed from the fixes, or the intercept fixed from a separate source) before the slope can be trusted.
+
+### A7 design fixes (this round): implemented, NOT flown
+Implemented: (1) memory fixes only where the harness gives no VPS fix (below the band); (2) at most one memory fix per keyframe per 5 s, so repeated matches do not shrink the sigma; each fix sigma = hypot(keyframe sigma, match sigma); (3) keyframe sigma kept. Not flown: the time-box (two hours for A7 and A1) is used up.
+
+### Final round (28 Nov 2026, two hours): A7 implemented fixes flown; A1 not flown; wrapper VPS regression found
+- A7 round 3 (`a7_round3_s7`, error-model chain, VPS priority, one fix per keyframe per 5 s, keyframe sigma attached): NOT PASSED. EKF failsafe 1; VPS 0 of 78; memory 13 accepted fixes from 10 keyframes; disarm 302 s (the landing issue, Session 1's, did not block this flight). The gate needs memory fixes below the band with zero failsafes and truth criteria passed: failed.
+- CONTROL (`ctrl_noatt_s7`): the same error-model chain with the wrapper's no-attitude render and NO memory and NO boresight: VPS 18 of 79, EKF failsafe 1, disarm 303 s. The baseline without the wrapper (`baseline_nominal_s7`) had VPS 201 of 201 and no failsafe. So the VPS collapse comes from the wrapper's flight path, not from the memory. Suspects (not yet tested): the extra ATTITUDE stream request in the wrapper's link (more messages changing the SITL timing), or the big-canvas render crop. Until this is found, no VPS-dependent gate (A7, A1) can be trusted on this path.
+- A1 GPS-available calibration flight: NOT FLOWN. The option is implemented (--bore-reference gps: truth stands in for GPS, labelled; regression of the raw VPS offset against AGL; slope = tan boresight; history written incrementally). It needs VPS fixes, which this path does not produce, so the flight was not run.
+- Operator calibration procedure (recorded, not yet validated): a GPS-available climb through the VPS band (160 m to 400 m and back), regress the VPS offset against AGL; the slope gives the boresight. Follow-up: monitor the residual during GPS-denied flight.
+
+### Wrapper VPS regression: hypotheses tested (28 Nov 2026, offline and one control flight)
+Symptom: the wrapper's error-model flight gets VPS 18 of 79 accepted, against 201 of 201 for the baseline (`baseline_nominal_s7`, commit 9d004b0, no wrapper). Earlier wrapper-based verdicts (A5 variants, A7, A1) may be confounded by this; they are noted as such.
+Tested and REJECTED:
+1. Render: the original harness render and the wrapper's untilted crop from the larger canvas are identical except 712 pixels by one gray level (float rounding from the canvas size). Not the cause.
+2. Matcher: the wrapper's patched SiftBackend.match with no attitude gives the same homography as the original (482 inliers, identical H). Not the cause.
+3. ATTITUDE stream request: control flight 2 (request skipped in untilted mode) gives VPS 18 of 79 again. Not the cause.
+Remaining suspects (NOT tested): (a) the pipeline changes since 9d004b0: the velocity hold in the GPS velocity (_velocity_from_vio now holds the last valid velocity for 2 s), the outage hold, the remaining-correction sigma in Fusion.step, Session 1's near-ground hold (merged); any of these can change the estimate that the VPS gate checks. (b) the wrapper's per-SIM_STATE IMU generation (CPU cost) changing harness timing. The VPS acceptance rate fell with the attempt rate (79 attempts, not 201), so the estimate or the timing differs, not the matcher.
+Next test (not run): the control flight on the commit 9d004b0 pipeline, to separate (a) from (b).
 
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).

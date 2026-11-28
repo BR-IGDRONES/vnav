@@ -53,6 +53,8 @@ _landed_now = {"on_ground": True}
 
 def _pump(self, timeout, enu):
     end = time.time() + timeout
+    if not _att_req["sent"] and not RENDER_ATT:
+        _att_req["sent"] = True          # untilted render: nothing uses the FC attitude, so no ATTITUDE stream request
     if not _att_req["sent"]:
         # request the autopilot's own ATTITUDE at 20 Hz (the FC estimate is what the aircraft would have)
         self.m.mav.command_long_send(self.m.target_system, self.m.target_component,
@@ -125,7 +127,10 @@ BOOT_POS_ONLY = False          # True: boot with EK3_SRC1_VELXY NONE (A5 option 
 HOLD = HeadingHold()
 OV_DRIVER = {"ov": None, "align_t": None}
 HPL_K = None                   # A2 protection-level multiplier (None = fusion default 6)
-MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": []}   # A7 flight memory   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
+BORE = {"on": False, "obs": [], "slope": None, "hist": [], "out_dir": None}   # A1 online boresight (offset form)
+MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": [],
+       "schedule": False, "reach": 80.0}   # A7 flight memory
+RENDER_ATT = True              # False: error-model chain, untilted camera (the baseline render); no attitude in the VPS or memory   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
 _pending_heading = {"psi": None, "t": None}
 _frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
 _pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
@@ -188,11 +193,11 @@ def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighti
         R_v = R
         _att_stats["truth_frames"] += 1
     else:
-        R_v = _fc_R(t)
+        R_v = _fc_R(t) if RENDER_ATT else None
         _att_stats["fc_frames" if R_v is not None else "no_fc_frames"] += 1
     _state["R_vps"] = R_v
     MEM["last_view"] = view
-    MEM["last_R"] = _fc_R(t)
+    MEM["last_R"] = _fc_R(t) if RENDER_ATT else np.eye(3)
     _frame_t.append(t)
     _frame_R.append(R)
     _frame_pose.append({"t": t, "e": e, "n": n, "agl": agl_m,
@@ -349,10 +354,50 @@ def _match_rectified(self, q, win):
     return hom
 
 
+def _bore_update(x, est):
+    """A1 online boresight by regression (calibration climb). For each accepted VPS fix the offset fix - estimate is
+    observed at its AGL. Fit offset = slope * AGL + intercept (east and north). The slope is tan(boresight) (the render
+    shifts the view east by AGL * tan(boresight)); the intercept is a position bias and is NOT used as a correction.
+    The history is written to disk after every update (out/boresight_history.jsonl) so a stopped flight keeps it."""
+    import dataclasses
+    if not (BORE["on"] and x.fix is not None and est is not None and x.agl_m is not None):
+        return x
+    raw_fix = x.fix                      # observe the RAW fix; the slope correction is applied after the observation
+    if BORE.get("ref") == "gps":
+        # GPS-available calibration: the reference position is GPS (SITL truth stands in for it; labelled)
+        tl = _link_ref["link"].truth if _link_ref["link"] is not None else None
+        if tl is None:
+            return x
+        ref_e, ref_n = tl[0], tl[1]
+    else:
+        ref_e, ref_n = est.east_m, est.north_m
+    BORE["obs"].append((x.agl_m, raw_fix[0] - ref_e, raw_fix[1] - ref_n))
+    n = len(BORE["obs"])
+    if n >= 20:
+        a = np.array([o[0] for o in BORE["obs"]])
+        if a.max() - a.min() >= 100.0:
+            ye = np.array([o[1] for o in BORE["obs"]])
+            A = np.column_stack([a, np.ones_like(a)])
+            (slope, icpt), *_ = np.linalg.lstsq(A, ye, rcond=None)
+            BORE["slope"] = float(slope)
+            rec = {"t_s": x.t_s, "n_fixes": n, "agl_span_m": float(a.max() - a.min()),
+                   "boresight_deg": math.degrees(math.atan(slope)), "intercept_m": float(icpt)}
+            BORE["hist"].append(rec)
+            outd = BORE.get("out_dir")
+            if outd:
+                with open(os.path.join(outd, "boresight_history.jsonl"), "a") as fh:
+                    fh.write(json.dumps(rec) + "\n")
+    if BORE["slope"] is not None:
+        x = dataclasses.replace(x, fix=(raw_fix[0] - BORE["slope"] * x.agl_m, raw_fix[1], raw_fix[2]))
+    return x
+
+
 _orig_tick_mem = None
 
 
 def _tick_with_memory(self, x):
+    if BORE["on"] and not MEM["on"]:
+        return _tick_boresight_only(self, x)
     """A7: keyframes on the climb (estimate good, every 35 m), and below the VPS band a memory fix from the nearest
     keyframe, verified by the match (inliers) and a consistency gate. Every decision is logged with the truth."""
     import dataclasses
@@ -361,15 +406,19 @@ def _tick_with_memory(self, x):
     img, R = MEM["last_view"], MEM["last_R"]
     t = x.t_s
     if MEM["on"] and est is not None and img is not None and R is not None and x.agl_m is not None and x.fix is None:
-        if x.agl_m >= 60.0 and est.sigma_h_m < 5.0:
+        if x.agl_m >= 60.0 and (MEM["schedule"] or est.sigma_h_m < 5.0):
             last = MEM["kfs"][-1] if MEM["kfs"] else None
             if last is None or math.hypot(est.east_m - last.e, est.north_m - last.n) >= 35.0:
-                MEM["kfs"].append(make_keyframe(len(MEM["kfs"]), t, est.east_m, est.north_m, x.agl_m, live.F_PX, img, R))
+                MEM["kfs"].append(make_keyframe(len(MEM["kfs"]), t, est.east_m, est.north_m, x.agl_m, live.F_PX, img, R,
+                                                sigma=est.sigma_h_m))
         if x.agl_m < VPS_BAND_LOW and MEM["kfs"]:
             kf = min(MEM["kfs"], key=lambda k: math.hypot(k.e - est.east_m, k.n - est.north_m))
-            if math.hypot(kf.e - est.east_m, kf.n - est.north_m) < 80.0:
+            if math.hypot(kf.e - est.east_m, kf.n - est.north_m) < MEM["reach"]:
                 res, inl = relative_displacement(kf, img, R, x.agl_m, live.F_PX)
-                if res is not None and inl >= 40:
+                last_t = MEM.setdefault("last_fix", {}).get(kf.idx)
+                if res is not None and inl >= 40 and (last_t is None or t - last_t >= 5.0):
+                    # one memory fix per keyframe per 5 s: repeated matches share the keyframe's error (correlated)
+                    MEM["last_fix"][kf.idx] = t
                     cand = (kf.e + res[0], kf.n + res[1])
                     d = math.hypot(cand[0] - est.east_m, cand[1] - est.north_m)
                     gate = max(30.0, 3.0 * est.sigma_h_m)
@@ -381,15 +430,26 @@ def _tick_with_memory(self, x):
                                        "accepted": accepted, "cand_err_truth_m": terr,
                                        "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
                     if accepted:
-                        fix = (cand[0], cand[1], 2.0 + 0.01 * math.hypot(res[0], res[1]))
+                        # the memory fix is never more certain than its keyframe: sigma = hypot(keyframe sigma, match sigma)
+                        fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])))
                         x = dataclasses.replace(x, fix=fix)
+    x = _bore_update(x, est)
+    out = _orig_tick_mem(self, x)
+    MEM["last_out"] = out
+    return out
+
+
+def _tick_boresight_only(self, x):
+    """Pipeline tick with only the A1 boresight estimator (memory off)."""
+    est = MEM["last_out"]
+    x = _bore_update(x, est)
     out = _orig_tick_mem(self, x)
     MEM["last_out"] = out
     return out
 
 
 def main():
-    global VARIANT, _orig_match, VPS_ATT, ROT_SRC, HPL_K
+    global VARIANT, _orig_match, VPS_ATT, ROT_SRC, HPL_K, _orig_tick_mem
     global RECT_ATT, RECT_MODE
     if "--rect-mode" in sys.argv:
         k = sys.argv.index("--rect-mode")
@@ -447,11 +507,33 @@ def main():
     global _orig_match
     _orig_match = SiftBackend.match
     SiftBackend.match = _match_rectified                   # VPS sees the rectified (nadir) view
+    global RENDER_ATT
+    if "--no-render-attitude" in sys.argv:
+        RENDER_ATT = False
+        sys.argv.remove("--no-render-attitude")
+    if "--memory-schedule" in sys.argv:
+        MEM["schedule"] = True
+        sys.argv.remove("--memory-schedule")
+    if "--memory-reach" in sys.argv:
+        k = sys.argv.index("--memory-reach")
+        MEM["reach"] = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
+    if "--bore-reference" in sys.argv:
+        k = sys.argv.index("--bore-reference")
+        BORE["ref"] = sys.argv[k + 1]
+        del sys.argv[k:k + 2]
+    if "--boresight-online" in sys.argv:
+        BORE["on"] = True
+        BORE["out_dir"] = sys.argv[sys.argv.index("--out") + 1]
+        sys.argv.remove("--boresight-online")
+        from sim.v2.pipeline import Pipeline as _PLB
+        if _orig_tick_mem is None:
+            _orig_tick_mem = _PLB.tick
+            _PLB.tick = _tick_with_memory
     if "--memory" in sys.argv:
         MEM["on"] = True
         sys.argv.remove("--memory")
         from sim.v2.pipeline import Pipeline as _PLM
-        global _orig_tick_mem
         _orig_tick_mem = _PLM.tick
         _PLM.tick = _tick_with_memory
     if VARIANT == "ov":
@@ -546,6 +628,11 @@ def main():
             r["rect_mode"] = RECT_MODE
             r["coast_model"] = COAST_MODEL
             r["heading_mode"] = HEADING_MODE
+            r["render_attitude"] = RENDER_ATT
+            r["boresight_online"] = BORE["on"]
+            if BORE["on"]:
+                r["boresight_hist"] = BORE["hist"]
+                r["boresight_final_deg"] = BORE["hist"][-1]["boresight_deg"] if BORE["hist"] else None
             if MEM["on"]:
                 r["memory"] = {"keyframes": len(MEM["kfs"]), "decisions": len(MEM["log"]),
                                "accepted": sum(1 for m in MEM["log"] if m["accepted"])}

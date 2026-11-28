@@ -101,6 +101,9 @@ class MavLinkFc:
         mavutil.set_dialect("ardupilotmega")
         self.mavutil = mavutil
         self.identity = ident
+        if os.environ.get("VNAV_LANE_GUARD") == "1":          # SITL only: this session's lane (sim/v2/split/lanes.py)
+            from sim.v2.split.lanes import assert_lane
+            assert_lane(int(url.rsplit(":", 1)[1]))
         self.m = mavutil.mavlink_connection(url, source_system=ident.sysid, source_component=ident.compid)
         self.m.wait_heartbeat(timeout=30)
         from services.fc_bridge.core import sign_mavlink_link

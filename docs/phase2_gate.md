@@ -163,3 +163,29 @@ latency were not measured for S1 (the flight is short: 36 m cruise, one leg). S1
 Not done: S2 (map, vps, capture), S3 (supervisor with BIT, flight memory, gcs status, web view, imu service), the Stage B gates
 (nominal seeds 7 and 8 with all 12 services, latency median and p99, fault injection, SITL BIT, replay determinism),
 and Stages C, D, E.
+
+## Update 8 (28 Nov 2026): S2 runs, one INVALID, and the NO_MATCH diagnosis
+
+Incident (recorded by Session 2 in its docs/algo_a_results.md): around 03:20 a misconfigured run of another session
+connected to this session's SITL on port 5760 for about one minute, sent parameter writes and a SETUP_SIGNING with a
+different key, logged no ticks and did not arm. Rule now in force: lane guard (sim/v2/split/lanes.py) for every connect;
+SITL stored state removed before each start; the SITL runs with -w (wipe).
+
+| Run | Window | Status | Reason |
+|---|---|---|---|
+| s1x-s2h (eighth, query dump) | ends 03:24:27 | INVALID | overlaps the 03:15-03:25 incident window; to be rerun |
+| s1x-s2f, s2g | end 02:57 and 03:05 | valid, before the window | VPS attempts all NO_MATCH (diagnosed below) |
+
+NO_MATCH diagnosis (evidence: the dumped flight query `split-s1x-s2h/vps_dump/query_0.npz`, valid up to the dump, and the
+offline checks):
+- The matcher is not the problem: the flight query matched the map from every prior in a 5x5 grid around the prior, with
+  404 to 476 inliers; the match geometry is scale 1.001, rotation 0.02 deg, skew 0.0.
+- The cause: the vps passed grazing 0 deg to verify(); verify() rejects grazing below 25 deg. The camera is nadir, so the
+  grazing angle is 90 deg (the reference rule). With 0 deg the verdict is NO_MATCH; with 90 deg it is accepted.
+- The four convention checks: (1) units: FC relative_alt is millimetres, converted to metres (fc_bridge); heading is not
+  used by vps. (2) orientation: sim_camera renders north-up and the matcher does not derotate, as in the reference.
+  (3) geometry: 400x640 frames, f = 933.3 px, uint8 grey, all the same as the reference. (4) frame: prior and map window are
+  both ENU about the take-off point; the match fix lies 3.8 m from the prior, which is the boresight error (1.5 deg at 147 m).
+- Also fixed in this round: the vps body crashed on its first rejected fix (OK must not carry a reason); the one-attempt-
+  per-second rule and the boresight correction now match the reference; the map identity is republished each second.
+Next: rerun the eighth flight on a clean SITL (S2i) with the grazing fix.

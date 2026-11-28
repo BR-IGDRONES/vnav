@@ -5,6 +5,8 @@ rangefinder/barometer and geometry on the Jetson). The matcher is injected: matc
 published as accepted=True. A stale or unreadable frame is never matched."""
 from __future__ import annotations
 
+import math
+
 from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
 from services.common.service import SIM, Service
@@ -13,10 +15,19 @@ from services.vps.core import VpsParams, envelope, verify
 
 class VpsBody(Service):
     name = "vps"
-    subscribes: list = ["capture", "fusion", "map", SIM]
+    subscribes: list = ["capture", "fusion", "map", "fc_bridge", SIM]
 
-    def __init__(self, frames_ring: str, shape: tuple, matcher, params: VpsParams | None = None, slots: int = 8):
+    def __init__(self, frames_ring: str, shape: tuple, matcher, params: VpsParams | None = None, slots: int = 8,
+                 bore_est_deg: float = 0.0, bore_unc_deg: float = 0.2, min_interval_s: float = 1.0,
+                 grazing_deg: float = 90.0):
         super().__init__()
+        # the camera is nadir: the grazing angle at the image centre is 90 deg (reference rule). The 0 deg default that
+        # was here rejected every verified match (verify() needs >= 25 deg): found on the dumped flight query, S2h.
+        self.grazing_deg = grazing_deg
+        # boresight: the pipeline corrects each accepted fix by the calibrated estimate and reports the residual
+        # uncertainty (same rule as the validated harness, D-013/D-015). min_interval_s: one attempt per second (reference).
+        self.bore_est_deg, self.bore_unc_deg, self.min_interval_s = bore_est_deg, bore_unc_deg, min_interval_s
+        self.last_attempt_t = None
         self.frames_name, self.shape, self.slots = frames_ring, shape, slots
         self.matcher = matcher
         self.p = params or VpsParams()
@@ -24,16 +35,17 @@ class VpsBody(Service):
         self.prior = None                      # (e, n, sigma)
         self.map_id = None                     # package identity from the map service (MapState); None until verified
         self.agl_m: float | None = None
-        self.grazing_deg: float | None = None
         self.pending = None                    # image of the newest usable frame, matched once then cleared
         self.accepted = 0
         self.rejected = 0
+        self.dump_dir = None                   # diagnostics: save the first query images (set by the entry point)
+        self.dumps = 0
         self.last_reason = "NO_INPUT"
         self.off = False
 
     def setup(self):
         self.ring = FrameRing(self.frames_name, self.slots, self.shape[0], self.shape[1], self.shape[2])
-        self.ring.open_reader()
+        self.ring.open_reader_wait(timeout_s=60.0)   # capture creates the processed ring; any start order
 
     def step(self, now_ns: int) -> None:
         for _ in range(64):
@@ -45,19 +57,27 @@ class VpsBody(Service):
                 self.prior = (float(m["east_m"]), float(m["north_m"]), float(m["sigma_h_m"]))
             elif t == "MapState" and m.get("ok"):
                 self.map_id = m.get("package_id")
+            elif t == "FcState" and m.get("agl_m") is not None:
+                self.agl_m = float(m["agl_m"])            # AGL as the FC reports it (EKF relative altitude)
             elif t == "SimState":
                 self.agl_m = float(m["agl_m"]) if m.get("agl_m") is not None else None
-                self.grazing_deg = float(m["grazing_deg"]) if m.get("grazing_deg") is not None else None
+                pass                                       # grazing is the nadir constant above (not from the sim state)
             elif t == "FrameReady" and m.get("usable"):
                 r = self.ring.read(int(m["seq"]), int(m["epoch"]), now_ns=now_ns)
                 if r.status == OK:
                     self.pending = r.image[:, :, 0]
+                    self.pending_t = r.t_ns / 1e9
                 else:
                     self.pending = None
                     self.last_reason = r.status
         if self.pending is None or self.prior is None or self.agl_m is None or self.map_id is None:
             return
         image, self.pending = self.pending, None
+        t_frame = getattr(self, "pending_t", None)
+        if t_frame is not None and self.last_attempt_t is not None and t_frame - self.last_attempt_t < self.min_interval_s:
+            return                                   # one attempt per second of sim time, as the reference
+        if t_frame is not None:
+            self.last_attempt_t = t_frame
         agl = self.agl_m
         env = envelope(agl, self.p)
         if env is not None:
@@ -66,6 +86,11 @@ class VpsBody(Service):
             return
         self.off = False
         pe, pn, ps = self.prior
+        if self.dump_dir and self.dumps < 3:
+            import numpy as _np
+            _np.savez(f"{self.dump_dir}/query_{self.dumps}.npz", image=image, prior_e=pe, prior_n=pn, prior_sigma=ps,
+                      agl=agl, t_s=t_frame if t_frame is not None else -1.0)
+            self.dumps += 1
         res = self.matcher(image, pe, pn, ps, agl)
         if res is None:
             self.rejected += 1
@@ -73,10 +98,13 @@ class VpsBody(Service):
             self.publish("VpsFix", {"accepted": False, "reason": "NO_MATCH"}, health="DEGRADED", reason="NO_MATCH")
             return
         m, fe, fn = res
-        v = verify(m, agl, self.grazing_deg or 0.0, pe, pn, ps, fe, fn, self.p)
+        v = verify(m, agl, self.grazing_deg, pe, pn, ps, fe, fn, self.p)
         if v.accepted:
             self.accepted += 1
             self.last_reason = "NONE"
+            fe = fe - agl * math.tan(math.radians(self.bore_est_deg))      # boresight correction (calibrated)
+            sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
+            m.sigma_m = sigma
         else:
             self.rejected += 1
             self.last_reason = v.reason
@@ -92,4 +120,6 @@ class VpsBody(Service):
             return Health.OFF, self.last_reason
         if self.map_id is None or self.prior is None or self.last_reason == "NO_INPUT":
             return Health.DEGRADED, "NO_INPUT"
-        return Health.OK, "NONE" if self.last_reason == "NONE" else self.last_reason
+        if self.last_reason == "NONE":
+            return Health.OK, "NONE"
+        return Health.DEGRADED, self.last_reason       # OK never carries a reason (health.Status)

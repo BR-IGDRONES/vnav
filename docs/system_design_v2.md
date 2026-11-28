@@ -156,3 +156,19 @@ RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes ar
 - MAVLink identities (D-027): companion computer sysid 1 comp 191 signing link 1; ground station 255/190 link 2; simulator
   253/200 link 3 (SITL only). Each client signs with its own link ID.
 
+
+## Security: who may change the signing key (SETUP_SIGNING), 4.7.3 source, 28 Nov 2026
+- Source: libraries/GCS_MAVLink/GCS_Signing.cpp (handle_setup_signing). A SETUP_SIGNING message is accepted from ANY link,
+  including an unsigned one, when the vehicle is DISARMED. It replaces the single global signing key, saves it to storage,
+  and activates it on all links at once. It is refused only when armed. Channel 0 also accepts unsigned packets by design
+  (accept_unsigned_callback: "assumed to be secure channel"; on ChibiOS boards that is USB).
+- Consequence: a telemetry link that can reach the autopilot while disarmed can change the key and lock out the companion
+  computer and the ground station. Measured in SITL on 28 Nov 2026 (another session's run did exactly that).
+- Operational mitigations for the aircraft (required; recorded in the FMEA as hazard H-SIGN):
+  1. Keys are set only on the ground, through a controlled procedure, with the vehicle on the bench, over USB (channel 0)
+     or a wired console, by a named operator, and logged.
+  2. Telemetry and the companion link never send SETUP_SIGNING; the BIT (gps_driver_active, signed-link check) fails if the
+     key fingerprint does not match the expected one.
+  3. Key material lives outside git with owner-only permissions (the loader enforces mode 600 and refuses in-repo keys).
+  4. A STATUSTEXT from the autopilot on a key change is treated as an alarm by the ground station and by the recorder.
+  5. Each client keeps its own identity and link ID (D-027), so a stray client cannot silently take another's stream.

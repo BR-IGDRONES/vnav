@@ -53,6 +53,8 @@ class MavSimLink:
         from services.fc_bridge.core import sign_mavlink_link
         mavutil.set_dialect("ardupilotmega")
         from services.common.identity import SIM, resolve
+        from sim.v2.split.lanes import assert_lane
+        assert_lane(int(url.rsplit(":", 1)[1]))
         ident = resolve(SIM)
         self.m = mavutil.mavlink_connection(url, source_system=ident.sysid, source_component=ident.compid)
         self.m.wait_heartbeat(timeout=60)

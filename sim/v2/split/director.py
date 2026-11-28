@@ -12,7 +12,8 @@ import sys
 import time
 
 HOME = (-35.363261, 149.165230, 584.0)
-ROUTE_S1 = [(0.0, 0.0), (60.0, 0.0)]          # one leg, metres east (stage S1: short flight)
+ROUTE_S1 = [(0.0, 0.0), (60.0, 0.0)]          # one leg, metres east (stage S1: short flight, 40 m, no VPS band)
+ROUTE_S2 = [(0.0, 0.0), (300.0, 0.0), (300.0, 200.0), (0.0, 200.0), (0.0, 0.0)]   # the reference route (sim/v2/live.py)
 SPEED = 5.0
 MSG_GLOBAL_POSITION_INT = 33
 
@@ -27,6 +28,8 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     res = {"stage": "S1", "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "VIO ERROR MODEL",
                                      "split processes (D-026)", "not a flight result"], "cruise_agl_m": cruise_agl}
     from services.common.identity import GROUND, resolve
+    from sim.v2.split.lanes import assert_lane
+    assert_lane(int(url.rsplit(":", 1)[1]))              # never connect outside this session's lane
     ident = resolve(GROUND)
     m = mavutil.mavlink_connection(url, source_system=ident.sysid, source_component=ident.compid)
     m.wait_heartbeat(timeout=120)
@@ -161,12 +164,13 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--cruise-agl", type=float, default=40.0)
     ap.add_argument("--key-file", required=True)
+    ap.add_argument("--route", choices=["s1", "s2"], default="s1")
     a = ap.parse_args()
     from services.fc_bridge.core import load_signing_key
     key = load_signing_key(a.key_file, repo_root=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     try:
-        res = run(a.url, a.out, a.cruise_agl, ROUTE_S1, key=key)
+        res = run(a.url, a.out, a.cruise_agl, ROUTE_S2 if a.route == "s2" else ROUTE_S1, key=key)
     except Exception as ex:  # noqa: BLE001
         res = {"passed": False, "error": repr(ex)}
     with open(a.out, "w") as f:

@@ -100,7 +100,9 @@ class Service:
         try:
             self.setup()
         except Exception as ex:  # noqa: BLE001
+            import sys
             self.set_status(Health.FAILED, "NO_INPUT")
+            print(f"{self.name}: setup failed: {ex!r}", file=sys.stderr, flush=True)   # the reason goes to the journal
             self.publish("Heartbeat", {"service": self.name, "setup_error": repr(ex)})
             return 1
         sdnotify.ready()

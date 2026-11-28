@@ -423,27 +423,30 @@ def _tick_with_memory(self, x):
                 MEM["kfs"].append(make_keyframe(len(MEM["kfs"]), t, est.east_m, est.north_m, x.agl_m, live.F_PX, img, R,
                                                 sigma=est.sigma_h_m))
         if x.agl_m < VPS_BAND_LOW and MEM["kfs"]:
-            kf = min(MEM["kfs"], key=lambda k: math.hypot(k.e - est.east_m, k.n - est.north_m))
-            if math.hypot(kf.e - est.east_m, kf.n - est.north_m) < MEM["reach"]:
-                res, inl = relative_displacement(kf, img, R, x.agl_m, live.F_PX)
-                last_t = MEM.setdefault("last_fix", {}).get(kf.idx)
-                if res is not None and inl >= 40 and (last_t is None or t - last_t >= 5.0):
-                    # one memory fix per keyframe per 5 s: repeated matches share the keyframe's error (correlated)
-                    MEM["last_fix"][kf.idx] = t
-                    cand = (kf.e + res[0], kf.n + res[1])
-                    d = math.hypot(cand[0] - est.east_m, cand[1] - est.north_m)
-                    gate = max(30.0, 3.0 * est.sigma_h_m)
-                    accepted = d <= gate
-                    tl = _link_ref["link"].truth if _link_ref["link"] is not None else None
-                    terr = None if tl is None else math.hypot(cand[0] - tl[0], cand[1] - tl[1])
-                    MEM["log"].append({"t_s": t, "kf": kf.idx, "inliers": inl, "cand_e": cand[0], "cand_n": cand[1],
-                                       "est_e": est.east_m, "est_n": est.north_m, "jump_m": d, "gate_m": gate,
-                                       "accepted": accepted, "cand_err_truth_m": terr,
-                                       "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
-                    if accepted:
-                        # the memory fix is never more certain than its keyframe: sigma = hypot(keyframe sigma, match sigma)
-                        fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])))
-                        x = dataclasses.replace(x, fix=fix)
+            # A7 selection (services/flight_memory core): nearest K keyframes in footprint reach, rate-limited ones skipped
+            from services.flight_memory.image_memory import select_memory_fix
+            lf = MEM.setdefault("last_fix", {})
+            sel = select_memory_fix(
+                MEM["kfs"], est.east_m, est.north_m, x.agl_m, live.F_PX,
+                try_match=lambda kf: relative_displacement(kf, img, R, x.agl_m, live.F_PX),
+                can_try=lambda kf: lf.get(kf.idx) is None or t - lf[kf.idx] >= 5.0)
+            if sel is not None:
+                kf, res, inl = sel
+                lf[kf.idx] = t
+                cand = (kf.e + res[0], kf.n + res[1])
+                d = math.hypot(cand[0] - est.east_m, cand[1] - est.north_m)
+                gate = max(30.0, 3.0 * est.sigma_h_m)
+                accepted = d <= gate
+                tl = _link_ref["link"].truth if _link_ref["link"] is not None else None
+                terr = None if tl is None else math.hypot(cand[0] - tl[0], cand[1] - tl[1])
+                MEM["log"].append({"t_s": t, "kf": kf.idx, "inliers": inl, "cand_e": cand[0], "cand_n": cand[1],
+                                   "est_e": est.east_m, "est_n": est.north_m, "jump_m": d, "gate_m": gate,
+                                   "accepted": accepted, "cand_err_truth_m": terr,
+                                   "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
+                if accepted:
+                    # never more certain than the keyframe: sigma = hypot(keyframe sigma, match sigma)
+                    fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])))
+                    x = dataclasses.replace(x, fix=fix)
     x = _bore_update(x, est)
     out = _orig_tick_mem(self, x)
     MEM["last_out"] = out

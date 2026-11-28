@@ -7,7 +7,7 @@ import numpy as np
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
 
-from services.vio.a1_geometry import estimate_boresight, ray_from_pixel  # noqa: E402
+from services.vio.a1_geometry import estimate_boresight  # noqa: E402
 from services.vio.imu_aided import M_CAM  # noqa: E402
 
 F = 933.3

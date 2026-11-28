@@ -330,6 +330,13 @@ Why the descent did not use it: (1) only one keyframe was stored (at take-off). 
 Estimate error for reference: 1.2 m at 70 s; 2.9 m at 100 s; 12.3 m at 150 s; 13.8 m at 200 s (sigma 18 to 24 m, honest).
 Verdict: A7 gate NOT met (no descent use). The matching works; the keyframe policy (sigma gate on the climb) and the 80 m reach limit prevent use on this route. Next: store climb keyframes on a schedule independent of the sigma gate, and extend the reach along the route; both are design changes to test on a flight.
 
+### A7 on the error-model VIO chain (`a7_model_s7`): NOT KEPT
+Label: error-model VIO chain (VIO error model; untilted render; VPS fixes as the baseline); image VIO open for real Jetson data.
+Setup: schedule keyframes every 35 m of estimated travel from AGL 60 m, each with its sigma; memory reach 300 m; memory fixes below the VPS band (145.8 m); each fix's sigma = hypot(keyframe sigma, match sigma); seed 7.
+Result: EKF failsafe 1; VPS 17 of 80 accepted (baseline 201 of 201: the memory changed the estimate and the VPS acceptance fell); truth criteria FAIL: max error 6.97 m (ok), route deviation 34.8 m (limit 25: FAIL), protection-level violations 50 (FAIL).
+Memory: 473 decisions, all accepted, from keyframes 0 and 9; accepted fixes between 72 and 266 s. Each checked against truth: median error 1.74 m, p90 9.5 m, max 14.7 m. So the memory engaged below the VPS band, but some accepted fixes were up to 14.7 m from truth: the consistency gate is not strict enough for these fixes.
+Verdict: NOT KEPT. The memory works in principle (matches and fixes) but the gate accepts fixes that are wrong by up to 15 m, and it lowers the VPS acceptance. Open items: tighter consistency gate for memory fixes, and the cause of the VPS acceptance drop.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

@@ -141,3 +141,25 @@ with the director's parameter path; with a second signed client on port 2; the f
 arming delayed to 160 s. The remaining differences are the other flight processes running during the flight (sim camera,
 sim VIO, fusion, recorder) and the flight-time content of the messages. Next step: run the flight with those processes
 removed one at a time to find the one that changes the autopilot's GPS view.
+
+## Update 7 (28 Nov 2026): stage S1 PASSED (split processes, D-026/D-027)
+
+Stage S1 = fc_bridge (companion identity), sim_bridge, sim_camera, sim_vio (error model), fusion (validated pipeline), recorder,
+and the director (ground-station identity), each a separate process under a named systemd user unit.
+
+| Run | Identities | Result | Evidence |
+|---|---|---|---|
+| s1k | single shared key, default identities | PASSED: armed, takeoff 36.2 m AGL, route complete, disarm after landing 140 s, 0 EKF failsafes | docs/evidence/phase2_split_s1k_director.json |
+| s1l | separate identities (D-027), code commit on push of this update | PASSED: armed at 65 s, 36.2 m, route complete, disarm 140 s, 0 EKF failsafes | docs/evidence/phase2_split_s1l_director.json |
+
+Root cause of the earlier failures (s1d to s1j): the autopilot's GPS 1 was the simulated u-blox receiver, not MAVLink, because
+GPS1_TYPE set at run time does not re-initialise it. Fixed by loading deploy/sitl/vnav_s1.parm at SITL boot. The signing
+hypothesis was tested with a capture (tools/pcap/decode.py): all signed frames verify, timestamps are monotonic per stream,
+no replay; it is not the cause.
+
+Strict criteria for S1 (route, zero EKF failsafes, landing, disarm after landing) are met in both runs. Speed headroom and
+latency were not measured for S1 (the flight is short: 36 m cruise, one leg). S1 is a fast-path check, not a gate.
+
+Not done: S2 (map, vps, capture), S3 (supervisor with BIT, flight memory, gcs status, web view, imu service), the Stage B gates
+(nominal seeds 7 and 8 with all 12 services, latency median and p99, fault injection, SITL BIT, replay determinism),
+and Stages C, D, E.

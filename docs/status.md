@@ -1,88 +1,22 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (VNAV v2, 27 Nov 2026)
+## RESUME HERE (VNAV v2, 28 Nov 2026)
 
-**Read first:** `docs/phase2_gate.md` (gate status, NOT PASSED for nominal), `docs/decisions.md` (D-001 to D-016),
-`docs/v2_audit.md`, `docs/system_design_v2.md`, `docs/requirements.md`, `docs/hazard_analysis.md`.
+**Read first:** `docs/finish_plan.md` (the plan and rules), `docs/phase2_gate.md` (Update 7 is the current state),
+`docs/decisions.md` (D-025 to D-027 are the current decisions).
 
-**Operating mode:** autonomous; the Jetson run is done by the operator (`git pull` there). STOPs: sending to a flight
-controller, Jetson system apt installs, a blocking licence, moving tags, secrets.
+**Current state:**
+- Stage B code: one service base; shared-memory frame ring; capture, vio, vps on the rings; pre-flight BIT (named reasons);
+  map wiring for vps; fc_bridge on the real flight link; fusion on the validated pipeline. All unit tests pass.
+- Split simulator (D-026): stage S1 PASSED (`phase2_gate.md` Update 7): separate processes, separate MAVLink identities
+  (D-027), boot-time SITL configuration (`deploy/sitl/vnav_s1.parm`), zero EKF failsafes.
+- Next, in order: S2 (add capture, map, vps to the split flight), S3 (supervisor with BIT, recorder, flight memory, gcs
+  status, web view, IMU service), then the Stage B gates (nominal seeds 7 and 8, failsafe, latency, fault injection, SITL
+  BIT, replay determinism), then Stages C, D and E as in `docs/finish_plan.md`.
+- Not started: S2, S3, Stage B gates, Stage C, D, E.
 
-**Phase status (honest):**
-
-| Phase | Status |
-|---|---|
-| 0 Setup and audit | Done |
-| 1 Design, licences, P1 safety case, self-review | Done (`docs/phase1_review.md`). Open: TensorRT licence text (Jetson action) |
-| 2 Clean repo and services | **Not passed.** Done: core library; all 12 service cores with tests (about 150 v2 tests); installer; CI workflow; systemd units; closed-loop SITL harness; replay determinism check; failsafe latency matches demo-v4 (8.1 s vs 8.2 s). Open: nominal route and landing without an EKF failsafe (1 in run 24); service runners; pre-flight BIT in SITL; coverage measurement; installer re-run on the final tree |
-| 3 Honest benchmark | Not started |
-| 4 Algorithms A1-A10 | Not started (online boresight A1 and DEM ray casting A1 are the first blockers) |
-| 5 Check twice, Jetson handoff | Not started |
-
-**Next actions, in order:**
-1. Remove the nominal EKF failsafe during descent below the VPS band. Candidate causes recorded in `docs/phase2_gate.md`. Decide and record the fix; do not relax the criteria.
-2. Write the service runners and run the pre-flight BIT against SITL, including injected faults.
-3. Measure coverage in `libs/vnav_core` and `services/fusion`; re-run the installer on the final tree.
-4. Start Phase 3 only after the Phase 2 gate passes.
-
-**Stage A progress (27 Nov 2026):**
-- D-017: error-model VIO (demo-v4 parameters) added as a labelled mode, now the default for the Phase 2 gate.
-- D-018: reported sigma includes modelled coast drift.
-- Model-VIO nominal run 26 (commit 588c5d2, `/srv/victim/sitl_work/s26`): 199 of 199 VPS fixes accepted, route completed,
-  max AGL 164 m. One transient "EKF Failsafe" flag that cleared with no LAND mode change before the route ended. The
-  strict criterion (zero EKF failsafe messages) counts it, so the nominal gate is NOT passed.
-- Still to do in Stage A: the coast coverage check (90 to 99 %), the failsafe run in the error-model mode, and the
-  decision on the transient flag (criteria stay as written).
-
-**Stage A, latest (27 Nov 2026):**
-- Run 32 (c042819 family, alone): route complete, 199 of 199 VPS fixes, one EKF failsafe flag during descent (D-021 then
-  added the learned heading standard error to the drift).
-- Run 33 (commit c042819): zero EKF failsafes, 199 of 199 VPS fixes, route complete, but NO DISARM after touchdown (D-022).
-  Nominal gate NOT passed. Next: find why the landed detector did not complete (EKF state after the glitch sequence).
-- Earlier results and the reason each failed: `docs/decisions.md` D-017 to D-022, `docs/evidence/`.
-
-**Two tracks (27 Nov 2026):**
-- Track 1, run 33 no-disarm (D-022): dataflash read. Land detector flags stay at 112 after touchdown (motor-at-lower-limit,
-  throttle-mix-at-min and accel-stationary not set). Found our GPS_INPUT sent a constant altitude (584 m) and zero vertical
-  velocity with ignore_flags = 0. Fix: GPS_INPUT ignores altitude, vertical velocity and vertical accuracy; barometer
-  height and no GPS vertical velocity in the EKF (D-023). Run 34 in flight (`/srv/victim/sitl_work/n34`).
-- Track 2, Stage B: ZeroMQ bus (`services/common/bus.py`) with schema-checked messages, committed and tested.
-  Runners for the 12 services are next; each wraps its core and is unit-tested without SITL.
-
-**Phase 2 gate, error-model mode (27 Nov 2026), see `docs/phase2_gate.md`:**
-- Nominal PASSED on the strict criteria in runs 35, 37 and 38 (seeds 7, 7, 8): zero EKF failsafe messages, all VPS fixes
-  accepted, route complete, LAND, disarm after landing.
-- Failsafe PASSED: LAND 8.0 s after the stream stop (demo-v4 8.2 s), disarm 137 s after the stop (demo-v4 135 s).
-- Still open: the image-VIO mode (Stage D, A5); services as separate processes (Stage B, bus written, runners next); fault
-  injection; pre-flight BIT in SITL; coverage; installer re-run on the final tree; the 3-lane parallel repeat.
-
-**Vertical honesty and Stage B (27 Nov 2026):**
-- D-025: altitude and vertical velocity are sentinels and ignored; barometer height; no GPS vertical velocity. Re-tested:
-  nominal seeds 7 and 8 and the failsafe gate all PASS (`docs/phase2_gate.md` Update 3).
-- Stage B: shared runner (`services/common/runner.py`), ZeroMQ bus, fusion and fc_bridge runners on the bus, tested without
-  SITL. Runners for capture, imu, vio, vps, map, flight_memory, recorder, supervisor, gcs_status and web_view are NOT written.
-- Not done: separate-process gate and fast-path latency; fault injection; pre-flight BIT against SITL; coverage; installer re-run;
-  Stage C benchmark; Stage D algorithms (A5 VIO with IMU, A7 flight memory, A1 online boresight).
-
-**Push access (27 Nov 2026):** the gh account `BR-IGDRONES` (admin on the repo) is now the active account for github.com;
-it was previously logged in but not active. Pushes work again. d873e82 and 65f098a are pushed to origin/v2. Tags demo-v1..demo-v4 unchanged.
-
-Stage B runners written and unit-tested without SITL (tests/test_v2_services_runners.py, 10 bodies on the shared runner):
-capture, imu, vio, vps, map, flight_memory, recorder, supervisor, gcs_status, web_view. NOT yet done: the separate-process
-gate (B2), fault injection (B3), pre-flight BIT (B4), coverage (B5), installer re-run (B5). vio and vps need a frame
-source; the shared-memory frame reader is not written, so their process entry points stop with a named reason.
-
-**RESUME HERE (27 Nov 2026, Stage B, update 5):**
-- Done and pushed: BR-IGDRONES pinned origin and credential helper; one service base; shared-memory frame ring; capture, vio,
-  vps on the rings; pre-flight BIT (P2, named reasons); map wiring for vps (signed package, SIFT tile matcher, MapState handshake).
-- Gate status: `docs/phase2_gate.md` Update 5.
-- NOT done, and the next blocker: 1a, splitting `sim/v2/live.py` into simulator-side publishers (camera, IMU, vehicle state,
-  SITL link) so the twelve services can run as separate processes on one clock. Until that exists, B2 to B4 SITL gates cannot run.
-- Then: B2 nominal (7, 8) and failsafe as systemd user units; fast-path latency; fault injection; SITL BIT. Then Stage C, D, E.
-
-**Running:** nothing of mine in the background.
-
----
+**Operating rules that apply:** named systemd units only; push as BR-IGDRONES (see finish_plan.md); no secrets in git;
+nothing to a real flight controller.
 
 ## v1 status (27 Nov 2026, EOD). Archived in place, not the v2 plan
 

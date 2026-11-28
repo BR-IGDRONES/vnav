@@ -52,6 +52,8 @@ class FusionBody(Service):
             elif t == "MemoryFix" and m.get("accepted"):
                 self.pending_memory = (float(m["east"]), float(m["north"]), float(m["kf_sigma"]), float(m["match_sigma"]))
             elif t == "VioSample":
+                if not self._agl_checked:
+                    continue                       # no tick before the first FC state: a restart in the air must be known first
                 ts = float(m["t_s"])
                 if self.last_t is not None and ts <= self.last_t:
                     continue                       # out of order or repeated: never tick backwards

@@ -52,3 +52,25 @@ See `docs/jetson_handoff.md` section 3: camera on the Jetson (3.1), TensorRT tim
 ## G. Tags
 - v2.0-sim-milestone-1: simulation milestone (this list is its "open" part).
 - v2.0-rc1: waits for the Jetson tests and for A1 to A4 to close. Not tagged.
+
+## H. Final list for the simulation milestone (v2.0-sim-milestone-1, 28 Nov 2026)
+Phase: SIM = closable in simulation; VPS = needs the VPS machine work; JETSON = needs the Jetson; FIELD = needs real flights.
+| # | Item | Owner | Phase | Evidence / where |
+|---|---|---|---|---|
+| H1 | Landing does not complete on the live reference harness at 160 m with the VPS on and GPS on (variants (a) and (b) land); the split path lands in every gate flight | Session 1 | SIM (harness defect) | `phase2_gate.md` Updates 16, 18, 19, 20 |
+| H2 | Protection level does not bound the error on the algo-a A+B flight (A2, F25, SR-43); the algo-a branch has no alert-limit rule; the v2 50 m rule is on v2 | Session 2 | SIM / VPS | `algo_a_runs/optAB_s7` |
+| H3 | algo-a smoothing-lag protection (sigma and protection level cover the unapplied correction) is OFF by default: with it on, a gate flight failed (EKF variance failsafe, early disarm); the integrity intent needs a version that passes the gate | Session 2 | SIM | `merge-a-final-nominal-s7`; `FusionParams.lag_protection` |
+| H4 | 22 failure-matrix requirements (SR-15 to SR-36, F1 to F22) have design, FMEA and test IDs, but no run of each fault row yet | Session 1 | SIM | `requirements.md` status OPEN; `hazard_analysis.md` |
+| H5 | Take-off check at 3 km: a 30 m map shift is inside the expected accuracy and is not caught (A0) | Session 1 with SR-38 | SIM (limit stated) | `phase2_gate.md`; `services/vps/georef.py` |
+| H6 | Continuous GNSS comparison (SR-38) not wired: no GNSS source in SITL | Session 1 | SIM | `services/vps/georef.py` `compare_gnss` |
+| H7 | 3 km real-imagery flight: the climb (3,300 m) and the VPS window at 3 km, diagnosed by Session 3; the window function is shared (`map_window_half_m`) | Session 3 | VPS | `docs/algo_b_results.md` |
+| H8 | Stage B split PASSes without a truth record (fault, BIT and older split runs) are UNVERIFIED against truth | Session 1 | SIM | `phase2_gate.md` Update 14 |
+| H9 | Flight-memory fault rerun with the keyframe-0 fix; `pip install` from `deploy/lock` on the VPS | Session 1 | VPS | not run |
+| H10 | Continuous sim soak longer than the gate flights | Session 1 | SIM | not run |
+| H11 | Algo-a optional components, OFF by default: heading tracker (B1), image-VIO variants (B2), outage hold (B3), A2 calibration option (B4, not KEPT), OpenVINS bridge (B5) | Session 2 | SIM (optional) | `open_items.md` §B |
+| H12 | Matcher backends XFeat and ALIKED are optional; SIFT is the default | Session 3 | VPS | `services/vps/` |
+| H13 | A6 threshold (SR-06, the 2.5 m step rule) deferred | Phase 4 | SIM | `requirements.md` §8 |
+| H14 | Calibrated camera profiles (OV9281, AR0234); the frozen-camera thresholds and the sensor noise floor (SR-41) | Jetson | JETSON | `jetson_handoff.md` §3.6 |
+| H15 | All Jetson tests: camera, TensorRT timing, thermal, 30-minute soak, TELEM2 and signing, BIT on hardware | Operator | JETSON | `jetson_handoff.md` |
+| H16 | Real flights: none made. No field data; no real map package for the planned routes (FR-03) | Operator | FIELD | `imagery_sources_india.md` |
+| H17 | Tag v2.0-rc1 waits for H14 and H15 and for H1, H2, H4 to close | Maintainers | JETSON | this list |

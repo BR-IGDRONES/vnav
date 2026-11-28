@@ -1,32 +1,29 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (VNAV v2, 28 Nov 2026, updated)
+## RESUME HERE (VNAV v2, 28 Nov 2026, simulation milestone)
 
-**Read first:** `docs/finish_plan.md`, `docs/phase2_gate.md` (Update 15 is current), `docs/decisions.md` (D-020 to D-027),
-`docs/requirements.md` (SR-07, SR-37 to SR-43; F23 to F25 in `docs/hazard_analysis.md`).
+**Tag:** `v2.0-sim-milestone-1` (annotated, on the final v2 tree). Not a release candidate. `v2.0-rc1` waits for the Jetson tests.
 
-**Current state (v2 branch, pushed):**
-- Truth-based pass criteria are in force (SR-42): max error vs truth 25 m, route deviation 25 m, zero protection-level violations.
-  Reference and failsafe runs with records were re-checked (Update 14). Session 2's A+B flight FAILS (1,119 m); f27 FAILS (old
-  pre-D-020 heading fault; explained, Update 15).
-- Stage B split re-runs with the truth file: nominal seeds 7 and 8 and the failsafe are PASS. Other split PASSes still have no
-  truth record (UNVERIFIED).
-- CAMERA_FROZEN (SR-41, F23): detected, motion-gated. Moving freeze: flagged 0.42 s after onset (PASS). Hover freeze: flagged only
-  when the vehicle moves (12 s in the hover case). Owner decision needed on sensor noise in the simulated camera (see Update 15).
-- Sentinel-2 world flights: 1 km PASS on truth (VPS correctly off). The 3 km band and climb belong to Session 3 (not run here).
-- Protection level: the v2 alert-limit rule stops GPS_INPUT above 50 m (SR-07). Session 2's branch (algo-a) has no such rule and its
-  A+B flight showed the protection level not bounding the error (F25, SR-43, OPEN).
+**Read first:** `docs/open_items.md` (the complete list, section H, with owner and phase), `docs/phase2_gate.md` (Updates 14 to 20),
+`docs/results_summary.md` (the milestone section), `docs/finish_plan.md` (rules and notes for Sessions 2 and 3).
 
-**Open items, in order:**
-1. Owner decision: hover freeze (sensor noise in the simulator, or accept the limit).
-2. Re-run the remaining Stage B split PASSes with the truth file (fault vps, flightmem, recorder, fusion; BIT runs).
-3. SR-38 continuous GNSS comparison: not wired (no GNSS source in SITL).
-4. Flight-memory fault rerun with the keyframe-0 fix; pip install from `deploy/lock` (not run).
-5. Stage E (edge-case table, handoff docs, results summary, tag v2.0-rc1 only if all gates pass) when algo-a and algo-b report KEPT.
-   algo-a is not KEPT (A+B FAIL). algo-b: not reported KEPT.
+**What passed (simulation only; SITL, synthetic or real-imagery world with a simulated flight; no flight result):**
+- Final tree nominal split flight seed 7: 202 of 202 VPS fixes, 2.5 m error, 2.0 m route deviation, 0 protection-level violations, 0 EKF failsafes, disarm 470.5 s.
+- Truth-based pass criteria (SR-42) on the Stage B nominal and failsafe re-runs; algo-b and algo-a merged trees pass their nominal flights.
+- CAMERA_FROZEN: hover freeze flagged 0.05 s after onset, zero false alarms (sensor noise on); moving freeze 0.42 s.
+- Take-off check (SR-37): median of five, accuracy-scaled limit, verified in a flight after two defects were fixed.
+- Boresight correction before the prior check; lane lock on every launcher; default pipeline digest unchanged.
+- Suites: 323 v2 tests and 40 algo-a tests, each run twice, all pass. Traceability check passes (82 requirements, F1 to F25).
 
-**Operating rules:** named units only (`vnav-s1x-*`); ports 5760-5799 only (lane guard); one SITL flight at a time; heavy offline
-work at `nice -n 10`; no co-author trailer on commits; push after each step.
+**What is open (see open_items.md section H):**
+- H1 live reference harness does not land at 160 m with VPS and GPS on (defect of the harness; the split path lands in every gate flight).
+- H2 and H3 algo-a integrity: the protection level does not bound the error on the A+B flight; the smoothing-lag option is off by default because it failed a gate flight.
+- H4 22 failure-matrix rows have no fault-injection run yet.
+- H5 and H6 the 30 m shift is not caught at 3 km; the GNSS comparison is not wired.
+- H14 to H16 Jetson tests, calibrated profiles, and no field data.
+
+**Operating rules:** named units only (`vnav-s1x-*`); ports 5760-5799 only (lane guard and lane lock); one SITL flight at a time;
+heavy offline work at `nice -n 10`; no co-author trailer on commits; push after each step; no other tag moves.
 
 ## v1 status (27 Nov 2026, EOD). Archived in place, not the v2 plan
 

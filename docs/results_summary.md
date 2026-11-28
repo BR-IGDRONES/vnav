@@ -20,6 +20,12 @@ to a flight controller. Nothing here is a flight result. No real flight, no Jets
 | Unit and integration tests | 311 on the merged algo-a tree; 309 on v2 and merged algo-b | — | `tests/test_v2_*.py`, pytest for `tests/test_algo_a_*.py` (40) |
 | Traceability | 82 requirements; every failure row F1 to F25 has an FMEA row and a requirement | — | `scripts/traceability.py --check` |
 
+**Final tree (28 Nov 2026, tag v2.0-sim-milestone-1):** nominal split flight seed 7 PASS (202 of 202 VPS fixes, 2.5 m error, 2.0 m
+route deviation, 0 protection-level violations, 0 EKF failsafes, disarm 470.5 s); the algo-b and algo-a merged trees pass their
+nominal flights (algo-b 2.6 m; algo-a 2.4 m with its smoothing-lag option off). Suites: 323 v2 tests and 40 algo-a tests, each run twice,
+all passing. The take-off check (median of five, accuracy-scaled) is in and was verified in a flight after two defects were found
+and fixed (an unknown reason code crashed the VPS service; withholding the pending fixes made a correct map refused).
+
 **Not passed, or not verified:** the live reference landing (open item A1: the reference path does not disarm with the current
 code; the split path does); the 3 km Sentinel-2 flight; the protection level bounding the error on the algo-a branch (A2);
 the Stage B split PASSes without a truth record (A4); the GNSS comparison (SR-38); all Jetson tests. See `docs/open_items.md`.

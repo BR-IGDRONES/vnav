@@ -382,6 +382,22 @@ Tested and REJECTED:
 Remaining suspects (NOT tested): (a) the pipeline changes since 9d004b0: the velocity hold in the GPS velocity (_velocity_from_vio now holds the last valid velocity for 2 s), the outage hold, the remaining-correction sigma in Fusion.step, Session 1's near-ground hold (merged); any of these can change the estimate that the VPS gate checks. (b) the wrapper's per-SIM_STATE IMU generation (CPU cost) changing harness timing. The VPS acceptance rate fell with the attempt rate (79 attempts, not 201), so the estimate or the timing differs, not the matcher.
 Next test (not run): the control flight on the commit 9d004b0 pipeline, to separate (a) from (b).
 
+### VPS regression: CAUSE FOUND AND FIXED (final round, 28 Nov 2026)
+- Cause: in sim/v2/algo_a/vio_run.py, the render function kept the camera TILT from the SITL attitude even when the untilted option was set (the flag changed only the memory and VPS paths). The VPS matched tilted frames without rectification and rejected them (18 of 79). Fixed: the untilted flag now removes the render tilt.
+- Clean experiment: the minimal wrapper run_live_a.py (unmodified harness, HEAD, error-model, seed 7) gives 201 of 201 accepted VPS fixes, equal to the baseline. The untilted control with the fix gives 202 of 202, passed, zero failsafes, disarm 430 s.
+- CONFOUNDED (ran on the faulty path, judge with care): A7 round 1 on the image chain (the image chain is itself not KEPT); A7 model-chain flights before the fix (a7_model_s7, a7_round3_s7); the control flights ctrl_noatt_s7 and ctrl2_noatt_s7; the A1 calibration flights a1_bore_s7 and a1_cal400_s7 (intended tilt on, but the regression was the earlier version). The OpenVINS and A5 wrapper-based flights used the attitude render on purpose and are not affected by this fix; their verdicts stand as recorded.
+
+### A1 GPS-available calibration (`a1_gps_cal400_s7`): KEPT (flight portion; landing issue, Session 1)
+Label: error-model VIO chain; GPS-available calibration flight (SITL truth stands in for GPS, labelled); image VIO open for real Jetson data.
+Procedure: cruise 400 m (the takeoff climb and the landing descent sweep the VPS band from 146 m to 400 m: 254 m of AGL span); harness boresight uncalibrated (no assumed 0.2 deg); VPS fix offset measured against the GPS reference at each accepted fix; regression offset = slope * AGL + intercept; slope = tan(boresight); the history written incrementally.
+Results: boresight converged to 1.486 deg after 439 fixes (1.456 at 10 updates, 1.470 at 50, 1.485 at 100, 1.490 at 200); last 100 updates within 1.486 to 1.491 deg; true 1.5 deg. Intercept -0.04 m. Gate tolerance 0.3 deg: PASS.
+Wrong fixes: on the corrected fixes used by the pipeline, 0 of 439 exceed 10 m (median 0.17 m, max 0.32 m). The raw harness fixes carry the 1.5 deg shift (median 9.3 m) and are not the ones used.
+Truth criteria (flight portion): max error 5.36 m, max route deviation 11.2 m, protection-level violations 0: PASS. EKF failsafe or glitch messages in the dataflash: none.
+Landing: the vehicle stayed in Land mode without disarming (landed state "in air"), the run stopped by name at about 1,790 s. This is Session 1's open landing issue, noted, not chased.
+Follow-up (not yet done): online monitoring of the boresight residual during GPS-denied flight.
+
+- A7 final (`a7_final_s7`, the implemented fixes on the repaired path): see the next line.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

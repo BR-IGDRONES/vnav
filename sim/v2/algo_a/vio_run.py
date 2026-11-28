@@ -454,6 +454,7 @@ def _tick_with_memory(self, x):
                 tl_now = _link_ref["link"].truth if _link_ref["link"] is not None else None
                 tl_kf = MEM.get("kf_truth", {}).get(kf.idx)
                 focal_status = None
+                focal_info = None
                 if FOCAL is not None:
                     if tl_now is not None and tl_kf is not None:
                         d_true = math.hypot(tl_now[0] - tl_kf[0], tl_now[1] - tl_kf[1])
@@ -462,6 +463,7 @@ def _tick_with_memory(self, x):
                             FOCAL.add_pair(d_meas * _f_use() / x.agl_m, x.agl_m, d_true)   # reference: truth distance (labelled)
                     r_f = FOCAL.estimate()
                     focal_status = r_f["status"]
+                    focal_info = {"reason": r_f["reason"], "pairs": r_f["n"], "rel_spread": r_f.get("rel_spread"), "f_est": r_f["f_px"]}
                     if r_f["status"] == "CONVERGED" and FOCAL_SWITCH["done"] is None:
                         global F_USE
                         F_USE = r_f["f_px"]
@@ -475,7 +477,7 @@ def _tick_with_memory(self, x):
                 terr = None if tl is None else math.hypot(cand[0] - tl[0], cand[1] - tl[1])
                 MEM["log"].append({"t_s": t, "kf": kf.idx, "inliers": inl, "cand_e": cand[0], "cand_n": cand[1],
                                    "est_e": est.east_m, "est_n": est.north_m, "jump_m": d, "gate_m": gate,
-                                   "accepted": accepted, "focal": focal_status, "f_use": _f_use(), "cand_err_truth_m": terr,
+                                   "accepted": accepted, "focal": focal_status, "focal_info": focal_info, "f_use": _f_use(), "cand_err_truth_m": terr,
                                    "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
                 if accepted:
                     # never more certain than the keyframe: sigma = hypot(keyframe sigma, match sigma)

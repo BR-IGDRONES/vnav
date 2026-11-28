@@ -1,20 +1,20 @@
 # Session 2 (ALGO-A) results
 
-## SUMMARY FOR SESSION 1 (28 Nov 2026): nothing KEPT yet
-Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION).
+## SUMMARY FOR SESSION 1 (28 Nov 2026): what is KEPT, open and deferred
+Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION). Gates judged on the truth criteria (sim/v2/truth_criteria.py), zero EKF failsafes, and the dataflash where the flight did not disarm.
 
-- **KEPT: none.** No algo-a change has passed its gate with the truth criteria (sim/v2/truth_criteria.py) and zero EKF failsafes.
-- **Final round (28 Nov, two hours):** A7 round-3 NOT PASSED (VPS 0/78; failsafe). Control flight shows the wrapper path itself cuts VPS fixes (18/79 without memory; baseline 201/201): a regression to find before any VPS-dependent gate. A1 GPS-available calibration implemented, NOT flown (blocked by the VPS regression; hypotheses in the regression section: render, matcher and ATTITUDE request rejected; pipeline changes or wrapper timing remain).
-- **Earlier round (28 Nov):** A1 calibration flight at 400 m: NOT PASSED (boresight did not converge: -0.8 to +0.6 deg against 1.5; intercept drift confounds the slope; landing issue, Session 1). A7 design fixes implemented (VPS priority, one fix per keyframe per 5 s, sigma kept), not flown.
+- **KEPT (2):**
+  - **A7 flight memory** (`a7_final_s7`, error-model chain): the descent below the VPS band uses the memory (16 of 23 accepted memory fixes during the descent; median 0.99 m from truth, max 2.29 m); zero EKF failsafes; truth criteria pass (max error 1.86 m, route deviation 5.39 m); zero protection-level violations; VPS 201 of 201. Caveat: all accepted fixes used the take-off keyframe.
+  - **A1 GPS-available calibration procedure** (`a1_gps_cal400_s7`, error-model chain, truth stands in for GPS): boresight converged to 1.486 deg against the true 1.5 (tolerance 0.3 deg); 0 wrong corrected fixes (median 0.17 m); truth criteria pass on the flight portion; zero EKF failsafes in the dataflash. The vehicle did not disarm after landing (Session 1's open landing issue, not chased). Follow-up: online monitoring of the residual during GPS-denied flight.
+- **FIXED (not a verdict):** the VPS acceptance regression. The untilted render kept the camera tilt; the untilted flag now clears it. The wrapper control with the fix gives 202 of 202 VPS, equal to the baseline.
 - **OPEN (not adopted):**
-  - A5 (VIO with IMU): image-VIO nominal flights fail (EKF failsafes, route deviation, VPS acceptance). Root causes found: the VIO direction depended on the absolute FC yaw, which the EKF resets (feedback loop; option A and B tested, neither passes). The sigma of the in-house estimator is understated (14.5 sigma needed on the records).
-  - A5 OpenVINS: built (6948812, ROS off, ArUco off); its own simulator initialises. On our simulated frames the tracker returns no features even on identical static frames; the bridge receives frames exactly (byte-identical PNG check). Parked: validation on recorded Jetson data.
-  - A2 integrity: a 14.5 sigma protection level bounds the error on the held-out flight (0 violations), but suppresses about two-thirds of published ticks through the 50 m alert. Target: calibrated sigma with a normal multiplier (5 to 6), to revisit once the VIO error is fixed.
-  - A7 flight memory: memory fixes engage below the VPS band (error-model chain: 473 accepted fixes, median 1.7 m from truth) but up to 14.7 m off; flight NOT KEPT (failsafe, route deviation 35 m, 50 protection-level violations). Needs a tighter consistency gate for memory fixes.
-  - A1 boresight: the online offset estimator is implemented; the flight did not disarm after landing and was stopped; no boresight record. Not established.
+  - **A5 (VIO with IMU):** the in-house estimator's image-VIO flights failed (EKF failsafes, route deviation); the yaw feedback loop was found in the autopilot log; options A and B tested, neither passes. Its sigma is understated (14.5 sigma needed on the records).
+  - **A5 OpenVINS:** built and its own simulator initialises; on our simulated frames the tracker returns no features even on static frames; the bridge receives the frames exactly. Parked for validation on recorded Jetson data.
+  - **A2 integrity:** a 14.5 sigma protection level bounds the error on the held-out flight, but at the cost of suppressing about two-thirds of published ticks. Target: calibrated sigma with a normal multiplier of 5 to 6, to revisit once the VIO error is fixed.
+  - **Confounded verdicts:** the wrapper's VPS regression (tilted render with the untilted flag) affected the A7 model-chain flights before the fix, the control flights, and the first A1 calibration flights. Marked as confounded in the list below; the A5 and OpenVINS wrapper flights used the tilt on purpose and are not affected.
+  - **Landing:** the vehicle does not disarm after the Land mode descent on some flights (Session 1's open issue).
 - **DEFERRED:**
-  - A6 GTSAM factor graph: deferred until the VIO is validated on real recorded data (the factor graph needs trustworthy VIO inputs; GTSAM 4.2.2 is installed in the VPS venv).
-
+  - **A6 GTSAM factor graph:** deferred until the VIO is validated on real recorded data; the factor graph needs trustworthy VIO inputs. GTSAM 4.2.2 is installed in the VPS venv.
 
 ## Rules for this lane (recorded 28 Nov 2026, from the owner)
 - Every message meant for this session starts with the tag `[S2-ALGO-A]`. A message without the tag is not acted on; reply only "Not for S2-ALGO-A" and wait.

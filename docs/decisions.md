@@ -290,3 +290,25 @@ the first pre-arm message; the arming experiment then showed "GPS 1: not healthy
 - Stages: S1 fast path (sim_bridge, sim_camera, sim_imu, sim_vio, fusion, fc_bridge, director); S2 add map, vps, capture;
   S3 add supervisor (BIT), recorder, flight_memory, gcs_status, web_view, imu service. Each stage gets a short SITL flight.
 - Units: every process is a named transient systemd user unit (vnav-s<stage>-<name>); stopped by name only.
+
+## D-027 SITL configuration at boot; the MAVLink identities of the split processes (28 Nov 2026)
+- Finding (evidence: capture of the S1j flight on the three SITL ports, decoded with tools/pcap/): every signed frame from
+  the flight link verifies against the key; the timestamps increase strictly per stream; GPS_INPUT fields are valid (fix 3,
+  10 satellites, correct lat/lon, GPS week and milliseconds in range). The signing hypothesis is NOT the cause.
+- Cause: the autopilot's own GPS_RAW_INT came from the simulated u-blox receiver (STATUSTEXT "GPS 1: detected u-blox" at
+  boot). Setting GPS1_TYPE=14 at run time does not re-initialise the receiver. The early isolated tests armed only because
+  they set the parameters within seconds of boot, before the receiver was probed.
+- Decision: the SITL configuration of the split flights is a parameter file loaded at boot after the stock defaults:
+  deploy/sitl/vnav_s1.parm (SIM_GPS1_ENABLE 0, GPS1_TYPE 14, GPS1_DELAY_MS 85, EK3_SRC1_POSZ 1, EK3_SRC1_VELZ 0). The
+  director still sets and reads back the same values. Result: run S1k, armed, 36.2 m AGL, route complete, disarm after
+  landing, zero EKF failsafes (docs/evidence/phase2_split_s1k_director.json).
+- MAVLink identities (each client of the autopilot has its own identity and its own signing link ID):
+  - fc_bridge = the companion computer: sysid 1, component 191 (MAV_COMP_ID_ONBOARD_COMPUTER), signing link_id 1.
+  - director = the ground station: sysid 255, component 190 (MAV_COMP_ID_MISSIONPLANNER), signing link_id 2.
+  - sim_bridge = a simulator-only identity: sysid 253, component 200 (not an official component ID), signing link_id 3.
+  These are configurable in services/common/identity.py (environment overrides) and are recorded in
+  docs/system_design_v2.md (ArduPilot configuration plan).
+- Why the identities are separate: the autopilot keys its signing streams by (sysid, compid, link_id) and keeps one
+  stream table for all channels (libraries/GCS_MAVLink/GCS_Signing.cpp; modules/mavlink mavlink_helpers.h). Distinct
+  identities mean no two clients share a stream, so a replay or a reset from one client cannot be confused with another.
+  The capture showed no replay today; the separation is kept as the correct configuration for the real aircraft.

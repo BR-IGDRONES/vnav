@@ -92,17 +92,19 @@ class MavLinkFc:
     """The real link: pymavlink on one serial/TCP endpoint, MAVLink 2 signed. pump() returns the messages this bridge
     needs as (type, fields) pairs; gps_input_send() sends one signed GPS_INPUT."""
 
-    def __init__(self, url: str, key: bytes, source_system: int = 1, source_component: int = 191):
+    def __init__(self, url: str, key: bytes, identity=None):
+        from services.common.identity import FC_BRIDGE, resolve
+        ident = identity or resolve(FC_BRIDGE)
         os.environ.setdefault("MAVLINK20", "1")
         os.environ.setdefault("MAVLINK_DIALECT", "ardupilotmega")
         from pymavlink import mavutil
         mavutil.set_dialect("ardupilotmega")
         self.mavutil = mavutil
-        self.m = mavutil.mavlink_connection(url, source_system=source_system, source_component=source_component)
+        self.identity = ident
+        self.m = mavutil.mavlink_connection(url, source_system=ident.sysid, source_component=ident.compid)
         self.m.wait_heartbeat(timeout=30)
-        tkey = int((time.time() - 1420070400) * 1e5)
-        self.m.mav.setup_signing_send(self.m.target_system, self.m.target_component, list(key), tkey)
-        self.m.setup_signing(bytearray(key), initial_timestamp=tkey)
+        from services.fc_bridge.core import sign_mavlink_link
+        sign_mavlink_link(self.m, key, mavutil, link_id=ident.link_id)
         # the FC must stream what the bridge needs: GLOBAL_POSITION_INT (height and time base) 10 Hz, EXTENDED_SYS_STATE
         # (landed state) 2 Hz. HEARTBEAT streams by default. Message 511 = SET_MESSAGE_INTERVAL (microseconds).
         self._wanted = {33: 100000, 245: 500000, 24: 200000}   # 24 = GPS_RAW_INT: the autopilot view of GPS 1 (diagnostics)

@@ -26,11 +26,13 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     enu = LocalENU(HOME[0], HOME[1], HOME[2])
     res = {"stage": "S1", "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "VIO ERROR MODEL",
                                      "split processes (D-026)", "not a flight result"], "cruise_agl_m": cruise_agl}
-    m = mavutil.mavlink_connection(url, source_system=252, source_component=190)
+    from services.common.identity import GROUND, resolve
+    ident = resolve(GROUND)
+    m = mavutil.mavlink_connection(url, source_system=ident.sysid, source_component=ident.compid)
     m.wait_heartbeat(timeout=120)
     if key is not None:
         from services.fc_bridge.core import sign_mavlink_link
-        sign_mavlink_link(m, key, mavutil)          # the autopilot rejects unsigned commands once a key is set
+        sign_mavlink_link(m, key, mavutil, link_id=ident.link_id)   # the autopilot rejects unsigned commands once a key is set
 
     def set_param(name, value):
         m.mav.param_set_send(m.target_system, m.target_component, name.encode(), float(value),

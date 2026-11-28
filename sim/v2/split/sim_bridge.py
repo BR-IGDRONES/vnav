@@ -52,10 +52,12 @@ class MavSimLink:
         from pymavlink import mavutil
         from services.fc_bridge.core import sign_mavlink_link
         mavutil.set_dialect("ardupilotmega")
-        self.m = mavutil.mavlink_connection(url, source_system=253, source_component=190)
+        from services.common.identity import SIM, resolve
+        ident = resolve(SIM)
+        self.m = mavutil.mavlink_connection(url, source_system=ident.sysid, source_component=ident.compid)
         self.m.wait_heartbeat(timeout=60)
         if key is not None:
-            sign_mavlink_link(self.m, key, mavutil)     # SITL rejects unsigned commands once a key is set
+            sign_mavlink_link(self.m, key, mavutil, link_id=ident.link_id)   # SITL rejects unsigned commands once a key is set
         self._seen = set()
         self._last_req = -1e9
         time.sleep(2.0)                # SITL needs the new link to settle before it accepts requests

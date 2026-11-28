@@ -1,23 +1,32 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (VNAV v2, 28 Nov 2026, late)
+## RESUME HERE (VNAV v2, 28 Nov 2026, updated)
 
-**Read first:** `docs/finish_plan.md` (plan, rules, parallel-session arrangement), `docs/phase2_gate.md` (Update 9 is current),
-`docs/decisions.md` (D-025 to D-027).
+**Read first:** `docs/finish_plan.md`, `docs/phase2_gate.md` (Update 15 is current), `docs/decisions.md` (D-020 to D-027),
+`docs/requirements.md` (SR-07, SR-37 to SR-43; F23 to F25 in `docs/hazard_analysis.md`).
 
-**Current state:**
-- Stage S1 PASSED (Update 7). Stage S2 PASSED (Update 9): capture, map, vps live in the split flight; VPS 201 of 201 accepted.
-- Run s1x-s2h is INVALID (incident window). Lane guard and SITL state cleanup are in the launcher.
-- BIT now has the GPS-driver, signing-key and single-client checks (unit-tested; SITL run with each fault still to do).
-- Security: SETUP_SIGNING analysis and hazard H-SIGN are in `system_design_v2.md` and `hazard_analysis.md`.
+**Current state (v2 branch, pushed):**
+- Truth-based pass criteria are in force (SR-42): max error vs truth 25 m, route deviation 25 m, zero protection-level violations.
+  Reference and failsafe runs with records were re-checked (Update 14). Session 2's A+B flight FAILS (1,119 m); f27 FAILS (old
+  pre-D-020 heading fault; explained, Update 15).
+- Stage B split re-runs with the truth file: nominal seeds 7 and 8 and the failsafe are PASS. Other split PASSes still have no
+  truth record (UNVERIFIED).
+- CAMERA_FROZEN (SR-41, F23): detected, motion-gated. Moving freeze: flagged 0.42 s after onset (PASS). Hover freeze: flagged only
+  when the vehicle moves (12 s in the hover case). Owner decision needed on sensor noise in the simulated camera (see Update 15).
+- Sentinel-2 world flights: 1 km PASS on truth (VPS correctly off). The 3 km band and climb belong to Session 3 (not run here).
+- Protection level: the v2 alert-limit rule stops GPS_INPUT above 50 m (SR-07). Session 2's branch (algo-a) has no such rule and its
+  A+B flight showed the protection level not bounding the error (F25, SR-43, OPEN).
 
-**Next, in order:** S3 (supervisor with BIT live, recorder replay, flight memory, gcs status, web view, IMU service); the Stage B
-gates (nominal seeds 7 and 8 with all 12 services, failsafe, fast-path latency median and p99, fault injection with kill and
-restart, SITL BIT with each injected fault, coverage, installer re-run); merges of origin/algo-a and origin/algo-b when they
-report KEPT; then Stage E.
+**Open items, in order:**
+1. Owner decision: hover freeze (sensor noise in the simulator, or accept the limit).
+2. Re-run the remaining Stage B split PASSes with the truth file (fault vps, flightmem, recorder, fusion; BIT runs).
+3. SR-38 continuous GNSS comparison: not wired (no GNSS source in SITL).
+4. Flight-memory fault rerun with the keyframe-0 fix; pip install from `deploy/lock` (not run).
+5. Stage E (edge-case table, handoff docs, results summary, tag v2.0-rc1 only if all gates pass) when algo-a and algo-b report KEPT.
+   algo-a is not KEPT (A+B FAIL). algo-b: not reported KEPT.
 
 **Operating rules:** named units only (`vnav-s1x-*`); ports 5760-5799 only (lane guard); one SITL flight at a time; heavy offline
-work at `nice -n 10`; push as BR-IGDRONES.
+work at `nice -n 10`; no co-author trailer on commits; push after each step.
 
 ## v1 status (27 Nov 2026, EOD). Archived in place, not the v2 plan
 

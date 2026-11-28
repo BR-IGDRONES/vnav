@@ -50,6 +50,12 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
            lambda g: g <= 2, "SEQ_GAP", "largest frame gap")
     _check(rep, "camera_rate", _get(ctx, "camera", "rate_ratio"),
            lambda r: r >= CAMERA_MIN_RATE, "RATE_LOW", "fraction of nominal fps")
+    frozen = _get(ctx, "camera", "frozen")
+    if frozen is None:
+        rep.add("camera_frozen", False, "NO_INPUT", "measurement not provided")
+    else:
+        rep.add("camera_frozen", not frozen, "NONE" if not frozen else "CAMERA_FROZEN",
+                "frozen frames in the window" if frozen else "no frozen frames in the window")
     _check(rep, "camera_usable", _get(ctx, "camera", "usable_ratio"),
            lambda r: r >= CAMERA_MIN_USABLE, "BLUR", "fraction of usable frames")
 

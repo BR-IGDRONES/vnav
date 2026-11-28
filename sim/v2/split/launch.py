@@ -125,7 +125,9 @@ def main() -> int:
     ap.add_argument("--map-dir", default="/srv/victim/sitl_work/mappkg-s2",
                     help="signed map package (a shifted package is the map-georeference fault injection)")
     ap.add_argument("--bit-only", type=float, default=0.0, help="ground BIT check: run this many seconds, no flight")
-    ap.add_argument("--fault", default="none", choices=["none", "camera", "imu", "map_route", "param", "no_fc", "service",
+    ap.add_argument("--freeze-from-s", type=float, default=200.0, help="freeze fault: simulated time the camera freezes")
+    ap.add_argument("--freeze-until-s", type=float, default=260.0, help="freeze fault: simulated time it recovers")
+    ap.add_argument("--fault", default="none", choices=["none", "freeze", "camera", "imu", "map_route", "param", "no_fc", "service",
                                                         "signing", "client", "gps"],
                     help="one injected BIT fault (ground run)")
     a = ap.parse_args()
@@ -172,6 +174,8 @@ def main() -> int:
     try:
         sitl_dir = os.path.join(a.out, "sitl")
         os.makedirs(sitl_dir, exist_ok=True)
+        from sim.v2.split.lanelock import hold_lane
+        hold_lane(5760, tag=a.tag)                        # one run per lane, held until this run exits
         from sim.v2.split.lanes import assert_lane
         for port in (5760, 5762, 5763):
             assert_lane(port)                             # nothing foreign on our ports before we start
@@ -200,6 +204,10 @@ def main() -> int:
             units.append(unit)
             # the signing fault affects the companion only: the simulator and the ground station keep the correct key
             unit_env = dict(env) if suffix == "fcbridge" else {**env, "VNAV_KEY_FILE": KEY_FILE}
+            if suffix == "simbridge":                          # truth for the truth-based criteria (simulation only)
+                unit_env["VNAV_TRUTH_FILE"] = os.path.join(a.out, "truth.jsonl")
+            if a.fault == "freeze" and suffix == "simcam":     # CAMERA_FROZEN fault: the camera repeats its content
+                unit_env.update({"VNAV_CAM_FREEZE_FROM_S": str(a.freeze_from_s), "VNAV_CAM_FREEZE_UNTIL_S": str(a.freeze_until_s)})
             systemd_run(unit, [PY, "-m", module], unit_env, ROOT)
             time.sleep(4.0)                              # fc_bridge connects and must stay connected
             if suffix == "fcbridge" and "active" != unit_state(unit).lower():

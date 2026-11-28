@@ -40,10 +40,11 @@ from services.fc_bridge.core import gps_week_and_ms, load_signing_key  # noqa: E
 from services.fusion.core import FusionParams  # noqa: E402
 from services.vio.core import VioParams, flow_displacement  # noqa: E402
 from services.vps.backends import SiftBackend, geometry_from_homography  # noqa: E402
-from services.vps.core import MatchResult, VpsParams, verify  # noqa: E402
+from services.vps.core import MatchResult, VpsParams, boresight_corrected, verify  # noqa: E402
 from sim.v2.pipeline import Input, Pipeline  # noqa: E402
 from sim.v2.vio_model import VioErrorModel  # noqa: E402
-from sim.v2.world import World, render_view, route_points  # noqa: E402
+from sim.v2.truth_criteria import evaluate, rows_from_live  # noqa: E402
+from sim.v2.world import World, add_sensor_noise, render_view, route_points  # noqa: E402
 from vnav_core.frames import LocalENU  # noqa: E402
 
 BIN = "/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter"
@@ -230,6 +231,8 @@ def main():
     ap.add_argument("--world-takeoff-utm", default=None, help="raster world: take-off point 'x,y' (default: the AOI centre)")
     ap.add_argument("--camera-profile", choices=sorted(PROFILES), default="ov9281-2p8",
                     help="camera profile (focal length in pixels); the default is the reference")
+    ap.add_argument("--camera-noise", choices=["on", "off"], default="on",
+                    help="simulated sensor noise (default on, the decided model); off is a diagnostic only")
     ap.add_argument("--map-pixel-m", type=float, default=0.5,
                     help="synthetic world map pixel size (m); the default 0.5 is the reference")
     ap.add_argument("--vps-band-min", type=float, default=None, help="VPS band minimum AGL (m); needed for other profiles")
@@ -244,6 +247,11 @@ def main():
     ap.add_argument("--boresight-deg", type=float, default=1.5,
                     help="camera boresight error in the render (honest sim: 1.5). 0.0 is a DIAGNOSTIC run only")
     a = ap.parse_args()
+    from sim.v2.split.lanelock import hold_lane           # one run per lane (lane lock), held until this run exits
+    try:
+        hold_lane(5760, tag=f"live-{a.mode}-s{a.seed}")
+    except Exception as ex:  # noqa: BLE001
+        raise SystemExit(f"refused: {ex}")
     os.makedirs(a.out, exist_ok=True)
     rec_path = os.path.join(a.out, "inputs_outputs.jsonl")
     enu = LocalENU(HOME[0], HOME[1], HOME[2])
@@ -253,7 +261,8 @@ def main():
         world = RasterWorld(a.world_camera_npy, a.world_camera_grid, a.world_map_npy or None, a.world_map_grid or None,
                             takeoff_utm=tuple(float(x) for x in a.world_takeoff_utm.split(",")) if a.world_takeoff_utm else None)
     else:
-        world = World(seed=7, map_r=a.map_pixel_m)        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
+        world = World(seed=7, map_r=a.map_pixel_m)
+    noise_rng = np.random.default_rng(a.seed + 1000)      # sensor noise: seeded, so runs are reproducible        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
     from services.vps.georef import GeorefCheck           # SR-11: the take-off check (as in the split pipeline)
     georef = GeorefCheck()
     sift = SiftBackend()
@@ -278,7 +287,7 @@ def main():
     except Exception:  # noqa: BLE001
         _commit = "unknown"
     result = {"world": a.world, "camera_profile": a.camera_profile, "f_px": f_px, "map_pixel_m": world.r,
-              "vps_band_m": list(band), "takeoff_check": "SR-11 (MAP_OFFSET refuses the fix after a failed first fix)",
+              "camera_noise": a.camera_noise, "vps_band_m": list(band), "takeoff_check": "SR-11 (MAP_OFFSET refuses the fix after a failed first fix)",
               "code_commit": _commit, "mode": a.mode, "vio_mode": a.vio_mode, "seed": a.seed, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                          "interim VIO (flow, no IMU)", "not a flight result"]}
     rec = open(rec_path, "w", encoding="utf-8")
@@ -321,6 +330,8 @@ def main():
             on_ground = link.landed == LANDED_ON_GROUND
             view = render_view(world, e_t, n_t, max(agl, 1.0), f_px, size=CAM, lighting_gain=0.9,
                                lighting_offset=5.0, boresight_deg=a.boresight_deg)
+            if a.camera_noise == "on":
+                view = add_sensor_noise(view, noise_rng)      # SIMULATION sensor model (see sim/v2/world.py)
             vio = None
             if a.vio_mode == "model":
                 # VIO ERROR MODEL (demo-v4 parameters): true displacement with injected scale, heading and noise
@@ -355,10 +366,10 @@ def main():
                     mr = MatchResult(inliers=int(hom.inliers), total=int(hom.total), scale=g["scale"],
                                      rotation_deg=g["rotation_deg"], skew=g["skew"], shift_e_m=0.0,
                                      shift_n_m=0.0, sigma_m=est.sigma_h_m)
+                    # correct the fix by the calibrated boresight estimate BEFORE the prior check (Session 3, 28 Nov 2026)
+                    fe = boresight_corrected(fe, agl, bore_est_deg)
                     v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_h_m, 1.0), fe, fn, vps_p)
                     if v.accepted:
-                        # correct the fix by the calibrated boresight estimate: the view centre is shifted east by agl*tan(bs)
-                        fe = fe - agl * math.tan(math.radians(bore_est_deg))
                         # SR-11 take-off check (the split pipeline has it too): the first accepted fix must agree with the
                         # take-off point; after a MAP_OFFSET every later fix is refused, so the estimate coasts and the
                         # integrity rule stops the GPS stream
@@ -466,13 +477,24 @@ def main():
                        "gps_input_sent": sender.sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,
                        "max_agl_m": round(max_agl, 2), "land_mode_sim_s": t_land, "disarm_sim_s": t_disarm,
                        "flight_messages": link.msgs[-60:]})
+        # truth-based criteria (Session 2's finding): the estimate is compared with the simulator's truth, and the
+        # protection level must bound the error. Failsafe runs: the criteria apply up to the injected stream stop
+        # (after it the estimate coasts by design); the error after the stop is reported separately.
+        rec.flush()
+        rows = rows_from_live(rec_path)
         if a.mode == "nominal":
+            result["truth"] = evaluate(rows)
             result["passed"] = bool(t_land is not None and t_disarm is not None and route_idx >= len(route_pts) - 1
                                     and max_agl >= 0.9 * a.cruise_agl and t_disarm > t_land
-                                    and result.get("ekf_failsafe_messages", 1) == 0)
+                                    and result.get("ekf_failsafe_messages", 1) == 0
+                                    and result["truth"]["truth_passed"])
         else:
+            pre = [r for r in rows if t_stop is None or r["t_s"] < t_stop]
+            post = [r for r in rows if t_stop is not None and r["t_s"] >= t_stop]
+            result["truth"] = evaluate(pre)
+            result["truth_after_stop_max_err_m"] = evaluate(post)["max_err_m"] if post else None
             result["passed"] = bool(t_stop is not None and t_disarm is not None and t_disarm > t_stop
-                                    and max_agl >= 0.9 * a.cruise_agl)
+                                    and max_agl >= 0.9 * a.cruise_agl and result["truth"]["truth_passed"])
     except Exception as ex:  # noqa: BLE001
         result["error"] = repr(ex)
         result["passed"] = False

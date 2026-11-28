@@ -6,7 +6,7 @@ Reads docs/requirements.md (requirement tables: ID | Requirement | Design | Test
   --check   exits non-zero when:
             - a requirement has no design reference, or no test ID,
             - a requirement is OPEN but is not listed in the "Open items" section (§8),
-            - a failure-matrix row (F1..F22) is missing from docs/hazard_analysis.md or from requirements.md,
+            - a failure-matrix row (F1..F24) is missing from docs/hazard_analysis.md or from requirements.md,
             - a test ID that names a file (tests/… or sim/…) does not exist.
 Run from the repository root:  python3 scripts/traceability.py --check
 """
@@ -92,7 +92,7 @@ def check(rows, open_ids):
             problems.append(f"{r['id']}: {err}")
     fm = failure_ids(HAZ)
     req_text = open(REQ, encoding="utf-8").read()
-    for i in range(1, 23):
+    for i in range(1, 26):
         fid = f"F{i}"
         if fid not in fm:
             problems.append(f"{fid}: no FMEA row in docs/hazard_analysis.md")

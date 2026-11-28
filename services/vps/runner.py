@@ -10,7 +10,7 @@ import math
 from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
 from services.common.service import SIM, Service
-from services.vps.core import VpsParams, envelope, verify
+from services.vps.core import VpsParams, boresight_corrected, envelope, verify
 
 
 class VpsBody(Service):
@@ -105,9 +105,9 @@ class VpsBody(Service):
             self.publish("VpsFix", {"accepted": False, "reason": "NO_MATCH"}, health="DEGRADED", reason="NO_MATCH")
             return
         m, fe, fn = res
+        fe = boresight_corrected(fe, agl, self.bore_est_deg)        # boresight BEFORE the prior/consistency check
         v = verify(m, agl, self.grazing_deg, pe, pn, ps, fe, fn, self.p)
         if v.accepted:
-            fe = fe - agl * math.tan(math.radians(self.bore_est_deg))      # boresight correction (calibrated)
             sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
             m.sigma_m = sigma
             if self.georef.takeoff(fe, fn) == "MAP_OFFSET":               # SR-11: the first fix disagrees with take-off

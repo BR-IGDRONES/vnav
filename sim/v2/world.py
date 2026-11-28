@@ -48,6 +48,21 @@ class World:
         return crop, (cx - x0, cy - y0)
 
 
+# SIMULATION sensor model (labelled; decided 28 Nov 2026): read noise and shot noise on every rendered frame. A live sensor
+# always has noise, so consecutive frames are never bit-identical unless the camera is frozen. Values are stated targets for the
+# simulation, not measured sensor data; calibrate on the Jetson camera.
+CAMERA_NOISE_READ_SIGMA = 1.5     # grey levels, read noise (Gaussian)
+CAMERA_NOISE_SHOT_K = 0.3         # grey levels per sqrt(grey level), shot noise (Gaussian approximation)
+
+
+def add_sensor_noise(view, rng, read_sigma: float = CAMERA_NOISE_READ_SIGMA, shot_k: float = CAMERA_NOISE_SHOT_K):
+    """Add the simulation sensor model to a uint8 view. rng: a numpy Generator (seeded, so runs are reproducible)."""
+    x = view.astype(np.float32)
+    shot = rng.normal(0.0, 1.0, x.shape).astype(np.float32) * shot_k * np.sqrt(np.maximum(x, 1.0))
+    read = rng.normal(0.0, read_sigma, x.shape).astype(np.float32)
+    return np.clip(np.rint(x + shot + read), 0, 255).astype(np.uint8)
+
+
 def render_view(world: World, e: float, n: float, agl_m: float, f_px: float, size=(240, 320),
                 boresight_deg: float = 1.5, lighting_gain: float = 1.0, lighting_offset: float = 0.0) -> np.ndarray:
     """Nadir camera view at ground position (e, n), height agl_m, focal f_px. Ground pixel scale = agl/f_px.

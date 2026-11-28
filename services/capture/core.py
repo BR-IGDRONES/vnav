@@ -9,6 +9,45 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+# CAMERA_FROZEN (SR-41, F23): a frozen camera repeats its content. Real sensor noise makes consecutive frames differ, so a
+# run of near-identical frames is a camera fault, whatever the vehicle is doing (a hover is not a frozen image either).
+FROZEN_WINDOW = 5                 # consecutive near-identical frames before the camera is declared frozen (target)
+FROZEN_MAX_MEAN_DIFF = 1.0        # mean absolute grey difference between consecutive frames at or below this is "same" (target)
+FROZEN_MIN_SPEED_MPS = 1.0        # SR-41 as specified: frozen content counts only while the FC reports horizontal motion above this
+
+
+class FrozenDetector:
+    """Counts consecutive near-identical frames. feed() returns True while the camera is frozen."""
+
+    def __init__(self, window: int = FROZEN_WINDOW, max_mean_diff: float = FROZEN_MAX_MEAN_DIFF,
+                 min_speed_mps: float = FROZEN_MIN_SPEED_MPS):
+        self.window = window
+        self.max_mean_diff = max_mean_diff
+        self.min_speed_mps = min_speed_mps
+        self.prev = None
+        self.prev_raw = None
+        self.same_run = 0
+
+    def feed(self, img, speed_mps: float | None = None) -> bool:
+        """Production rule (decided 28 Nov 2026). A live sensor always has noise, so:
+        - a bit-identical repeat of the previous frame is CAMERA_FROZEN at once, whatever the vehicle is doing;
+        - near-identical frames (mean grey difference at or below max_mean_diff, below the noise floor) for `window` frames
+          are CAMERA_FROZEN only while the FC reports horizontal motion above min_speed_mps. Unknown speed counts as moving."""
+        import numpy as np
+        raw = np.asarray(img)
+        cur = raw.astype(np.float32)
+        frozen = False
+        if self.prev_raw is not None and raw.shape == self.prev_raw.shape and np.array_equal(raw, self.prev_raw):
+            frozen = True                                   # bit-identical: no sensor noise, the camera has stopped
+        if self.prev is not None and cur.shape == self.prev.shape:
+            diff = float(np.mean(np.abs(cur - self.prev)))
+            self.same_run = self.same_run + 1 if diff <= self.max_mean_diff else 0
+        self.prev = cur
+        self.prev_raw = raw
+        moving = speed_mps is None or speed_mps > self.min_speed_mps
+        return frozen or (self.same_run >= self.window and moving)
+
+
 @dataclass
 class CaptureParams:
     nominal_fps: float = 60.0         # IMX477 mode 2 (KB §6) and OV9281 (79.9 fps delivered, KB §11)

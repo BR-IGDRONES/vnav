@@ -49,7 +49,7 @@ Labels: targets (`(target)`) are proposals measured in Phase 4. Nothing here is 
 | SR-09 | The system shall detect a camera fault, IMU fault, VIO failure, service crash, link loss, FC reboot and clock jump, and act as in the failure matrix. | system_design §3 | T-SR-15 to T-SR-36 (one per failure row) | DESIGNED |
 | SR-10 | The system shall not start a flight unless the pre-flight built-in test passes (no-go on any failed check). | production_readiness P2 | T-SR-10 | DESIGNED |
 | SR-11 | The system shall keep navigating through a non-critical service crash and report it. | production_readiness P4 | T-SR-11 | DESIGNED |
-| SR-12 | The Run-Time Assurance monitor shall be independent of the complex pipeline (a simple monitor and ArduPilot's own failsafes). | architecture §12 | T-SR-12 | DESIGNED |
+| SR-41 | The Run-Time Assurance monitor shall be independent of the complex pipeline (a simple monitor and ArduPilot's own failsafes). | architecture §12 | T-SR-41 | DESIGNED |
 | SR-13 | The system shall shed load in the order VPS rate, then recording, never the fast path. | system_design §3 (F14) | T-SR-13 | DESIGNED |
 | SR-14 | Outside the camera envelope of the active profile, the VPS shall be disabled and the health shall show DEGRADED with the reason. | architecture §3, master guide Module H | T-SR-14 | DESIGNED |
 
@@ -101,6 +101,10 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | PR-01, PR-02, PR-03, PR-06 | Jetson measurements not yet taken | Jetson handoff |
 | SR-06 threshold | The 2.5 m step rule of S-4 is a proposal; the target is set in A6 | Phase 4 |
 | SR-08 | The honest benchmark has not been ported to v2 yet | Phase 3 |
+| SR-38 | Continuous GNSS comparison has no GNSS source in SITL yet (idea: second simulated GPS with GPS2_RAW); not wired | Phase 2 (2b) |
+| SR-41 | Frozen detection: a bit-identical repeat is CAMERA_FROZEN at once; near-identical frames are CAMERA_FROZEN only while moving above 1 m/s. Measured with simulated sensor noise: hover freeze flagged 0.05 s after onset, zero false alarms (gate9-hover-freeze, PASS); moving freeze 0.42 s (gate8, PASS). Thresholds are targets; the simulated noise is a model; calibrate on the Jetson camera | Phase 2 (Jetson calibration) |
+| SR-43 | Algo-a branch (Session 2) has no protection-level alert limit; its A+B flight showed protection level not bounding the error. Fix belongs to the algo-a branch before any KEEP (A2 integrity failure, Gate Update 14) | Algo-a session (A2) |
+| SR-42 | Split flights recorded before 28 Nov have no truth record; re-run required for each Stage B PASS to be re-checked | Phase 2 (re-run) |
 | SE-01 (SITL test) | Signing parameter names not yet read on the built SITL | Phase 2 |
 | SE-04 | Map signing scheme not chosen | Phase 2 |
 | SE-05 | CI secret scan not yet built | Phase 2 (CI) |
@@ -108,7 +112,7 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | OR-01, OR-02, OR-03 | Installer not yet written | Phase 2 |
 | OR-10 | CI not yet built | Phase 2 |
 
-## 9. Failure-matrix requirements (one per row, F1 to F22)
+## 9. Failure-matrix requirements (one per row, F1 to F25)
 
 | ID | Requirement | Design | Test | Status |
 |---|---|---|---|---|
@@ -134,3 +138,10 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | SR-34 | Failure F20 shall be detected and handled as in system design §3 row F20: Low battery during recovery: prefer return or land, ArduPilot battery failsafe. | system_design §3 (F20), hazard_analysis §2 | T-SR-34 | OPEN |
 | SR-35 | Failure F21 shall be detected and handled as in system design §3 row F21: Geofence breach: ArduPilot geofence. | system_design §3 (F21), hazard_analysis §2 | T-SR-35 | OPEN |
 | SR-36 | Failure F22 shall be detected and handled as in system design §3 row F22: Disk full: stop recording, keep navigating. | system_design §3 (F22), hazard_analysis §2 | T-SR-36 | OPEN |
+| SR-37 | Failure F24 shall be checked at take-off: the first accepted VPS fix in the band, before the route, shall agree with the take-off point within 10 m; otherwise MAP_OFFSET and every later fix is refused (labelled deviation: no VPS fix exists on the ground). | system_design §4.3, hazard_analysis §2 (F24) | T-SR-37 (test_v2_georef, test_v2_integrity, split flight with 30 m shift) | TESTED |
+| SR-38 | Failure F24 shall be detected continuously by comparing the VPS track with an independent GNSS source; a disagreement beyond 10 m over a 20-fix window (scatter at most 3 m) raises MAP_OFFSET. | system_design §4.3, hazard_analysis §2 (F24) | T-SR-38 (test_v2_georef: compare_gnss; not wired: no GNSS source in SITL) | OPEN |
+| SR-39 | Near the ground (AGL at most 3 m) the estimate shall hold position with zero velocity, including when the stream is paused. | system_design §4.4, requirements §9 | T-SR-39 (test_v2_near_ground) | TESTED |
+| SR-40 | GPS_INPUT shall support position-only configuration (horizontal velocity ignored): the BIT reads back EK3_SRC1_VELXY and the configuration plan requires it. | system_design §4.5, production_readiness P2 | T-SR-40 (test_v2_position_only) | TESTED |
+| SR-42 | Every flight pass criterion shall include truth-based checks (simulation only): max horizontal estimate error vs truth over airborne ticks at most 25 m; max true route deviation at most 25 m; zero protection-level violations (error larger than the reported protection level on published ticks). A run that passes its flight events but fails these criteria is a FAIL. | system_design §10, hazard_analysis §2 (F25) | T-SR-42 (test_v2_truth_criteria; reference harness and split director) | TESTED |
+| SR-43 | Failure F25 shall be detected and handled: the protection level shall bound the horizontal error; a published GPS_INPUT whose error exceeds its protection level is an integrity failure, and the protection level above the alert limit shall stop GPS_INPUT. | system_design §10, hazard_analysis §2 (F25), requirements SR-07 | T-SR-43 (test_v2_truth_criteria: Session 2 A+B flight fails with its own numbers; reference runs: 0 violations) | OPEN |
+| SR-41 | Failure F23 shall be detected and handled as in system design §3 row F23: while the FC reports horizontal motion above 1 m/s, a frozen camera (repeated content) shall be unusable with reason CAMERA_FROZEN, never zero motion; the BIT names it. | system_design §3 (F23), hazard_analysis §2 | T-SR-41 (test_v2_camera_frozen; split freeze flight gate6-fault-freeze) | TESTED |

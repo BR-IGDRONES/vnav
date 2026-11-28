@@ -74,6 +74,13 @@ def verify(m: MatchResult, agl_m: float, grazing_deg: float, prior_e: float, pri
     return Verdict(True, "OK", "NONE")
 
 
+def boresight_corrected(fix_e: float, agl_m: float, bore_est_deg: float) -> float:
+    """East of the view centre corrected for the calibrated boresight estimate: the view centre is shifted east by
+    agl * tan(bore). Must be applied BEFORE verify() (Session 3, 28 Nov 2026): at 3 km the shift is about 78 m, and a fix
+    verified before the correction fails the prior gate as WRONG_FIX_RISK on every frame."""
+    return fix_e - agl_m * math.tan(math.radians(bore_est_deg))
+
+
 def search_radius(prior_sigma_m: float, footprint_m: float, p: VpsParams, lo: float = 10.0,
                   hi: float = 2000.0) -> float:
     """Search window radius around the prior: 3 sigma plus half the footprint, clamped (master guide D.3)."""

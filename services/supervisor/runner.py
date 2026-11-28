@@ -1,6 +1,6 @@
 """supervisor as a service process (v2, S3). Builds the pre-flight BIT inputs from the bus and from the platform, runs the
 BIT once a second (services/supervisor/bit.py: one named check per P2 item) and publishes BitState {go, failed[]} for the
-ground station and the browser view. It never stops a service itself (SR-12): systemd restarts crashed units, and the
+ground station and the browser view. It never stops a service itself (SR-41): systemd restarts crashed units, and the
 ArduPilot failsafes are untouched.
 
 Platform profile (D-028). Values the VPS cannot measure are DECLARED in the profile and labelled as such in every report:
@@ -65,7 +65,7 @@ class SupervisorBody(Service):
         self.fc_port = fc_port
         self.expected = list(expected or EXPECTED)
         self.hb = {}                       # service -> (health, t_rx)
-        self.frames = collections.deque()  # (t_rx, usable, gap)
+        self.frames = collections.deque()  # (t_rx, usable, gap, reason)
         self.imus = collections.deque()    # (t_rx, usable, reason)
         self.fc = None
         self.map_ok = False
@@ -98,7 +98,7 @@ class SupervisorBody(Service):
         if t == "Heartbeat" and m.get("service"):
             self.hb[m["service"]] = (m.get("health", "OK"), now)
         elif t == "FrameReady":
-            self.frames.append((now, bool(m.get("usable")), int(m.get("gap", 0) or 0)))
+            self.frames.append((now, bool(m.get("usable")), int(m.get("gap", 0) or 0), str(m.get("reason") or "NONE")))
         elif t == "ImuState":
             self.imus.append((now, bool(m.get("usable")), m.get("reason", "NONE")))
         elif t == "FcState":
@@ -120,11 +120,12 @@ class SupervisorBody(Service):
         imu = window(self.imus)
         ctx = {}
         if fr:
-            ctx["camera"] = {"age_s": now - fr[-1][0], "gap_max": max(g for _, _, g in fr),
+            ctx["camera"] = {"age_s": now - fr[-1][0], "gap_max": max(g for _, _, g, _ in fr),
                              "rate_ratio": len(fr) / WINDOW_S / NOMINAL_CAMERA_HZ,
-                             "usable_ratio": sum(1 for _, u, _ in fr if u) / len(fr)}
+                             "usable_ratio": sum(1 for _, u, _, _ in fr if u) / len(fr),
+                             "frozen": any(r == "CAMERA_FROZEN" for _, _, _, r in fr)}
         else:
-            ctx["camera"] = {"age_s": 1e9, "gap_max": 0, "rate_ratio": 0.0, "usable_ratio": 0.0}
+            ctx["camera"] = {"age_s": 1e9, "gap_max": 0, "rate_ratio": 0.0, "usable_ratio": 0.0, "frozen": None}
         if imu:
             ctx["imu"] = {"rate_ratio": len(imu) / WINDOW_S / NOMINAL_IMU_HZ,
                           "clock_ok": not any(r == "CLOCK_JUMP" for _, _, r in imu)}

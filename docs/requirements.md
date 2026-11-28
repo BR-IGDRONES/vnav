@@ -101,6 +101,8 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | PR-01, PR-02, PR-03, PR-06 | Jetson measurements not yet taken | Jetson handoff |
 | SR-06 threshold | The 2.5 m step rule of S-4 is a proposal; the target is set in A6 | Phase 4 |
 | SR-08 | The honest benchmark has not been ported to v2 yet | Phase 3 |
+| SR-38 | Continuous GNSS comparison has no GNSS source in SITL yet (idea: second simulated GPS with GPS2_RAW); not wired | Phase 2 (2b) |
+| SR-41 | Split freeze flight not run yet (test exists) | Phase 2 |
 | SE-01 (SITL test) | Signing parameter names not yet read on the built SITL | Phase 2 |
 | SE-04 | Map signing scheme not chosen | Phase 2 |
 | SE-05 | CI secret scan not yet built | Phase 2 (CI) |
@@ -108,7 +110,7 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | OR-01, OR-02, OR-03 | Installer not yet written | Phase 2 |
 | OR-10 | CI not yet built | Phase 2 |
 
-## 9. Failure-matrix requirements (one per row, F1 to F22)
+## 9. Failure-matrix requirements (one per row, F1 to F24)
 
 | ID | Requirement | Design | Test | Status |
 |---|---|---|---|---|
@@ -134,3 +136,8 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | SR-34 | Failure F20 shall be detected and handled as in system design §3 row F20: Low battery during recovery: prefer return or land, ArduPilot battery failsafe. | system_design §3 (F20), hazard_analysis §2 | T-SR-34 | OPEN |
 | SR-35 | Failure F21 shall be detected and handled as in system design §3 row F21: Geofence breach: ArduPilot geofence. | system_design §3 (F21), hazard_analysis §2 | T-SR-35 | OPEN |
 | SR-36 | Failure F22 shall be detected and handled as in system design §3 row F22: Disk full: stop recording, keep navigating. | system_design §3 (F22), hazard_analysis §2 | T-SR-36 | OPEN |
+| SR-37 | Failure F24 shall be checked at take-off: the first accepted VPS fix in the band, before the route, shall agree with the take-off point within 10 m; otherwise MAP_OFFSET and every later fix is refused (labelled deviation: no VPS fix exists on the ground). | system_design §4.3, hazard_analysis §2 (F24) | T-SR-37 (test_v2_georef, test_v2_integrity, split flight with 30 m shift) | TESTED |
+| SR-38 | Failure F24 shall be detected continuously by comparing the VPS track with an independent GNSS source; a disagreement beyond 10 m over a 20-fix window (scatter at most 3 m) raises MAP_OFFSET. | system_design §4.3, hazard_analysis §2 (F24) | T-SR-38 (test_v2_georef: compare_gnss; not wired: no GNSS source in SITL) | OPEN |
+| SR-39 | Near the ground (AGL at most 3 m) the estimate shall hold position with zero velocity, including when the stream is paused. | system_design §4.4, requirements §9 | T-SR-39 (test_v2_near_ground) | TESTED |
+| SR-40 | GPS_INPUT shall support position-only configuration (horizontal velocity ignored): the BIT reads back EK3_SRC1_VELXY and the configuration plan requires it. | system_design §4.5, production_readiness P2 | T-SR-40 (test_v2_position_only) | TESTED |
+| SR-41 | Failure F23 shall be detected and handled as in system design §3 row F23: A frozen camera (repeated content) shall be unusable with reason CAMERA_FROZEN, never zero motion; the BIT names it. | system_design §3 (F23), hazard_analysis §2 | T-SR-41 (test_v2_camera_frozen; split freeze flight) | DESIGNED |

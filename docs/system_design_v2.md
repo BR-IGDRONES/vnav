@@ -60,6 +60,8 @@ Each row needs: detection, our action, FC action, operator message, a test (SITL
 | F20 | Low battery during recovery | battery telemetry | prefer return or land | ArduPilot battery failsafe | "Battery low" | T-SR-34: battery injection |
 | F21 | Geofence | geofence breach | none | ArduPilot geofence | "Geofence" | T-SR-35: geofence test |
 | F22 | Disk full | free space check | stop recording; keep navigating | none | "Disk low" | T-SR-36: disk fill test |
+| F23 | Camera frozen (repeated content; sequence and time still advance) | 5 consecutive frames with mean grey difference at most 1.0 (`FrozenDetector`, `services/capture/core.py`) | frame unusable, reason CAMERA_FROZEN; VIO not OK (never zero motion); VPS off while frozen; BIT `camera_frozen` no-go | GPS_INPUT coasts, then dead reckoning after FS_DR_TIMEOUT | none | T-SR-41: split freeze flight (fault `freeze`) and `tests/test_v2_camera_frozen.py` |
+| F24 | Map georeference offset (map shifted against the true ground) | take-off check on the first in-band fix (SR-37, first fix must agree with take-off within 10 m); continuous GNSS comparison (SR-38, open) | refuse fixes after MAP_OFFSET; protection level above alert limit stops GPS_INPUT (SR-07) | EKF coasts; FC LAND after the EKF timeout | none | T-SR-37: split flight with 30 m map shift (fault-mapshift30); T-SR-38: `tests/test_v2_georef.py` (compare_gnss), not wired |
 
 ## 4. ArduPilot configuration plan
 
@@ -185,3 +187,35 @@ RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes ar
 - SITL wiring that mirrors this: serial 0 (5760) simulator clock and simulator bridge (simulator only); serial 1 (5762)
   companion, VNAV_FC_CHANNEL=1; serial 2 (5763) ground station (director) and the signing probe. The SITL build exposes three
   TCP serial ports; a serial 3 is not available in this build.
+
+## 10. Requirements added 28 Nov 2026 (SR-37 to SR-41)
+
+**SR-37 take-off georeference check (F24, labelled deviation).** A VPS fix cannot exist on the ground, so the check runs at the
+first accepted fix inside the camera band, before the route begins. The fix must agree with the take-off point within
+`TAKEOFF_LIMIT_M` (10 m). A disagreement sets `MAP_OFFSET`; every later fix is refused and the estimate coasts. This is a
+deviation from "check at take-off": the first in-band fix is during the climb. Code: `services/vps/georef.py` (`GeorefCheck.takeoff`),
+`services/vps/runner.py`, `sim/v2/live.py` (reference harness, same check). Test: `tests/test_v2_georef.py`; split flight with a
+30 m map shift (`sim/v2/split/make_map_package.py --shift-e 30`): fixes refused, GPS_INPUT stops, FC LAND ~8 s after the stop.
+
+**SR-38 continuous GNSS comparison (F24, OPEN).** `compare_gnss` compares the VPS track with an independent GNSS track over a
+20-fix window: a disagreement beyond 10 m, or scatter above 3 m, raises `MAP_OFFSET`. Not wired: SITL has no GNSS source
+(idea: second simulated GPS, GPS2_RAW). Open item in requirements §8.
+
+**SR-07 detail (integrity).** A protection level above `INTEGRITY_ALERT_LIMIT_M` (50 m) sends no GPS_INPUT at all (`gps_input_fields`
+returns None), so the FC sees no fix rather than a fix with a low claimed accuracy. Verified in split flights with the 30 m shift.
+
+**SR-39 near-ground hold.** At AGL at most `NEAR_GROUND_AGL_M` (3 m) the estimate holds position with zero velocity and
+stationary=True. With no fix and a paused stream the position stays fixed. Code: `sim/v2/pipeline.py` (shared with the reference
+harness). Test: `tests/test_v2_near_ground.py`.
+
+**SR-40 position-only GPS_INPUT.** `VNAV_GPS_VELOCITY=0` sends zero horizontal velocity with the ignore bit 8 set. The BIT and the
+configuration plan then require `EK3_SRC1_VELXY` to be read back (the companion's read-back list was missing it; fixed on 28 Nov).
+Test: `tests/test_v2_position_only.py`, `tests/test_v2_supervisor.py`.
+
+**SR-41 frozen camera (F23).** A frozen frame is never forwarded as usable. Capture publishes it unusable with reason
+CAMERA_FROZEN; VIO turns that into a failed sample with the same reason, so VIO reports not OK and never zero motion. The BIT
+`camera_frozen` check is a no-go on a frozen window and NO_INPUT when the measurement is missing. Thresholds are targets to be
+calibrated on the Jetson camera (OV9281 and AR0234). Known limit: the check tells a frozen camera from a static scene only because sensor noise makes
+consecutive frames differ. A camera with no noise (a synthetic or processed feed) would look frozen while the vehicle hovers.
+Real sensors have noise; the simulator adds it. Calibrate the threshold on the Jetson camera.
+

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import time
 
-from services.capture.core import CaptureChecker, CaptureParams
+from services.capture.core import CaptureChecker, CaptureParams, FrozenDetector
 from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
 from services.common.service import Service
@@ -22,6 +22,7 @@ class CaptureBody(Service):
         super().__init__()
         self.cam_name, self.out_name, self.shape, self.slots = cam_ring, out_ring, shape, slots
         self.checker = CaptureChecker(params or CaptureParams())
+        self.frozen = FrozenDetector()
         self.stale_s = stale_s
         self.cam_wait_s = 60.0
         self.cam: FrameRing | None = None
@@ -51,6 +52,12 @@ class CaptureBody(Service):
                 self.last_verdict = (False, "DEGRADED", r.status)
                 self.publish("FrameReady", {"usable": False, "cam_seq": int(m["seq"]), "gap": 0},
                              health="DEGRADED", reason=r.status)
+                continue
+            if self.frozen.feed(r.image):
+                # SR-12: a frozen camera is never forwarded as usable (VIO would read the repeated frames as zero motion)
+                self.last_verdict = (False, "DEGRADED", "CAMERA_FROZEN")
+                self.publish("FrameReady", {"usable": False, "cam_seq": r.seq, "gap": 0},
+                             health="DEGRADED", reason="CAMERA_FROZEN")
                 continue
             v = self.checker.check(r.seq, r.t_ns, mean_grey=float(r.image.mean()))
             oseq, oep, ot = self.out.write(r.image, t_ns=r.t_ns)

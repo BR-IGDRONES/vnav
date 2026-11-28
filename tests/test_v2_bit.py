@@ -28,7 +28,7 @@ def make_package(d, bounds=(-1000.0, 2000.0, -1000.0, 2000.0)):
 
 def healthy():
     return {
-        "camera": {"age_s": 0.05, "gap_max": 0, "rate_ratio": 0.99, "usable_ratio": 1.0},
+        "camera": {"age_s": 0.05, "gap_max": 0, "rate_ratio": 0.99, "usable_ratio": 1.0, "frozen": False},
         "imu": {"rate_ratio": 0.99, "clock_ok": True},
         "calibration": {"boresight_unc_deg": 0.2},
         "dem": {"present": True},
@@ -160,3 +160,32 @@ class TestPreflightBit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCameraFrozenBit(unittest.TestCase):
+    """SR-12: a frozen camera is a named no-go, and a missing measurement is NO_INPUT (never a pass)."""
+
+    def _ctx(self, frozen):
+        from services.supervisor.bit import run_bit  # noqa: F401
+        return {"camera": {"age_s": 0.05, "gap_max": 0, "rate_ratio": 0.99, "usable_ratio": 1.0, "frozen": frozen}}
+
+    def test_frozen_camera_is_a_named_no_go(self):
+        from services.supervisor.bit import run_bit
+        rep = run_bit(self._ctx(True))
+        row = [c for c in rep.checks if c.name == "camera_frozen"][0]
+        self.assertFalse(row.ok)
+        self.assertEqual(row.reason, "CAMERA_FROZEN")
+
+    def test_clear_camera_passes_the_frozen_check(self):
+        from services.supervisor.bit import run_bit
+        rep = run_bit(self._ctx(False))
+        row = [c for c in rep.checks if c.name == "camera_frozen"][0]
+        self.assertTrue(row.ok)
+
+    def test_missing_frozen_measurement_is_no_input_not_a_pass(self):
+        from services.supervisor.bit import run_bit
+        ctx = {"camera": {"age_s": 0.05, "gap_max": 0, "rate_ratio": 0.99, "usable_ratio": 1.0}}
+        rep = run_bit(ctx)
+        row = [c for c in rep.checks if c.name == "camera_frozen"][0]
+        self.assertFalse(row.ok)
+        self.assertEqual(row.reason, "NO_INPUT")

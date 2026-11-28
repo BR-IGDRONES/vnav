@@ -9,6 +9,31 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+# CAMERA_FROZEN (SR-12, F23): a frozen camera repeats its content. Real sensor noise makes consecutive frames differ, so a
+# run of near-identical frames is a camera fault, whatever the vehicle is doing (a hover is not a frozen image either).
+FROZEN_WINDOW = 5                 # consecutive near-identical frames before the camera is declared frozen (target)
+FROZEN_MAX_MEAN_DIFF = 1.0        # mean absolute grey difference between consecutive frames at or below this is "same" (target)
+
+
+class FrozenDetector:
+    """Counts consecutive near-identical frames. feed() returns True while the camera is frozen."""
+
+    def __init__(self, window: int = FROZEN_WINDOW, max_mean_diff: float = FROZEN_MAX_MEAN_DIFF):
+        self.window = window
+        self.max_mean_diff = max_mean_diff
+        self.prev = None
+        self.same_run = 0
+
+    def feed(self, img) -> bool:
+        import numpy as np
+        cur = np.asarray(img, dtype=np.float32)
+        if self.prev is not None and cur.shape == self.prev.shape:
+            diff = float(np.mean(np.abs(cur - self.prev)))
+            self.same_run = self.same_run + 1 if diff <= self.max_mean_diff else 0
+        self.prev = cur
+        return self.same_run >= self.window
+
+
 @dataclass
 class CaptureParams:
     nominal_fps: float = 60.0         # IMX477 mode 2 (KB §6) and OV9281 (79.9 fps delivered, KB §11)

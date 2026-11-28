@@ -46,7 +46,8 @@ def preflight(inputs: dict, required: list[str]) -> PreflightReport:
 
 
 PREFLIGHT_CHECKS = [
-    "camera_stream", "camera_timing", "camera_rate", "camera_usable", "imu_rate", "imu_timestamps",
+    "camera_stream",
+    "camera_frozen", "camera_timing", "camera_rate", "camera_usable", "imu_rate", "imu_timestamps",
     "calibration_valid", "map_present", "map_signed", "map_covers_route", "dem_present", "route_matchable",
     "disk_space", "temperature", "power_mode", "fc_time_sync", "mavlink_link",
     "fc_params_readback", "gps_driver_active", "signing_key", "companion_channel", "map_takeoff", "single_fc_client", "services_healthy",

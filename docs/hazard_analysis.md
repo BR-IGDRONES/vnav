@@ -59,6 +59,8 @@ Each row: cause, effect, detection, our action, FC action (as in the failure mat
 | F20 | Low battery during recovery | no time to recover | battery telemetry | prefer return or land | ArduPilot battery failsafe | S2 | L2 | A | T-SR-34 |
 | F21 | Geofence breach | aircraft leaves area | geofence | none | ArduPilot geofence | S2 | L2 | A (ArduPilot) | T-SR-35 |
 | F22 | Disk full | log loss | disk check | stop recording; navigate | none | S4 | L3 | A | T-SR-36 |
+| F23 | Camera frozen (repeated content, sequence and time still advance) | VIO reads repeated frames as zero motion; estimate stops while the vehicle moves | repeated-content check (5 consecutive frames with mean grey difference at most 1.0) | frame unusable with reason CAMERA_FROZEN; VIO not OK; BIT camera_frozen no-go; VPS off during freeze | GPS_INPUT coasts, then dead reckoning after FS_DR_TIMEOUT | S3 | L3 | A | T-SR-41 |
+| F24 | Map georeference offset (map shifted against the true ground) | every VPS fix is wrong by the offset; a fix can look consistent | take-off check on the first in-band fix (SR-37); continuous GNSS comparison (SR-38, open) | refuse fixes after MAP_OFFSET; protection level over alert limit stops GPS_INPUT (SR-07) | EKF coasts; GPS_INPUT stops; FC LAND after the EKF timeout | S4 | L2 | A (measured in split flights) | T-SR-37, T-SR-38 |
 
 ## 3. Summary of residual risk
 

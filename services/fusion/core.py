@@ -33,6 +33,7 @@ class FusionParams:
     max_step_m: float = 2.5                 # output rate limit per update (target, A6; S-2 fails it)
     scale_sd_frac: float = 0.01             # coast drift: VIO scale uncertainty (demo-v4 filter prior 1 %, D-017)
     heading_sd_deg: float = 1.5             # coast drift: VIO heading uncertainty (demo-v4 filter prior 1.5 deg, D-017)
+    lag_protection: bool = False            # algo-a: sigma and protection level cover the smoothing lag. OFF = v2 behaviour
     coast_corr_frac: float = 0.0            # SYSTEMATIC VIO error per metre travelled (image VIO). 0 = legacy behaviour
     coast_unknown_sd_m: float = 0.0         # per lost-VIO tick: unknown motion (vehicle moves, VIO gives none). 0 = legacy
     seed: int = 0
@@ -241,6 +242,7 @@ class Fusion:
         self.ladder = Ladder(self.p)
         self.smoother = Smoother(self.p.max_step_m)
         self.t_last_fix: float | None = None
+        self.fix_bias_m = 0.0                 # systematic part of the last accepted fix (protection level allowance)
         self.t0 = 0.0
         self.coast_dist = 0.0
         self.vio_ok = True
@@ -301,9 +303,10 @@ class Fusion:
         self._vio_sum = (0.0, 0.0)
         self._fix_ref = (fE, fN)
 
-    def fix(self, now: float, fE: float, fN: float, sigma_m: float) -> str:
+    def fix(self, now: float, fE: float, fN: float, sigma_m: float, bias_m: float = 0.0) -> str:
         r = self.pf.update_fix(fE, fN, sigma_m)
         if r == "accepted":
+            self.fix_bias_m = max(0.0, float(bias_m))      # systematic part of this fix (protection level allowance)
             self._learn_heading(fE, fN)
             self.t_last_fix = now
             self.coast_dist = 0.0
@@ -330,6 +333,7 @@ class Fusion:
         if drift > 0:
             sig = math.hypot(sig, drift)
             pl = self.p.hpl_k * sig
+        pl = pl + self.fix_bias_m            # systematic error of the fix the estimate rests on (zero when no bias given)
         hpl_over = pl > self.p.alert_limit_m
         if self.vio_ok:
             self.t_last_vio_ok = now
@@ -365,7 +369,7 @@ class Fusion:
             # the published position lags the filter mean while a correction is being blended in: the reported sigma and
             # protection level must cover the part not yet applied (design rule: smoothness)
             remaining = math.hypot(e_f - e, n_f - n)
-            if remaining > 0:
+            if remaining > 0 and self.p.lag_protection:
                 sig = math.hypot(sig, remaining)
                 pl = max(pl, self.p.hpl_k * sig)
         return Estimate(e, n, sig, tuple(float(x) for x in cov.ravel()), self.pf.neff(), pl, name,

@@ -70,7 +70,9 @@ class TestCapture(unittest.TestCase):
         b.attach(bus)
         b.setup()
         for i in range(5):
-            seq, ep, t = self.cam.write(np.full((8, 8, 1), 120, np.uint8), t_ns=time.monotonic_ns())
+            # live frames carry sensor noise: bit-identical frames are a frozen camera (CAMERA_FROZEN), not good frames
+            img = np.random.default_rng(i).integers(100, 141, (8, 8, 1)).astype(np.uint8)
+            seq, ep, t = self.cam.write(img, t_ns=time.monotonic_ns())
             bus.inbox.append({"type": "CameraFrame", "seq": seq, "epoch": ep})
         b.step(time.monotonic_ns())
         ready = bus.of("FrameReady")
@@ -275,6 +277,7 @@ class TestVps(unittest.TestCase):
                        {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0}, {"type": "MapState", "ok": True, "package_id": "p"}, self.frame_msg()])
         b.attach(bus)
         b.setup()
+        b.georef.state = "OK"      # the take-off check (median of five, SR-37) has its own tests in test_v2_georef_scaled
         b.step(time.monotonic_ns())
         self.assertTrue(bus.of("VpsFix")[0][1]["accepted"])
         self.assertEqual(b.accepted, 1)
@@ -375,6 +378,7 @@ class TestNadirGrazing(unittest.TestCase):
                            {"type": "FcState", "agl_m": 300.0}, tests.frame_msg()])
             b.attach(bus)
             b.setup()
+            b.georef.state = "OK"      # the take-off check (SR-37) is tested in test_v2_georef_scaled; this test is the grazing gate
             b.step(time.monotonic_ns())
             tests.tearDown()
             self.assertEqual(seen, [90.0])

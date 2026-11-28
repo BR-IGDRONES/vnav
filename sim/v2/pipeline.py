@@ -50,7 +50,11 @@ HOLD_S = 2.0          # VIO outage: hold the last valid displacement and velocit
 class Pipeline:
     def __init__(self, params: FusionParams, init_en=(0.0, 0.0), t0: float = 0.0,
                  unix_t0: float = 1.7e9, lat0: float = -35.363261, lon0: float = 149.165230,
-                 boresight_unc_deg: float = 2.0, outage_pause_s: float = 0.0, velocity_mode: str = "legacy"):
+                 boresight_unc_deg: float = 2.0, outage_pause_s: float = 0.0, velocity_mode: str = "legacy",
+                 outage_hold: bool = False):
+        # outage_hold (algo-a A3/A5, 28 Nov 2026): during a VIO outage hold the last valid displacement and velocity for
+        # HOLD_S. OFF by default: the default pipeline is the reference behaviour (test_v2_pipeline_default checks it).
+        self.outage_hold = bool(outage_hold)
         # velocity_mode "none" (A5 option B): GPS_INPUT carries position only. The velocity fields are zero and the
         # ignore flags for horizontal and vertical velocity and speed accuracy are set (ArduPilot AP_GPS_MAV.cpp:
         # GPS_INPUT_IGNORE_FLAG_VEL_HORIZ=8, VEL_VERT=16, SPEED_ACCURACY=32), so the FC never receives our velocity.
@@ -86,7 +90,7 @@ class Pipeline:
             return v
         # VIO outage: keep the last valid velocity for up to HOLD_S (the vehicle is still moving)
         vh = getattr(self, "_vel_held", None)
-        if vh is not None and x.t_s - vh[0] <= HOLD_S:
+        if self.outage_hold and vh is not None and x.t_s - vh[0] <= HOLD_S:
             return vh[1], vh[2]
         return 0.0, 0.0
 
@@ -136,12 +140,13 @@ class Pipeline:
             # VIO outage: hold the last valid per-tick displacement for up to HOLD_S, so the estimate keeps moving with
             # the vehicle (and the sent velocity does not drop to zero while it moves). Zero after HOLD_S.
             held = getattr(self, "_held", None)
-            if held is not None and x.t_s - held[0] <= HOLD_S:
+            if self.outage_hold and held is not None and x.t_s - held[0] <= HOLD_S:
                 self.f.predict(held[1], held[2], vio_ok=False)
             else:
-                self.f.predict(0.0, 0.0, vio_ok=False)       # same as before unless coast_unknown_sd_m > 0
+                self.f.vio_ok = False                         # legacy outage branch (reference behaviour)
+                self.f.pf.predict(0.0, 0.0)
         if x.fix is not None:
-            self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2])
+            self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2], bias_m=(x.fix[3] if len(x.fix) > 3 else 0.0))
         e = self.f.step(x.t_s)
         vel_e, vel_n = self._velocity_from_vio(x)
         if near:

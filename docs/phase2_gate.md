@@ -394,3 +394,131 @@ starts about 12 s after the fault starts: the first frames of the freeze are not
 frames while the speed is above 1 m/s (not investigated further; the VIO was not valid during the window in any case).
 Earlier run `gate5-fault-freeze` (not a gate record): without the motion gate it flagged 14 to 100 s on the still ground scene
 (false alarm), and its director truth check read the wrong folder (fixed). Both are fixed on v2.
+
+**Stage B re-run with the truth file (Update 15, 28 Nov 2026), one flight at a time.** These replace the UNVERIFIED status of the Stage B split PASSes for the nominal and failsafe gates.
+| Run | Flight events | Truth criteria (C1 / C2 / C3) | Result |
+|---|---|---|---|
+| gate7-nominal-s7-truth (seed 7) | route complete, 0 EKF failsafe, disarm 470.5 s | 2.7 m / 2.0 m / 0 | PASS |
+| gate7-nominal-s8-truth (seed 8) | route complete, 0 EKF failsafe, disarm 470.5 s | 2.8 m / 2.1 m / 0 | PASS |
+| gate7-failsafe-s7-truth (stream stop at route 60 s) | LAND 7.9 s after stop (limit 8.5), 1 EKF failsafe (expected), disarm 342.5 s | 2.4 m / 1.8 m / 0 (up to the stop) | PASS |
+The other Stage B split PASSes (gate-fault-vps, flightmem, recorder, fusion, BIT runs, earlier split-s1x runs) still have no truth record and stay UNVERIFIED.
+
+**f27 explained (Update 15, item 2).** f27 is an old run (27 Nov, before D-020). Its dataflash (`sitl/logs/00000001.BIN`) shows an
+EKF failsafe at 102.5 s (EKF subsystem, error code 2) and the mode changing to LAND (mode 9) at that time. The VIO heading error of
+the pre-D-020 code (1.5 deg prior, no bias correction) grew the reported accuracy, and the EKF failed over to LAND. The truth
+track matches the estimate within about 1 m throughout, so the estimate was right and the vehicle drifted in the LAND descent from
+102 s to the 220 s disarm; the 78 m route deviation (112 m at its worst) happened there. Verdict: **a real fault of the pre-D-020
+code**, not a criterion problem. The old PASS was wrong: its rule counted an EKF failsafe as expected in failsafe mode and never
+looked at the route. D-020 (heading-bias correction) is in the current code (`sim/v2/vio_model.py`, `services/fusion/core.py`).
+Not re-flown on current code: the current nominal runs have 0 EKF failsafes (e.g. gate7-nominal-s7-truth).
+
+**CAMERA_FROZEN detection delay (Update 15, item 3).**
+- Cause, measured on gate6-fault-freeze: the window is 5 frames (0.5 s at 10 Hz) and the flag needs the FC's horizontal speed
+  above 1 m/s. The freeze began at 200 s while the vehicle was almost stationary (speed 0.0 to 0.2 m/s from 190 to 210 s). The
+  flag came at 211.8 s, when the speed passed 1 m/s. The motion gate was the delay, not the window.
+- Why the gate is there: the simulated camera adds no sensor noise, so a still vehicle gives identical frames whether the camera
+  is frozen or working. Without the gate, every still scene (ground, hover) raised CAMERA_FROZEN (the gate5 run).
+- Measured on the moving case, gate8-fault-freeze-moving (freeze at 230 s at 10 m/s): flagged at 230.42 s, **0.42 s after the
+  freeze**; 381 frozen frames to 285 s; no flag before the freeze (zero false alarms on the ground and in the climb and cruise
+  before it); VIO no valid sample during the freeze; truth criteria 3.9 m / 2.1 m / 0; 0 EKF failsafes. PASS.
+- Not met: a freeze while the vehicle is still (hover, ground) is flagged only when it moves. A still vehicle with a frozen
+  camera and a still vehicle with a working camera give identical frames in this simulator. Meeting "2 s from the freeze" for a
+  hover, with zero false alarms on static scenes, needs sensor noise in the simulated camera (a labelled change that also moves the
+  reference baselines) or the real sensor's noise on the Jetson. This is a decision for the owner; the current rule is kept.
+
+**Stage B truth re-runs:** nominal seeds 7 and 8 and the failsafe are PASS (table above).
+
+**Sensor noise added and the reference re-baseline (Update 16, 28 Nov 2026): BLOCKED, run stopped.**
+- The simulated camera now adds read noise (1.5 grey levels) and shot noise (0.3 per sqrt(grey)) on every frame, in `live.py` and
+  `sim_camera.py` (`sim/v2/world.py`, `add_sensor_noise`).
+- Re-baseline `rebase-nominal-s7-noise` (live, seed 7): route complete, LAND commanded at 304 s, 201 VPS fixes accepted, GPS_INPUT
+  never stopped, protection level 7 to 15 m after landing. **The vehicle never reached "landed on ground" and never disarmed:** the
+  flight controller reported the landed state 4 (landing) for 1,200 s after touchdown, while the reference (`ref-defaults-s7`)
+  reached state 1 and disarmed at 430 s. The run was stopped by name at 1,514 s of simulated time. No baseline is accepted from it.
+- Not yet known: why the flight controller's landing detection did not complete with the noisy frames. The VIO in the reference
+  harness is the VIO error model, which does not read the image, so the difference comes through the VPS fixes (the noise changes
+  the matched fixes) and the ground-level estimate. Next step: compare the EKF's landed-detection inputs (velocity, throttle, the
+  fixes accepted near the ground) between the two runs before any re-baseline. The disarm criterion is not relaxed.
+- Also noted: another session's process (`tools/bench/run_live_b.py`, raster world) was using the same machine during this run; it
+  shares the CPU and does not share this unit.
+- Hover freeze test (SR-41, 2 s) is therefore not run yet: it needs a landing-complete reference first, or a split flight with the
+  same noise model, which is the next run.
+
+**Update 17 (28 Nov 2026): hover freeze verified; boresight order fixed; lane lock.**
+- Hover-freeze, split flight `gate9-hover-freeze` (sensor noise on; freeze 192 to 212 s, vehicle at 0.0 to 0.2 m/s): frozen frames
+  from 192.05 s to 211.95 s; **flagged 0.05 s after onset** (bit-identical repeat, no motion gate); **zero flags before 192 s**
+  (ground, climb, cruise and hover, 0 false alarms); VIO no valid sample during the freeze; the flight landed and disarmed at
+  470.6 s, route complete, 0 EKF failsafes; truth criteria 2.6 m / 1.9 m / 0. PASS. This meets the 2 s requirement for a hover.
+- Sensor noise (labelled simulation model, `sim/v2/world.py`): read 1.5 grey levels; shot 0.3 per sqrt(grey). Used in
+  `sim/v2/live.py` and `sim/v2/split/sim_camera.py`.
+- Reference re-baseline (live, seed 7, noise on): still BLOCKED. The live run never reaches "landed" after LAND (the reference
+  reached `LAND_COMPLETE_MAYBE` at 122.5 s and disarmed at 123.9 s). The same noise in the split flight lands and disarms normally
+  (above), so the difference is specific to the live harness path. Measured on the stopped run's dataflash
+  (`rebase-nominal-s7-noise/sitl/logs/00000001.BIN`): after LAND, the GPS position the FC received is constant to 0.01 m from two
+  minutes after LAND (the near-ground hold reaches the output: no position movement to fix on this path); the motor outputs stay
+  at 1150 to 1290 PWM, comparable with the reference (1315 to 1378). The landing detector's conditions (throttle mix at minimum,
+  attitude, velocity; `ArduCopter/land_detector.cpp`) are not met in the noisy live run; the throttle input (CTUN ThI) is negative
+  after 120 s, which is not explained yet. Not fixed; the disarm criterion is not relaxed.
+- **Boresight correction before the prior check (Session 3's bug): fixed** in `services/vps/runner.py` and `sim/v2/live.py` through
+  one helper, `boresight_corrected` (`services/vps/core.py`); `verify()` now receives the corrected fix. Test
+  `tests/test_v2_boresight_order.py`: at 3 km (shift about 78 m) the uncorrected fix is WRONG_FIX_RISK and the corrected fix is
+  accepted; at 160 m the reference window and decisions are unchanged in the unit test. The 160 m reference run itself is not
+  re-run here (blocked above).
+- **Lane lock: done** (`sim/v2/split/lanelock.py`; `/srv/victim/locks/lane-<name>.lock`; held for the process lifetime; tests
+  `tests/test_v2_lanelock.py`). Sessions 2 and 3 are told in `docs/finish_plan.md`. The lock does not stop a launcher that
+  does not use it (another session's run_live_b.py is not yet using it).
+
+**Landing issue: bisect time-box reached (Update 18, 28 Nov 2026). OPEN.**
+- Run 1, HEAD (25223f5), live seed 7, camera noise OFF: LAND at 304 s, then armed at 0.09 m in LAND, landed state 4, no disarm
+  (stopped by name). The reference (`ref-defaults-s7`, commit 4d729ce) lands and disarms at 430 s. So the noise is not the cause.
+  VPS fixes up to 300 s are identical with noise on and off (187), and the noise-off run has 14 fixes after 300 s against the
+  reference's 16 (the difference is 2 fixes near the end).
+- Run 2, commit 4573738 (the commit before the boresight-order change), camera noise off via a diagnostic patch in a worktree
+  (not committed): LAND, the same state at 896 s (landed 4, 0.09 m, armed, no disarm). So the boresight order is not the cause.
+- Remaining candidates between 4d729ce and 4573738: the CAMERA_FROZEN rule and its FC horizontal speed (capture and fc_bridge),
+  the truth-criteria code path at the end of the live run (`rec.flush()`), the SR-37 and take-off changes, and the noise model in
+  `sim/v2/world.py` (import only with noise off). The dataflash evidence: the FC's GPS input is constant on the ground from two
+  minutes after LAND (position hold reaches the output), motors 1,150 to 1,290 PWM, no LAND_COMPLETE_MAYBE event (ID 17), and the
+  reference records event 17 at 122.5 s.
+- Decision: time-box reached. The landing issue is recorded as OPEN with this evidence. The split flights with noise land and
+  disarm normally (gate9-hover-freeze, 470.6 s), so the split path is not affected. The live reference path is not valid for a new
+  baseline until this is fixed. The disarm criterion is not relaxed.
+
+**Landing issue: bisect results and the load hypothesis (Update 19, 28 Nov 2026). OPEN, time-box reached.**
+Runs (live reference harness, seed 7, camera noise off unless stated):
+| Run | Mission | Commit | Result |
+|---|---|---|---|
+| bisect1-short-HEAD-nonoise | short: hover over take-off 30 s at 40 m, LAND | HEAD (ef9a0e1 and later) | PASS: LAND 91 s, disarm 135 s, 0 EKF failsafes |
+| bisect2-short-HEAD-160-nonoise | short: hover 30 s at 160 m, LAND | HEAD | FAIL: LAND 136 s, no disarm to 1,306 s (landed 4, 0.09 m, armed); VPS 34 of 38 accepted |
+| diag-live-s7-nonoise | long route, 160 m | HEAD | FAIL (stopped by name) |
+| bisectA-4573738-nonoise | long route, 160 m | 4573738 (before boresight) | FAIL (stopped by name) |
+| ref-defaults-s7 | long route, 160 m | 4d729ce | PASS: disarm 430 s |
+The 160 m short mission reproduces the failure, and the 40 m one does not, so the failure depends on the altitude (VPS active) and not on the route.
+**Load hypothesis, tested and refuted.** bisect2 ran on a quiet machine (load average 0.9 to 1.4, Session 3 stopped). It fails the same way.
+Dataflash comparison, failing bisect2 against passing ref-defaults-s7 (`sitl/logs/00000001.BIN`):
+- Scheduler: the worst loop time (PM MaxT) is 3,332 us in both runs throughout. No loop overrun is visible.
+- Throttle input (CTUN ThI) in the first 60 s after LAND: mean 0.367 against 0.364. The same hover-level throttle in both.
+- EKF vertical velocity (XKF1 VD): 1.50 m/s (sd 0.006) in both at LAND+30 to 60 s; 0.85 m/s in both at LAND+90 to 120 s.
+- Roll and pitch: the same behaviour in both (roll sd 1.3 against 0.9 deg; pitch mean 0.03 to 0.11 deg).
+- Events after LAND: the reference records LAND_COMPLETE_MAYBE (17) at 122.5 s and LAND_COMPLETE (18) at 123.3 s, then disarms. The failing run records no events at all.
+So the two runs are the same until touchdown. The difference is at touchdown: the land detector's conditions there are not identified.
+**Decision.** Time-box reached (four runs, two of them long). Open item A1 stays OPEN with this evidence. The live reference path is not a valid baseline until A1 is fixed. The split flights with noise land and disarm normally (gate9-hover-freeze), so the split path is not affected. The disarm criterion is not relaxed.
+
+**Landing: the four-run variant bisect (Update 20, 28 Nov 2026). Recorded as a reference-harness defect.**
+160 m short mission (hover 30 s, LAND), seed 7, camera noise off, quiet machine, HEAD:
+| Variant | Result (LAND, disarm) | Note |
+|---|---|---|
+| (base) VPS on, GPS_INPUT on | FAIL: LAND 136 s, no disarm to 1,306 s | bisect2 |
+| (a) VPS band forced off (no fixes), GPS on | PASS: LAND 134 s, disarm 259 s, 0 EKF failsafes | bisect3 |
+| (b) VPS on, GPS_INPUT stopped at LAND | lands and disarms (LAND 134 s, disarm 259 s); the harness marks it FAIL only because of 1 expected EKF failsafe message | bisect4 |
+| (c) near-ground threshold 10 m | not run (time-box: four runs) | |
+Earlier: a 40 m short mission (no VPS, lands), the long route at 160 m with the same code (fails), and the same long route at
+commit 4d729ce (passes, disarm 430 s).
+Conclusions: (1) concurrent load is refuted (quiet machine). (2) Scheduler timing (PM MaxT 3,332 us in both) and the throttle
+input after LAND (0.36 in both) are the same in the failing and the passing run. (3) The EKF vertical velocity in the descent
+is the same to 0.01 m/s. (4) The landing completes when the VPS is off, and when GPS_INPUT stops at LAND. The failure needs VPS
+fixes and GPS_INPUT together during the landing. The mechanism is not identified (the land-complete events 17 and 18 are missing
+in the failing runs, and present in the passing run).
+Status: a defect of the live reference harness (the simulator and harness path with the VPS and GPS_INPUT during touchdown). The
+split product path (every gate flight, including `merge-b-final3-nominal-s7` and `gate9-hover-freeze`) lands and disarms. Not
+fixed. The live reference is not a valid baseline for new numbers until this is fixed. The disarm criterion is not relaxed.

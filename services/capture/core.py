@@ -25,19 +25,27 @@ class FrozenDetector:
         self.max_mean_diff = max_mean_diff
         self.min_speed_mps = min_speed_mps
         self.prev = None
+        self.prev_raw = None
         self.same_run = 0
 
     def feed(self, img, speed_mps: float | None = None) -> bool:
-        """speed_mps: the FC's horizontal speed for this frame. None (unknown) counts as moving, so a frozen camera is
-        never passed for lack of data. A still vehicle with identical frames is not a camera fault (no motion evidence)."""
+        """Production rule (decided 28 Nov 2026). A live sensor always has noise, so:
+        - a bit-identical repeat of the previous frame is CAMERA_FROZEN at once, whatever the vehicle is doing;
+        - near-identical frames (mean grey difference at or below max_mean_diff, below the noise floor) for `window` frames
+          are CAMERA_FROZEN only while the FC reports horizontal motion above min_speed_mps. Unknown speed counts as moving."""
         import numpy as np
-        cur = np.asarray(img, dtype=np.float32)
+        raw = np.asarray(img)
+        cur = raw.astype(np.float32)
+        frozen = False
+        if self.prev_raw is not None and raw.shape == self.prev_raw.shape and np.array_equal(raw, self.prev_raw):
+            frozen = True                                   # bit-identical: no sensor noise, the camera has stopped
         if self.prev is not None and cur.shape == self.prev.shape:
             diff = float(np.mean(np.abs(cur - self.prev)))
             self.same_run = self.same_run + 1 if diff <= self.max_mean_diff else 0
         self.prev = cur
+        self.prev_raw = raw
         moving = speed_mps is None or speed_mps > self.min_speed_mps
-        return self.same_run >= self.window and moving
+        return frozen or (self.same_run >= self.window and moving)
 
 
 @dataclass

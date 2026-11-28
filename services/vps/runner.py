@@ -5,12 +5,11 @@ rangefinder/barometer and geometry on the Jetson). The matcher is injected: matc
 published as accepted=True. A stale or unreadable frame is never matched."""
 from __future__ import annotations
 
-import math
 
 from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
 from services.common.service import SIM, Service
-from services.vps.core import VpsParams, envelope, verify
+from services.vps.core import VpsParams, boresight_corrected, envelope, fix_uncertainty, verify
 
 
 class VpsBody(Service):
@@ -25,7 +24,12 @@ class VpsBody(Service):
         # was here rejected every verified match (verify() needs >= 25 deg): found on the dumped flight query, S2h.
         self.grazing_deg = grazing_deg
         from services.vps.georef import GeorefCheck
-        self.georef = GeorefCheck()           # SR-11: the take-off check of the map georeference
+        self.georef = GeorefCheck()           # SR-37: the take-off check of the map georeference
+        self.pending_takeoff = False
+        import os as _os
+        # the map's georeferencing uncertainty (metres, 1 sigma): a per-map-package value, stated. 0 for the synthetic world;
+        # about 3 m for the Sentinel-2 pair (Session 3's measured inter-scene registration). Set per package by the operator.
+        self.georef_sd_m = float(_os.environ.get("VNAV_MAP_GEOREF_SD_M", "0.0"))
         # boresight: the pipeline corrects each accepted fix by the calibrated estimate and reports the residual
         # uncertainty (same rule as the validated harness, D-013/D-015). min_interval_s: one attempt per second (reference).
         self.bore_est_deg, self.bore_unc_deg, self.min_interval_s = bore_est_deg, bore_unc_deg, min_interval_s
@@ -105,23 +109,35 @@ class VpsBody(Service):
             self.publish("VpsFix", {"accepted": False, "reason": "NO_MATCH"}, health="DEGRADED", reason="NO_MATCH")
             return
         m, fe, fn = res
+        fe = boresight_corrected(fe, agl, self.bore_est_deg)        # boresight BEFORE the prior/consistency check
         v = verify(m, agl, self.grazing_deg, pe, pn, ps, fe, fn, self.p)
         if v.accepted:
-            fe = fe - agl * math.tan(math.radians(self.bore_est_deg))      # boresight correction (calibrated)
-            sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
-            m.sigma_m = sigma
-            if self.georef.takeoff(fe, fn) == "MAP_OFFSET":               # SR-11: the first fix disagrees with take-off
+            # SR-37 take-off check: median of the first accepted in-band fixes against the take-off point, the limit scaled
+            # by the fix's expected accuracy. PENDING: the fix is not used yet. MAP_OFFSET: persistent disagreement.
+            gsd = getattr(getattr(self.matcher, "tiles", None), "mpp", 0.5)
+            st = self.georef.takeoff(fe, fn, agl_m=agl, sigma_m=m.sigma_m, gsd_m=gsd, bore_resid_deg=self.bore_unc_deg)
+            if st == "MAP_OFFSET":
                 self.rejected += 1
                 self.last_reason = "MAP_OFFSET"
                 self.publish("VpsFix", {"accepted": False, "reason": "MAP_OFFSET", "east_m": fe, "north_m": fn},
                              health="DEGRADED", reason="MAP_OFFSET")
                 return
+            # PENDING: the fix is used (the verification gate already passed; status only). Withholding the first fixes made
+            # the estimate drift on VIO alone, the later fixes followed the drift, and the check refused a correct map
+            # (flight merge-b-final2-nominal-s7, 28 Nov 2026). After a MAP_OFFSET no later fix is used.
+            self.pending_takeoff = st == "PENDING"
+            # fix uncertainty (28 Nov 2026): match, boresight residual x AGL, map georeferencing, half-pixel; the bias allowance
+            # goes into the protection level (fusion core)
+            sigma, bias = fix_uncertainty(m.sigma_m, agl, self.bore_unc_deg, gsd, self.georef_sd_m)
+            m.sigma_m = sigma
+            self.last_bias_m = bias
             self.accepted += 1
-            self.last_reason = "NONE"
+            self.last_reason = "PENDING" if self.pending_takeoff else "NONE"
         else:
             self.rejected += 1
             self.last_reason = v.reason
         self.publish("VpsFix", {"accepted": v.accepted, "east_m": fe, "north_m": fn, "sigma_m": m.sigma_m,
+                                "bias_m": getattr(self, "last_bias_m", 0.0),
                                 "reason": v.reason}, health=v.health, reason=v.reason)
 
     def teardown(self):

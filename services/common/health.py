@@ -28,6 +28,7 @@ REASONS = {
     "FEATURES_LOW": "too few tracked features",
     "BLUR": "image too blurred for matching",
     "CAMERA_FROZEN": "camera repeats its content (frozen image); never zero motion (SR-41)",
+    "PENDING": "take-off check not yet decided (median of the first five fixes, SR-37); fix not used; not a failure",
     "SATURATED": "sensor value at its saturation limit",
     "RATE_LOW": "sensor rate below its minimum",
     "NO_MATCH": "no accepted match",

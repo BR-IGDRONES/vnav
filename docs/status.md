@@ -1,23 +1,29 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (VNAV v2, 28 Nov 2026, late)
+## RESUME HERE (VNAV v2, 28 Nov 2026, simulation milestone)
 
-**Read first:** `docs/finish_plan.md` (plan, rules, parallel-session arrangement), `docs/phase2_gate.md` (Update 9 is current),
-`docs/decisions.md` (D-025 to D-027).
+**Tag:** `v2.0-sim-milestone-1` (annotated, on the final v2 tree). Not a release candidate. `v2.0-rc1` waits for the Jetson tests.
 
-**Current state:**
-- Stage S1 PASSED (Update 7). Stage S2 PASSED (Update 9): capture, map, vps live in the split flight; VPS 201 of 201 accepted.
-- Run s1x-s2h is INVALID (incident window). Lane guard and SITL state cleanup are in the launcher.
-- BIT now has the GPS-driver, signing-key and single-client checks (unit-tested; SITL run with each fault still to do).
-- Security: SETUP_SIGNING analysis and hazard H-SIGN are in `system_design_v2.md` and `hazard_analysis.md`.
+**Read first:** `docs/open_items.md` (the complete list, section H, with owner and phase), `docs/phase2_gate.md` (Updates 14 to 20),
+`docs/results_summary.md` (the milestone section), `docs/finish_plan.md` (rules and notes for Sessions 2 and 3).
 
-**Next, in order:** S3 (supervisor with BIT live, recorder replay, flight memory, gcs status, web view, IMU service); the Stage B
-gates (nominal seeds 7 and 8 with all 12 services, failsafe, fast-path latency median and p99, fault injection with kill and
-restart, SITL BIT with each injected fault, coverage, installer re-run); merges of origin/algo-a and origin/algo-b when they
-report KEPT; then Stage E.
+**What passed (simulation only; SITL, synthetic or real-imagery world with a simulated flight; no flight result):**
+- Final tree nominal split flight seed 7: 202 of 202 VPS fixes, 2.5 m error, 2.0 m route deviation, 0 protection-level violations, 0 EKF failsafes, disarm 470.5 s.
+- Truth-based pass criteria (SR-42) on the Stage B nominal and failsafe re-runs; algo-b and algo-a merged trees pass their nominal flights.
+- CAMERA_FROZEN: hover freeze flagged 0.05 s after onset, zero false alarms (sensor noise on); moving freeze 0.42 s.
+- Take-off check (SR-37): median of five, accuracy-scaled limit, verified in a flight after two defects were fixed.
+- Boresight correction before the prior check; lane lock on every launcher; default pipeline digest unchanged.
+- Suites: 323 v2 tests and 40 algo-a tests, each run twice, all pass. Traceability check passes (82 requirements, F1 to F25).
 
-**Operating rules:** named units only (`vnav-s1x-*`); ports 5760-5799 only (lane guard); one SITL flight at a time; heavy offline
-work at `nice -n 10`; push as BR-IGDRONES.
+**What is open (see open_items.md section H):**
+- H1 live reference harness does not land at 160 m with VPS and GPS on (defect of the harness; the split path lands in every gate flight).
+- H2 and H3 algo-a integrity: the protection level does not bound the error on the A+B flight; the smoothing-lag option is off by default because it failed a gate flight.
+- H4 22 failure-matrix rows have no fault-injection run yet.
+- H5 and H6 the 30 m shift is not caught at 3 km; the GNSS comparison is not wired.
+- H14 to H16 Jetson tests, calibrated profiles, and no field data.
+
+**Operating rules:** named units only (`vnav-s1x-*`); ports 5760-5799 only (lane guard and lane lock); one SITL flight at a time;
+heavy offline work at `nice -n 10`; no co-author trailer on commits; push after each step; no other tag moves.
 
 ## v1 status (27 Nov 2026, EOD). Archived in place, not the v2 plan
 

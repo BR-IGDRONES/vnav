@@ -74,6 +74,30 @@ def verify(m: MatchResult, agl_m: float, grazing_deg: float, prior_e: float, pri
     return Verdict(True, "OK", "NONE")
 
 
+def fix_uncertainty(sigma_match_m: float, agl_m: float, bore_resid_deg: float, gsd_m: float,
+                    georef_sd_m: float = 0.0) -> tuple[float, float]:
+    """Sigma and bias allowance of one VPS fix (28 Nov 2026; terms from Session 3's decomposition, algo_b_results.md).
+    sigma (1 sigma, per axis, added in quadrature): the match term, the boresight residual times AGL, the map's georeferencing
+    uncertainty (a per-map-package value: about 3 m for the Sentinel-2 pair, 0 for the synthetic world), and the pixel
+    quantisation term 0.5 x GSD. bias (metres, the systematic part, summed without cancellation): the boresight term, the
+    georeferencing term and the half-pixel centre term. The protection level adds the bias (fusion core), so it covers the
+    systematic error and not only k x sigma. At 160 m on the 0.5 m synthetic map the bias is about 0.8 m; at 3,300 m on a
+    10 m map it is about 19 m (11.3 + 3 + 5), against the measured -19.6 m east error."""
+    bore = agl_m * math.tan(math.radians(max(bore_resid_deg, 0.0))) if math.isfinite(agl_m) and agl_m > 0 else 0.0
+    half_px = 0.5 * max(gsd_m, 0.0)
+    georef = max(georef_sd_m, 0.0)
+    sigma = math.hypot(max(2.0, sigma_match_m * 0.5), bore, georef, half_px)
+    bias = bore + georef + half_px
+    return sigma, bias
+
+
+def boresight_corrected(fix_e: float, agl_m: float, bore_est_deg: float) -> float:
+    """East of the view centre corrected for the calibrated boresight estimate: the view centre is shifted east by
+    agl * tan(bore). Must be applied BEFORE verify() (Session 3, 28 Nov 2026): at 3 km the shift is about 78 m, and a fix
+    verified before the correction fails the prior gate as WRONG_FIX_RISK on every frame."""
+    return fix_e - agl_m * math.tan(math.radians(bore_est_deg))
+
+
 def search_radius(prior_sigma_m: float, footprint_m: float, p: VpsParams, lo: float = 10.0,
                   hi: float = 2000.0) -> float:
     """Search window radius around the prior: 3 sigma plus half the footprint, clamped (master guide D.3)."""

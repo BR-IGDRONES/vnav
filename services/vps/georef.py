@@ -23,23 +23,51 @@ OFFSET_LIMIT_M = 10.0       # (b) systematic offset that raises MAP_OFFSET (TARG
 OFFSET_SCATTER_M = 3.0      # (b) a consistent offset: the scatter of the differences must be small
 
 PENDING, OK, MAP_OFFSET_STATE = "PENDING", "OK", "MAP_OFFSET"
+TAKEOFF_N_FIXES = 5         # the decision uses the median of this many accepted fixes (28 Nov 2026, Session 3)
+TAKEOFF_K_SIGMA = 3.0       # the limit is 3 sigma of the expected fix accuracy, never below TAKEOFF_LIMIT_M
+
+
+def takeoff_limit_m(agl_m: float, sigma_m: float, gsd_m: float, bore_resid_deg: float) -> float:
+    """The take-off limit scales with the fix's expected accuracy: map pixel size (gsd), boresight residual times AGL, and the
+    fix's own sigma (prior and match). At 160 m with a 0.5 m map it is the 10 m floor (the reference is unchanged). At 3 km on a
+    10 m map it is about 45 m: a 10 m limit could never be met there (Session 3: 218 of 238 fixes accepted, none used)."""
+    if not (math.isfinite(agl_m) and agl_m > 0):
+        return TAKEOFF_LIMIT_M
+    bore = agl_m * math.tan(math.radians(max(bore_resid_deg, 0.0)))
+    sd = math.sqrt(max(gsd_m, 0.0) ** 2 + bore ** 2 + max(sigma_m, 0.0) ** 2)
+    return max(TAKEOFF_LIMIT_M, TAKEOFF_K_SIGMA * sd)
 
 
 @dataclass
 class GeorefCheck:
     limit_m: float = TAKEOFF_LIMIT_M
+    n_fixes: int = TAKEOFF_N_FIXES
     state: str = PENDING
     last_error_m: float | None = None
     diffs: list = field(default_factory=list)
+    takeoff_samples: list = field(default_factory=list)
 
-    def takeoff(self, e: float, n: float) -> str:
-        """Check the first accepted fix against the take-off point (0, 0) about HOME. Once decided, it stays decided."""
+    def takeoff(self, e: float, n: float, agl_m: float | None = None, sigma_m: float = 0.0, gsd_m: float = 0.5,
+                bore_resid_deg: float = 0.2) -> str:
+        """Take-off check (SR-37). Each accepted in-band fix is a sample; the decision uses the MEDIAN of the first n_fixes
+        samples against the take-off point (0, 0) about HOME, so one bad fix cannot decide it. Until the decision the state is
+        PENDING and the caller must not use the fix. Once decided, it stays decided."""
         if self.state != PENDING:
             return self.state
         if not (math.isfinite(e) and math.isfinite(n)):
             return self.state
-        self.last_error_m = math.hypot(e, n)
-        self.state = OK if self.last_error_m <= self.limit_m else MAP_OFFSET_STATE
+        lim = self.limit_m if agl_m is None else max(self.limit_m, takeoff_limit_m(agl_m, sigma_m, gsd_m, bore_resid_deg))
+        self.takeoff_samples.append((e, n, lim))
+        if len(self.takeoff_samples) < self.n_fixes:
+            return self.state
+        me = sorted(s[0] for s in self.takeoff_samples)
+        mn = sorted(s[1] for s in self.takeoff_samples)
+        k = len(self.takeoff_samples) // 2
+        med_e = me[k] if len(me) % 2 else 0.5 * (me[k - 1] + me[k])
+        med_n = mn[k] if len(mn) % 2 else 0.5 * (mn[k - 1] + mn[k])
+        self.last_error_m = math.hypot(med_e, med_n)
+        limit = max(s[2] for s in self.takeoff_samples)
+        self.state = OK if self.last_error_m <= limit else MAP_OFFSET_STATE
         return self.state
 
     def compare_gnss(self, vps_e: float, vps_n: float, gnss_e: float, gnss_n: float) -> str:

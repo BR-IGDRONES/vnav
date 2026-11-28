@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import subprocess
 import sys
@@ -40,11 +39,12 @@ from services.fc_bridge.core import gps_week_and_ms, load_signing_key  # noqa: E
 from services.fusion.core import FusionParams  # noqa: E402
 from services.vio.core import VioParams, flow_displacement  # noqa: E402
 from services.vps.backends import SiftBackend, geometry_from_homography  # noqa: E402
-from services.vps.core import MatchResult, VpsParams, verify  # noqa: E402
+from services.vps.core import MatchResult, VpsParams, boresight_corrected, fix_uncertainty, verify  # noqa: E402
+from services.vps.matcher import map_window_half_m  # noqa: E402
 from sim.v2.pipeline import Input, Pipeline  # noqa: E402
 from sim.v2.vio_model import VioErrorModel  # noqa: E402
 from sim.v2.truth_criteria import evaluate, rows_from_live  # noqa: E402
-from sim.v2.world import World, render_view, route_points  # noqa: E402
+from sim.v2.world import World, add_sensor_noise, render_view, route_points  # noqa: E402
 from vnav_core.frames import LocalENU  # noqa: E402
 
 BIN = "/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter"
@@ -231,6 +231,12 @@ def main():
     ap.add_argument("--world-takeoff-utm", default=None, help="raster world: take-off point 'x,y' (default: the AOI centre)")
     ap.add_argument("--camera-profile", choices=sorted(PROFILES), default="ov9281-2p8",
                     help="camera profile (focal length in pixels); the default is the reference")
+    ap.add_argument("--short-mission", action="store_true",
+                    help="landing bisect: hover over the take-off point for --hover-s, then LAND (about 2 minutes)")
+    ap.add_argument("--hover-s", type=float, default=30.0, help="short mission: hover time before LAND (s)")
+    ap.add_argument("--gps-stop-at-land", action="store_true", help="landing bisect (b): stop GPS_INPUT when LAND is commanded")
+    ap.add_argument("--camera-noise", choices=["on", "off"], default="on",
+                    help="simulated sensor noise (default on, the decided model); off is a diagnostic only")
     ap.add_argument("--map-pixel-m", type=float, default=0.5,
                     help="synthetic world map pixel size (m); the default 0.5 is the reference")
     ap.add_argument("--vps-band-min", type=float, default=None, help="VPS band minimum AGL (m); needed for other profiles")
@@ -245,6 +251,14 @@ def main():
     ap.add_argument("--boresight-deg", type=float, default=1.5,
                     help="camera boresight error in the render (honest sim: 1.5). 0.0 is a DIAGNOSTIC run only")
     a = ap.parse_args()
+    if __name__ == "__main__" and not os.environ.get("VNAV_LANE_HELD"):
+        # one run per lane (lane lock) for a standalone run on the integration lane. A bench script that already holds its
+        # lane sets VNAV_LANE_HELD=1 (for example tools/bench/run_live_b.py, algo-b's lane) and takes its own lock.
+        from sim.v2.split.lanelock import hold_lane
+        try:
+            hold_lane(5760, tag=f"live-{a.mode}-s{a.seed}")
+        except Exception as ex:  # noqa: BLE001
+            raise SystemExit(f"refused: {ex}")
     os.makedirs(a.out, exist_ok=True)
     rec_path = os.path.join(a.out, "inputs_outputs.jsonl")
     enu = LocalENU(HOME[0], HOME[1], HOME[2])
@@ -254,7 +268,10 @@ def main():
         world = RasterWorld(a.world_camera_npy, a.world_camera_grid, a.world_map_npy or None, a.world_map_grid or None,
                             takeoff_utm=tuple(float(x) for x in a.world_takeoff_utm.split(",")) if a.world_takeoff_utm else None)
     else:
-        world = World(seed=7, map_r=a.map_pixel_m)        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
+        world = World(seed=7, map_r=a.map_pixel_m)
+    noise_rng = np.random.default_rng(a.seed + 1000)      # sensor noise: seeded, so runs are reproducible
+    # the map's georeferencing uncertainty (1 sigma, m): 0 for the synthetic world; about 3 m for the Sentinel-2 raster pair
+    georef_sd_m = 3.0 if a.world == "raster" else 0.0        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
     from services.vps.georef import GeorefCheck           # SR-11: the take-off check (as in the split pipeline)
     georef = GeorefCheck()
     sift = SiftBackend()
@@ -279,7 +296,7 @@ def main():
     except Exception:  # noqa: BLE001
         _commit = "unknown"
     result = {"world": a.world, "camera_profile": a.camera_profile, "f_px": f_px, "map_pixel_m": world.r,
-              "vps_band_m": list(band), "takeoff_check": "SR-11 (MAP_OFFSET refuses the fix after a failed first fix)",
+              "camera_noise": a.camera_noise, "vps_band_m": list(band), "takeoff_check": "SR-11 (MAP_OFFSET refuses the fix after a failed first fix)",
               "code_commit": _commit, "mode": a.mode, "vio_mode": a.vio_mode, "seed": a.seed, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                          "interim VIO (flow, no IMU)", "not a flight result"]}
     rec = open(rec_path, "w", encoding="utf-8")
@@ -322,6 +339,8 @@ def main():
             on_ground = link.landed == LANDED_ON_GROUND
             view = render_view(world, e_t, n_t, max(agl, 1.0), f_px, size=CAM, lighting_gain=0.9,
                                lighting_offset=5.0, boresight_deg=a.boresight_deg)
+            if a.camera_noise == "on":
+                view = add_sensor_noise(view, noise_rng)      # SIMULATION sensor model (see sim/v2/world.py)
             vio = None
             if a.vio_mode == "model":
                 # VIO ERROR MODEL (demo-v4 parameters): true displacement with injected scale, heading and noise
@@ -340,7 +359,8 @@ def main():
                 # read the estimate from the last output; calling pipe.f.step() here would advance the ladder and
                 # smoother a second time and the replay could not reproduce the live run (fixed after run 22)
                 est = last_est
-                half = int(min(400.0, max(60.0, vps_p.gate_sigma * max(est.sigma_h_m, 1.0) + 109.0)))
+                # the footprint-sized window (Session 3, 28 Nov 2026): the same function as the VPS body; 160 m is unchanged
+                half = int(map_window_half_m(est.sigma_h_m, agl, CAM[1], f_px, vps_p.gate_sigma))
                 win, c_map = world.map_window(est.east_m, est.north_m, half)
                 cx, cy = world.px_of(est.east_m, est.north_m)
                 origin = (cx - c_map[0], cy - c_map[1])
@@ -356,19 +376,21 @@ def main():
                     mr = MatchResult(inliers=int(hom.inliers), total=int(hom.total), scale=g["scale"],
                                      rotation_deg=g["rotation_deg"], skew=g["skew"], shift_e_m=0.0,
                                      shift_n_m=0.0, sigma_m=est.sigma_h_m)
+                    # correct the fix by the calibrated boresight estimate BEFORE the prior check (Session 3, 28 Nov 2026)
+                    fe = boresight_corrected(fe, agl, bore_est_deg)
                     v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_h_m, 1.0), fe, fn, vps_p)
                     if v.accepted:
-                        # correct the fix by the calibrated boresight estimate: the view centre is shifted east by agl*tan(bs)
-                        fe = fe - agl * math.tan(math.radians(bore_est_deg))
                         # SR-11 take-off check (the split pipeline has it too): the first accepted fix must agree with the
                         # take-off point; after a MAP_OFFSET every later fix is refused, so the estimate coasts and the
                         # integrity rule stops the GPS stream
-                        if georef.state != "MAP_OFFSET" and georef.takeoff(fe, fn) != "MAP_OFFSET":
+                        # SR-37 take-off check (same as the VPS body): PENDING uses the fix; MAP_OFFSET refuses every later fix
+                        if georef.takeoff(fe, fn, agl_m=agl, sigma_m=mr.sigma_m, gsd_m=world.r, bore_resid_deg=0.2) != "MAP_OFFSET":
                             # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
                             # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
-                            sigma_bore = agl * math.tan(math.radians(bore_unc_deg))
-                            sigma_fix = math.hypot(max(2.0, est.sigma_h_m * 0.5), sigma_bore)
-                            fix = (fe, fn, sigma_fix)
+                            # fix uncertainty and bias allowance: the same function as the VPS body (services/vps/core.py)
+                            sigma_fix, bias_fix = fix_uncertainty(est.sigma_h_m, agl, bore_unc_deg, world.r,
+                                                                  georef_sd_m)
+                            fix = (fe, fn, sigma_fix, bias_fix)
                             fixes_ok += 1
             if vio_override is not None:
                 vio = vio_override
@@ -426,6 +448,9 @@ def main():
             raise RuntimeError(f"takeoff did not reach cruise (max AGL {max_agl:.1f} m)")
         # 3. route driven by flight time; LAND at the end of the route
         route_pts = list(route_points(ROUTE, speed_mps=ROUTE_SPEED, dt_s=0.2))
+        if a.short_mission:
+            # short mission (landing bisect, 28 Nov 2026): hover over the take-off point for --hover-s, then LAND
+            route_pts = [(0.0, 0.0, 0.0)]
         t_route0 = t_sim
         t_land = None
         t_disarm = None
@@ -447,7 +472,10 @@ def main():
                         0, m.target_system, m.target_component, mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
                         0b0000111111111000, int(lat * 1e7), int(lon * 1e7), a.cruise_agl, 0, 0, 0, 0, 0, 0, 0, 0)
                     last_target = t_sim
-                if route_idx >= len(route_pts) - 1:
+                done = (t_sim - t_route0 >= a.hover_s) if a.short_mission else (route_idx >= len(route_pts) - 1)
+                if done:
+                    if a.gps_stop_at_land:
+                        sender.enabled = False      # landing bisect (b): the FC lands on its own estimate, no GPS_INPUT
                     m.mav.set_mode_send(m.target_system, mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 9)
                     t_land = t_sim
                     result["land_commanded_sim_s"] = round(t_sim, 2)

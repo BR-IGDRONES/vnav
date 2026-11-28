@@ -55,6 +55,9 @@ class Pipeline:
         # outage_hold (algo-a A3/A5, 28 Nov 2026): during a VIO outage hold the last valid displacement and velocity for
         # HOLD_S. OFF by default: the default pipeline is the reference behaviour (test_v2_pipeline_default checks it).
         self.outage_hold = bool(outage_hold)
+        # restarted in the air (fusion restart, 28 Nov 2026): the estimate starts at the take-off point, not at the vehicle.
+        # Until an accepted fix, GPS_INPUT is not sent. Set by the fusion runner; False in every reference run.
+        self.require_fix = False
         # velocity_mode "none" (A5 option B): GPS_INPUT carries position only. The velocity fields are zero and the
         # ignore flags for horizontal and vertical velocity and speed accuracy are set (ArduPilot AP_GPS_MAV.cpp:
         # GPS_INPUT_IGNORE_FLAG_VEL_HORIZ=8, VEL_VERT=16, SPEED_ACCURACY=32), so the FC never receives our velocity.
@@ -146,13 +149,17 @@ class Pipeline:
                 self.f.vio_ok = False                         # legacy outage branch (reference behaviour)
                 self.f.pf.predict(0.0, 0.0)
         if x.fix is not None:
-            self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2], bias_m=(x.fix[3] if len(x.fix) > 3 else 0.0))
+            if self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2], bias_m=(x.fix[3] if len(x.fix) > 3 else 0.0)) == "accepted":
+                self.require_fix = False           # the estimate now rests on a measured fix
         e = self.f.step(x.t_s)
         vel_e, vel_n = self._velocity_from_vio(x)
         if near:
             vel_e, vel_n = 0.0, 0.0                 # near the ground the sent velocity is zero
         lat, lon, _h = self.enu.to_geodetic(e.east_m, e.north_m, 0.0)
-        fields = gps_input_fields(
+        if self.require_fix:
+            fields = None                           # restarted in the air: nothing is sent until a fix confirms the position
+        else:
+            fields = gps_input_fields(
             # altitude is NOT measured here: the value is a zero sentinel and GPS_INPUT ignores it (D-025)
             FixInputs(lat_deg=lat, lon_deg=lon, alt_m=0.0, sigma_h_m=e.sigma_major_m, sigma_v_m=2.0,
                       ve_mps=vel_e, vn_mps=vel_n, ladder=e.ladder, protection_level_m=e.protection_level_m),

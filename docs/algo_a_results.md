@@ -232,6 +232,11 @@ Mechanism from the log: the sent velocity disagrees with the EKF's own velocity;
 Why the sent velocity is wrong (measured on the flight): the VIO displacement direction depends on the FC attitude (the rectification uses the FC yaw). Over the flight, 26 % of valid north steps and 18 % of valid east steps have the wrong sign against truth. After the 175 s yaw reset, 86 of 87 north steps are flipped (the FC yaw is 180 deg off), so the VIO direction is corrupted by the autopilot's own yaw reset. This is the open item: the VIO direction must not depend on an absolute FC yaw that the EKF can reset.
 Pause debounce: the outage pause now applies only to outages longer than 0.5 s (OUTAGE_MIN_S, tests added). The flicker in this flight did not reach 0.5 s, so the debounce does not change this failure.
 
+## FINAL A5 gate flight (`final_a5_s7`, debounced outage pause, points tracking): NOT KEPT
+Result: 1 EKF failsafe; VPS 0 of 50 accepted; max AGL 160.4 m; disarm 272 s; route complete.
+Decision: A5 is NOT KEPT and is not adopted. Open item with evidence: the sent VIO velocity has the wrong sign on some legs, because the VIO direction depends on the absolute FC yaw, and the EKF resets its yaw in response (see the dataflash section above). The fix is a design change: remove the dependence of the VIO direction on the absolute FC yaw the EKF can reset. The outage pause (debounced to 0.5 s) and the smoothness and coast changes are kept in code, since their tests pass, but they do not make A5 pass.
+Next: A7 integration, then the rest of A2, then A6 (as instructed). A1's flight gate remains blocked on A5.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

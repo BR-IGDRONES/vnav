@@ -12,6 +12,8 @@ from services.fc_bridge.core import load_signing_key
 
 
 def main() -> int:
+    import os
+    os.environ.setdefault("MAVLINK20", "1")     # signing is a MAVLink 2 feature; pymavlink picks the protocol at import
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", required=True, help="a link to the autopilot (SITL: serial 0, tcp:127.0.0.1:5760)")
     ap.add_argument("--key-file", required=True)

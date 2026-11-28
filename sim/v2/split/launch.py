@@ -23,7 +23,7 @@ HOME = (-35.363261, 149.165230, 584.0)
 # Gazebo mode (--sim gz): the terrain world of the real-imagery area; home at the crop centre, the vehicle at 200.3 m
 GZ_HOME = (28.4676140, 77.5030149, 200.12)
 GZ_DIR = "/srv/victim/scratch-golden/gz"
-GZ_WORLD = os.path.join(GZ_DIR, "world_step2l.sdf")
+GZ_WORLD = os.path.join(GZ_DIR, "step2a", "world_step2l.sdf")   # launched from its own directory (relative references)
 GZ_RESOURCES = ":".join([os.path.join(GZ_DIR, "step2a"), "/srv/victim/src/ardupilot_gazebo/models",
                          "/srv/victim/src/ardupilot_gazebo/worlds", os.path.join(GZ_DIR, "world_aoi")])
 GZ_PLUGINS = "/srv/victim/src/ardupilot_gazebo/build"
@@ -207,8 +207,8 @@ def main() -> int:
             # Gazebo first (named unit), then SITL on the JSON backend; the camera comes from Gazebo
             gz_unit = f"vnav-{a.tag}-gz"
             units.append(gz_unit)
-            systemd_run(gz_unit, ["gz", "sim", "-s", "-r", "--headless-rendering", "-v", "2", GZ_WORLD],
-                        {"GZ_SIM_RESOURCE_PATH": GZ_RESOURCES, "GZ_SIM_SYSTEM_PLUGIN_PATH": GZ_PLUGINS}, GZ_DIR)
+            systemd_run(gz_unit, ["gz", "sim", "-s", "-r", "--headless-rendering", "-v", "2", os.path.basename(GZ_WORLD)],
+                        {"GZ_SIM_RESOURCE_PATH": GZ_RESOURCES, "GZ_SIM_SYSTEM_PLUGIN_PATH": GZ_PLUGINS}, os.path.dirname(GZ_WORLD))
             time.sleep(20)
             model = "JSON"
         else:
@@ -271,7 +271,7 @@ def main() -> int:
                             "--key-file", KEY_FILE, "--route", a.route]
                            + (["--gps-stop-flag", os.path.join(a.out, "gps_stop.flag"), "--stop-after", str(a.stop_after)]
                               if a.stop_after is not None else []),
-                           cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
+                           cwd=ROOT, env={**os.environ, "VNAV_RUN_ID": a.tag, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
                            timeout=1500)
         result["director_rc"] = d.returncode
         result["director_out"] = d.stdout[-800:] + d.stderr[-800:]

@@ -1,0 +1,55 @@
+{
+  "labels": [
+    "SYNTHETIC world",
+    "HONEST SIMULATION",
+    "VPS machine (CPU)",
+    "retrieval + re-rank, not a flight result"
+  ],
+  "code_commit": "ba94f99",
+  "seed": 7,
+  "n_per_scenario": 20,
+  "top_n": 10,
+  "db_tiles": 663,
+  "db_build_s": 47.674551428994164,
+  "scenarios": {
+    "lost_start": {
+      "agl_m": 300.0,
+      "queries": 20,
+      "top1_recall": 0.5,
+      "top10_recall": 0.8,
+      "accepted": 20,
+      "accept_rate": 1.0,
+      "error_median_m": 0.3015696139298759,
+      "error_p95_m": 0.30769101541741967,
+      "wrong_fixes": 0,
+      "median_ms_per_query": 2937.9069074930158,
+      "false_accepts": null
+    },
+    "recovery_agl400": {
+      "agl_m": 400.0,
+      "queries": 20,
+      "top1_recall": 0.4,
+      "top10_recall": 0.9,
+      "accepted": 20,
+      "accept_rate": 1.0,
+      "error_median_m": 0.1804367119473556,
+      "error_p95_m": 0.18617780666064979,
+      "wrong_fixes": 0,
+      "median_ms_per_query": 3969.649152480997,
+      "false_accepts": null
+    },
+    "wrong_place_negatives": {
+      "agl_m": 300.0,
+      "queries": 20,
+      "top1_recall": 0.0,
+      "top10_recall": 0.05,
+      "accepted": 0,
+      "accept_rate": 0.0,
+      "error_median_m": null,
+      "error_p95_m": null,
+      "wrong_fixes": 0,
+      "median_ms_per_query": 2935.76855250285,
+      "false_accepts": 0
+    }
+  }
+}

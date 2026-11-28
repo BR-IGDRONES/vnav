@@ -477,3 +477,15 @@ Reading:
 - **North is not explained.** +1.6 m at 3,300 m against +0.1 m at 160 m. It grows with altitude, so it is most likely a boresight or registration component in the north direction (not in the terms above). It is not claimed explained.
 - **Status of the terms:** (a) is the harness's assumed residual (0.2 deg), not a measured boresight error; (b) is a measurement from the earlier Dec-May control; (c_sys) is an assumed convention term that the closure supports but does not measure; the closure is a consistency check, not a proof.
 - **For Session 1's uncertainty model:** a fix-error budget at 3.3 km on a 10 m map should carry about 11 m (boresight, 0.2 deg) plus 3 m (inter-scene) plus 5 m (pixel-centre, systematic) in the east direction, plus a 2 m scatter per axis. Those terms are not in the protection level now, which is why the 3,300 m PL (about 6 m) under-stated the ~20 m error.
+
+## A4 retrieval on ONNX Runtime with wrong-place negatives (Jetson-ready path)
+
+Export: DINOv2 ViT-S/14 (`dinov2_vits14`, Apache-2.0 main model, VERIFIED) to ONNX, 224 x 224, opset 17, sha256 `200dc0f6...c2bbd` (`tools/matchers/retrieval/export_dinov2.py`). Parity vs torch (`verify_dinov2.py`, ONNX Runtime 1.20.1): max abs error 8e-5, min cosine 1.0000 -> PASS. The retrieval test now runs on the ONNX graph in the runtime venv (no torch), the same path the Jetson will use. Labels: SYNTHETIC world, HONEST SIMULATION, VPS machine (CPU, ONNX Runtime); retrieval + re-rank, not a flight result. Raw: `docs/evidence/algo_b_a4_retrieval_onnx.json`.
+
+| Scenario | Top-1 recall (25 m) | Top-10 recall | Accepted after SIFT re-rank | Error median / p95 (m) | Wrong fixes (> 5 m) | False accepts |
+|---|---|---|---|---|---|---|
+| lost start, 300 m AGL (true place in map) | 0.50 | 0.80 | 20/20 | 0.30 / 0.31 | 0 | - |
+| recovery, 400 m AGL (true place in map) | 0.40 | 0.90 | 20/20 | 0.18 / 0.19 | 0 | - |
+| **wrong-place negatives** (query from an independent world; true place NOT in map), 300 m | 0.00 | 0.05 | 0/20 | - | - | **0 / 20** |
+
+Median time per query on the VPS CPU with ONNX Runtime (DINOv2 + top-10 SIFT re-rank): about 3 s; the re-rank dominates. Not the Jetson time. The re-rank is the limiting step for the recovery path, not the descriptor.

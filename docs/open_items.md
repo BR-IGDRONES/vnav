@@ -203,3 +203,17 @@ Owners are sessions or roles. Evidence is the file or run to read.
 ### O6. Not yet a product
 - Field data: none. Every result is SITL, a synthetic world, or real imagery with a simulated flight.
 - No flight of any kind on real hardware.
+
+## P. Decisions for the owner (hardware and targets; 28 Nov 2026)
+Each option is a decision, not a plan. The owner chooses; the data for the choice is in `docs/performance_targets.md` and
+`docs/all_conditions_test_plan.md`.
+| # | Decision | Options | What it buys | What it costs or risks | Evidence |
+|---|---|---|---|---|---|
+| D1 | Rangefinder for AGL (0 to 150 m) | fit a rangefinder: yes or no | a measured AGL in the band where the scale matters; less reliance on the barometer | hardware, mounting, weight; a second sensor to validate (F12) | PR-20; the band 0 to 150 m |
+| D2 | Narrow AR0234 camera for 1 to 6 km (12 mm or 25 mm) | fit it: yes, or stay on OV9281 2.8 mm (no VPS above about 467 m) | the only route to the 1 to 6 km accuracy bands | hardware; calibration; a second camera path; the lens must be chosen (6, 12, 25 mm) | PR-22, PR-23; `docs/calibration_ov9281.md` |
+| D3 | SWIR camera for haze and season | fit it: yes or no | better matching in haze and some seasons | cost, weight, a second matcher path | condition matrix: haze, season |
+| D4 | Thermal camera for dusk and night | fit it: yes or no | some matching at night; ground-temperature contrast | cost, weight, a new matcher; not tested | condition matrix: dusk and night |
+| D5 | Radar altimeter for AGL in fog and over water | fit it: yes or no | AGL where the camera is blind | cost, weight, power | condition matrix: fog, water |
+| D6 | Availability targets (section 3 of performance_targets.md) | confirm, or change | the band-by-band availability the product promises | a lower target is a degraded product | PR-25 |
+| D7 | Field test budget and the flights in section 2 of all_conditions_test_plan.md | which cells to fly, and where | the evidence for PR-20 to PR-26 | flights, a GNSS reference, approval per flight | field test matrix |
+| D8 | The 3 to 6 km band without a GNSS cross-check | accept the band with the stated risk, or add a GNSS receiver for the cross-check (SR-38) | an independent check of the map offset at altitude | a GNSS receiver and a wiring decision | PR-23; open item A0 |

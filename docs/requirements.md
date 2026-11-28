@@ -103,6 +103,7 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | SR-08 | The honest benchmark has not been ported to v2 yet | Phase 3 |
 | SR-38 | Continuous GNSS comparison has no GNSS source in SITL yet (idea: second simulated GPS with GPS2_RAW); not wired | Phase 2 (2b) |
 | SR-41 | Frozen detection: a bit-identical repeat is CAMERA_FROZEN at once; near-identical frames are CAMERA_FROZEN only while moving above 1 m/s. Measured with simulated sensor noise: hover freeze flagged 0.05 s after onset, zero false alarms (gate9-hover-freeze, PASS); moving freeze 0.42 s (gate8, PASS). Thresholds are targets; the simulated noise is a model; calibrate on the Jetson camera | Phase 2 (Jetson calibration) |
+| PR-20, PR-21, PR-22, PR-23, PR-24, PR-25, PR-26 | Performance, integrity and condition targets are targets until the field matrix measures them (performance_targets, all_conditions_test_plan) | Owner (hardware decisions, availability confirmation) and the field test campaign |
 | SR-43 | Algo-a branch (Session 2) has no protection-level alert limit; its A+B flight showed protection level not bounding the error. Fix belongs to the algo-a branch before any KEEP (A2 integrity failure, Gate Update 14) | Algo-a session (A2) |
 | SR-42 | Split flights recorded before 28 Nov have no truth record; re-run required for each Stage B PASS to be re-checked | Phase 2 (re-run) |
 | SE-01 (SITL test) | Signing parameter names not yet read on the built SITL | Phase 2 |
@@ -145,3 +146,18 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | SR-42 | Every flight pass criterion shall include truth-based checks (simulation only): max horizontal estimate error vs truth over airborne ticks at most 25 m; max true route deviation at most 25 m; zero protection-level violations (error larger than the reported protection level on published ticks). A run that passes its flight events but fails these criteria is a FAIL. | system_design §10, hazard_analysis §2 (F25) | T-SR-42 (test_v2_truth_criteria; reference harness and split director) | TESTED |
 | SR-43 | Failure F25 shall be detected and handled: the protection level shall bound the horizontal error; a published GPS_INPUT whose error exceeds its protection level is an integrity failure, and the protection level above the alert limit shall stop GPS_INPUT. | system_design §10, hazard_analysis §2 (F25), requirements SR-07 | T-SR-43 (test_v2_truth_criteria: Session 2 A+B flight fails with its own numbers; reference runs: 0 violations) | OPEN |
 | SR-41 | Failure F23 shall be detected and handled as in system design §3 row F23: while the FC reports horizontal motion above 1 m/s, a frozen camera (repeated content) shall be unusable with reason CAMERA_FROZEN, never zero motion; the BIT names it. | system_design §3 (F23), hazard_analysis §2 | T-SR-41 (test_v2_camera_frozen; split freeze flight gate6-fault-freeze) | TESTED |
+
+## 10. Performance, integrity and conditions (targets, 28 Nov 2026)
+Targets, not results: see `docs/performance_targets.md` and `docs/all_conditions_test_plan.md`. Every row is OPEN until the field
+test matrix (or the bench) measures it.
+
+| ID | Requirement | Design | Test | Status |
+|---|---|---|---|---|
+| PR-20 | Horizontal accuracy 0 to 150 m AGL: 95 % radial error 1 to 3 m. | performance_targets §1 | T-PR-20 (all_conditions_test_plan §2, cells F-01, F-05, F-09, F-13) | OPEN |
+| PR-21 | Horizontal accuracy 150 m to 1 km AGL: 95 % radial error 2 to 5 m. | performance_targets §1 | T-PR-21 (all_conditions_test_plan §2, cells F-02, F-06, F-10, F-15) | OPEN |
+| PR-22 | Horizontal accuracy 1 to 3 km AGL: 95 % radial error 5 to 10 m. | performance_targets §1, system_design §10 (fix uncertainty) | T-PR-22 (all_conditions_test_plan §2, cells F-03, F-07, F-11, F-25) | OPEN |
+| PR-23 | Horizontal accuracy 3 to 6 km AGL: 95 % radial error 10 to 15 m. | performance_targets §1 | T-PR-23 (all_conditions_test_plan §2, cells F-04, F-08) | OPEN |
+| PR-24 | Zero protection-level violations on every published GPS_INPUT tick in every band and condition. | performance_targets §2, SR-42 C3, SR-43 | T-PR-24 (truth criteria on every field flight, all_conditions_test_plan §2) | OPEN |
+| PR-25 | Availability targets per band: 0.90 (0 to 150 m), 0.80 (150 m to 1 km), 0.60 (1 to 3 km), 0.40 (3 to 6 km); TARGETS pending the owner's confirmation. | performance_targets §3 | T-PR-25 (field matrix availability criterion) | OPEN |
+| PR-26 | In every condition of the matrix the system shall use its stated safe fallback (coast, then stop the output) and never publish a wrong fix. | all_conditions_test_plan §1 | T-PR-26 (safe-stop cells F-12, F-16, F-17, F-18) | OPEN |
+

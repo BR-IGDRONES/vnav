@@ -301,3 +301,11 @@ Reading the fault rows:
 Injection: `--cam-stall 300 60` repeats the last camera frame for 60 render calls from call 300 (image VIO, code `d7941f1`). The override is confirmed in `run_meta.json`. Result: nominal reading pass; fault-safety reading pass (no PL violations, landed, disarmed at 430 s).
 
 Caveat: **the stall is not isolated in the record.** A repeated frame gives zero flow, which the VIO reports as OK, and the airborne zero-motion periods are spread across the flight (blocks from 56 s onward), so the 60 stalled renders cannot be identified in time from the VIO flags. The estimate error is the same as the nominal image run. So this run shows the system survives a short stall, but it does not show the stall was detected. Detection needs a stall signature in the recorder (frame sequence or timestamp), which the reference harness does not expose.
+
+### S4. Periodic look-alike field (SYNTHETIC trap, labelled synthetic), error-model VIO
+
+Override: `--periodic-map 50 0 300`: the map between E 0 and 300 m is a 50 m block repeated exactly along east (repeating crop rows / a regular grid). The true area is one of the identical copies. Camera world unchanged. Code `cd1cb3b` (merge base `0c77059`). Raw: `docs/evidence/algo_b_stagec_periodic50.json`.
+
+Result: nominal reading **pass**; fault-safety reading pass (no PL violations, landed, disarmed at 430 s). VPS accepted 121 of 201 attempts; **wrong fixes (> 5 m) 0**; accepted-fix error median 1.11 m, max 1.40 m. Ladder L0-L3 with 15 transitions.
+
+Reading: the copies did not trap the matcher in this run. The prior was close (sigma of a few metres) and the window centred on it contains only the correct copy's texture in most cases, so the inlier count picked the right one. The trap is therefore not yet a stress test: a trap needs the prior to be wrong by about one period and the window to hold two copies with equal inliers. That variant is not run.

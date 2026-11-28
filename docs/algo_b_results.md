@@ -143,3 +143,9 @@ No main matcher is chosen yet. The evidence so far:
 - XFeat+LighterGlue: zero wrong fixes; the fastest learned matcher on the VPS CPU; best median error on the synthetic clean and residual rows.
 
 The choice waits for the real-imagery test (A3.5) and the Jetson TensorRT FP16 timing (the TensorRT code is written and marked UNTESTED). The timings above say nothing about the Jetson.
+
+## A3.6 LoFTR outdoor: time-box exceeded, not exported (recorded, 28 Nov 2026)
+
+- Weights: kornia's `pretrained="outdoor"` loads the original zju3dv outdoor checkpoint from the mirror `cmp.felk.cvut.cz/~mishkdmy/models/loftr_outdoor.ckpt` (44.2 MB). The licence register (Apache-2.0 code, outdoor weights covered by the repo licence per the operator rule of 27 Nov 2026, not stated in the source) applies. Weight status stays PARTIAL.
+- The model runs in torch (random input: 58 coarse matches, 1.3 s on the export venv CPU).
+- **Export: not completed.** The backbone exports to ONNX (opset 17, probe only, not kept). The coarse transformer, coarse matching and fine refinement use data-dependent selection (thresholded `nonzero`, gathers of per-match windows). A fixed-K rewrite of those steps is needed, and it is more than the 45-minute time-box. Recorded as open. Not part of the comparison; LoFTR is the low-rate backup, so this does not block the main choice.

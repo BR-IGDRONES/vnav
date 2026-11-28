@@ -1,0 +1,113 @@
+{
+  "code_commit": "9d004b0",
+  "seed": 7,
+  "n_per_agl": 40,
+  "mode": "matcher only (no VIO)",
+  "boresight_deg_in_render": 1.5,
+  "lighting": {
+    "gain": 0.9,
+    "offset": 5.0
+  },
+  "wrong_fix_threshold_m": 5.0,
+  "min_inliers": 25,
+  "labels": [
+    "SYNTHETIC world",
+    "HONEST SIMULATION",
+    "VPS machine (CPU)",
+    "not a flight result"
+  ],
+  "bands": {
+    "agl_200m": {
+      "sift": {
+        "correct": {
+          "pairs": 40,
+          "returned": 40,
+          "accepted": 40,
+          "median_ms": 163.9946449722629,
+          "p95_ms": 176.3879967824323,
+          "error_median_m": 0.24707377528836955,
+          "error_p95_m": 0.24959670929981456,
+          "error_max_m": 0.25335250699194495,
+          "wrong_fixes": 0,
+          "accept_rate": 1.0
+        },
+        "wrong_place": {
+          "pairs": 40,
+          "returned": 0,
+          "accepted": 0,
+          "median_ms": 162.81873651314527,
+          "p95_ms": 170.78451127163135,
+          "false_accepts": 0
+        }
+      },
+      "onnx_aliked_lightglue": {
+        "correct": {
+          "pairs": 40,
+          "returned": 40,
+          "accepted": 40,
+          "median_ms": 1645.89312201133,
+          "p95_ms": 2450.546402292093,
+          "error_median_m": 0.3871611099626857,
+          "error_p95_m": 0.41046610366345515,
+          "error_max_m": 0.416161784546455,
+          "wrong_fixes": 0,
+          "accept_rate": 1.0
+        },
+        "wrong_place": {
+          "pairs": 40,
+          "returned": 39,
+          "accepted": 0,
+          "median_ms": 1653.1347270065453,
+          "p95_ms": 2144.2619401961547,
+          "false_accepts": 0
+        }
+      }
+    },
+    "agl_400m": {
+      "sift": {
+        "correct": {
+          "pairs": 40,
+          "returned": 40,
+          "accepted": 40,
+          "median_ms": 331.2036370043643,
+          "p95_ms": 354.7301410493674,
+          "error_median_m": 0.17973194462052916,
+          "error_p95_m": 0.1844877862763653,
+          "error_max_m": 0.18616022815205874,
+          "wrong_fixes": 0,
+          "accept_rate": 1.0
+        },
+        "wrong_place": {
+          "pairs": 40,
+          "returned": 13,
+          "accepted": 0,
+          "median_ms": 332.2664790030103,
+          "p95_ms": 344.32923465210473,
+          "false_accepts": 0
+        }
+      },
+      "onnx_aliked_lightglue": {
+        "correct": {
+          "pairs": 40,
+          "returned": 40,
+          "accepted": 40,
+          "median_ms": 1593.0085914733354,
+          "p95_ms": 2423.1492680526567,
+          "error_median_m": 0.20058523729802846,
+          "error_p95_m": 0.2698973473860365,
+          "error_max_m": 0.2859894321263348,
+          "wrong_fixes": 0,
+          "accept_rate": 1.0
+        },
+        "wrong_place": {
+          "pairs": 40,
+          "returned": 36,
+          "accepted": 0,
+          "median_ms": 3037.738085986348,
+          "p95_ms": 3513.0365416320274,
+          "false_accepts": 0
+        }
+      }
+    }
+  }
+}

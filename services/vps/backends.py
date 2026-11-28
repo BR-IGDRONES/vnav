@@ -55,18 +55,16 @@ class SiftBackend:
 
 
 class OnnxBackend:
-    """ALIKED+LightGlue / XFeat+LighterGlue / LoFTR outdoor through ONNX Runtime (VPS CPU). UNTESTED here:
-    no model file in the repository (weights are not committed; licence status in docs/licences.md)."""
+    """ALIKED + LightGlue on ONNX Runtime (VPS CPU), implemented in services/vps/onnx_aliked.py (A3).
+    Parity with the torch model is checked in tools/matchers/aliked_onnx/verify_onnx.py. Model files are not in git."""
     name = "onnx"
 
-    def __init__(self, model_path: str):
-        if not os.path.isfile(model_path):
-            raise BackendUnavailable(f"model not found: {model_path}")
-        import onnxruntime as ort
-        self.sess = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+    def __init__(self, model_dir: str):
+        from services.vps.onnx_aliked import AlikedLightGlueOnnx
+        self.impl = AlikedLightGlueOnnx(model_dir)
 
     def match(self, query, window):
-        raise NotImplementedError("ONNX matcher I/O is written in A3 with the model's real input names")
+        return self.impl.match(query, window)
 
 
 class TensorRTBackend:
@@ -84,7 +82,7 @@ def pick_backend(preferred: list[str], model_dir: str | None = None):
             if name == "sift":
                 return SiftBackend()
             if name == "onnx" and model_dir:
-                return OnnxBackend(os.path.join(model_dir, "matcher.onnx"))
+                return OnnxBackend(model_dir)
         except (BackendUnavailable, ImportError):
             continue
     return SiftBackend()

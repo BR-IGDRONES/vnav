@@ -123,3 +123,25 @@ Test notes from the first run: the EKF check failed in the first attempt because
 ## 8. Shell environment (27 Nov 2026)
 
 ArduPilot's prerequisites script appended `source /srv/victim/venv-ardupilot/bin/activate` to `/srv/victim/.profile`, so every login shell activated that venv. The operator asked for it to be removed. The line was removed (backup kept as `/srv/victim/.profile.bak-before-ardupilot-activate-removal`). Nothing depends on it: all project commands call their venv by full path (`/srv/victim/venvs/vnav2/bin/python`, `/srv/victim/venvs/ardupilot-build/bin`).
+
+## 9. Learned matchers (Session 3, algo-b, 28 Nov 2026)
+
+Runtime (VPS) venv `/srv/victim/venvs/vnav2` is unchanged: ONNX Runtime 1.20.1 (MIT, verified from installed metadata),
+OpenCV 4.8.1, numpy 1.26.4. The learned matcher runs on it without torch.
+
+Export venv (torch, lightglue, ONNX export tools), used ONLY to export graphs, never at run time:
+```bash
+python3 -m venv --system-site-packages /srv/victim/venvs/algo-b-export
+/srv/victim/venvs/algo-b-export/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchvision==0.20.1
+/srv/victim/venvs/algo-b-export/bin/pip install onnx==1.17.0 onnxruntime==1.20.1 kornia==0.7.4
+/srv/victim/venvs/algo-b-export/bin/pip install "git+https://github.com/cvg/LightGlue.git"   # resolved to 5a650c44 (committed 25 Oct 2026)
+/srv/victim/venvs/algo-b-export/bin/pip install onnxscript          # needed by the dynamo exporter (LightGlue graph)
+/srv/victim/venvs/algo-b-export/bin/pip install "numpy==1.26.4"     # pulled to 2.x by the lines above; pinned back
+```
+Notes from the install: the resolver pulled `opencv-python` 5.x via kornia/lightglue into the export venv, and numpy
+2.x via onnxscript; both are inside the export venv only. `onnxscript` upgrades numpy again (dependency conflict warning
+with scipy 1.11 in the system site packages); that does not affect the runtime venv.
+
+Model files: `python3 tools/matchers/fetch_models.py` (sha256 pinned in the script). Exports:
+`/srv/victim/venvs/algo-b-export/bin/python -I tools/matchers/aliked_onnx/export_aliked.py` then `verify_onnx.py` (parity).
+Model directory `/srv/victim/models/vnav-matchers`, outside git.

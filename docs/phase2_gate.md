@@ -189,3 +189,23 @@ offline checks):
 - Also fixed in this round: the vps body crashed on its first rejected fix (OK must not carry a reason); the one-attempt-
   per-second rule and the boresight correction now match the reference; the map identity is republished each second.
 Next: rerun the eighth flight on a clean SITL (S2i) with the grazing fix.
+
+## Update 9 (28 Nov 2026): stage S2 PASSED (run s1x-s2j); NO_MATCH resolved
+
+| Run | Session tag | Result | Evidence |
+|---|---|---|---|
+| s1x-s2j | Session 1, clean SITL, lane guard on | PASSED: armed 75 s, takeoff to 144 m, reference route complete, disarm 461 s, 0 EKF failsafes, **VPS 201 of 201 fixes accepted** (reasons NONE) | docs/evidence/phase2_split_s2j_director.json; /srv/victim/sitl_work/split-s1x-s2j |
+| s1x-s2h | INVALID | the run overlapped the 03:15-03:25 incident window (ended 03:24:27) | not used |
+
+The reference monolithic runs 35, 37 and 38 had 201 of 201 accepted. S2j matches that count.
+Root causes of the earlier NO_MATCH (all measured): the vps passed grazing 0 deg to the verify gate (verify needs >= 25 deg;
+the nadir camera is 90 deg); the matcher itself was correct (474 inliers from every prior in a grid). Also fixed on the way:
+frame staleness judged on the simulation clock (now the shared monotonic write time), the map identity announced once and lost
+to late subscribers (now every second), the vps status OK-with-reason crash, and the ring unlink by an attached reader.
+
+S2 is a fast-path check with the VPS and capture live, not yet a Stage B gate: it has no supervisor, recorder-based replay,
+flight memory, gcs status, web view, IMU service, fault injection, latency measurement, or SITL BIT run yet.
+
+BIT additions (28 Nov 2026): signing_key (a signed command from the companion must be acknowledged, else KEY_MISMATCH) and
+single_fc_client (exactly one client on the flight link, else UNEXPECTED_CLIENT). Both are unit-tested; the SITL run of the
+BIT with each injected fault is still to do.

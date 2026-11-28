@@ -1,22 +1,23 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (VNAV v2, 28 Nov 2026)
+## RESUME HERE (VNAV v2, 28 Nov 2026, late)
 
-**Read first:** `docs/finish_plan.md` (the plan and rules), `docs/phase2_gate.md` (Update 7 is the current state),
-`docs/decisions.md` (D-025 to D-027 are the current decisions).
+**Read first:** `docs/finish_plan.md` (plan, rules, parallel-session arrangement), `docs/phase2_gate.md` (Update 9 is current),
+`docs/decisions.md` (D-025 to D-027).
 
 **Current state:**
-- Stage B code: one service base; shared-memory frame ring; capture, vio, vps on the rings; pre-flight BIT (named reasons);
-  map wiring for vps; fc_bridge on the real flight link; fusion on the validated pipeline. All unit tests pass.
-- Split simulator (D-026): stage S1 PASSED (`phase2_gate.md` Update 7): separate processes, separate MAVLink identities
-  (D-027), boot-time SITL configuration (`deploy/sitl/vnav_s1.parm`), zero EKF failsafes.
-- Next, in order: S2 (add capture, map, vps to the split flight), S3 (supervisor with BIT, recorder, flight memory, gcs
-  status, web view, IMU service), then the Stage B gates (nominal seeds 7 and 8, failsafe, latency, fault injection, SITL
-  BIT, replay determinism), then Stages C, D and E as in `docs/finish_plan.md`.
-- Not started: S2, S3, Stage B gates, Stage C, D, E.
+- Stage S1 PASSED (Update 7). Stage S2 PASSED (Update 9): capture, map, vps live in the split flight; VPS 201 of 201 accepted.
+- Run s1x-s2h is INVALID (incident window). Lane guard and SITL state cleanup are in the launcher.
+- BIT now has the GPS-driver, signing-key and single-client checks (unit-tested; SITL run with each fault still to do).
+- Security: SETUP_SIGNING analysis and hazard H-SIGN are in `system_design_v2.md` and `hazard_analysis.md`.
 
-**Operating rules that apply:** named systemd units only; push as BR-IGDRONES (see finish_plan.md); no secrets in git;
-nothing to a real flight controller.
+**Next, in order:** S3 (supervisor with BIT live, recorder replay, flight memory, gcs status, web view, IMU service); the Stage B
+gates (nominal seeds 7 and 8 with all 12 services, failsafe, fast-path latency median and p99, fault injection with kill and
+restart, SITL BIT with each injected fault, coverage, installer re-run); merges of origin/algo-a and origin/algo-b when they
+report KEPT; then Stage E.
+
+**Operating rules:** named units only (`vnav-s1x-*`); ports 5760-5799 only (lane guard); one SITL flight at a time; heavy offline
+work at `nice -n 10`; push as BR-IGDRONES.
 
 ## v1 status (27 Nov 2026, EOD). Archived in place, not the v2 plan
 

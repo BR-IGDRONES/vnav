@@ -1,5 +1,16 @@
 # Session 2 (ALGO-A) results
 
+
+## Summary (final round, 28 Nov 2026; time-boxed, then stopped)
+Status by item (all flights: SYNTHETIC SITL, error-model chain unless stated, one flight at a time, truth criteria C1 25 m, C2 25 m, C3 zero PL violations):
+- **A9 focal calibration: KEPT (seed 8), with a changed limit and a bias caveat.** Wrong focal 13 % low (812 px assumed, 933.3 px true). The calibrator converged at 363.6 s to 946.6 px (+1.4 % from truth, inside the 2 % tolerance stated in advance). Failsafes 0, truth criteria pass (max error 2.67 m, route deviation 6.30 m), PL violations 0, VPS 201/201, keyframes used 0, 1, 2, 25 and 26. Caveats: (a) the spread limit was changed from 1 % to 2 % after the seed-7 run (`a9_focal_s7`, NOT KEPT: DEGRADED on all 61 decisions; offline replay showed the spread stayed 1.33 to 1.38 % and the estimate 1.4 % from truth). The change is tested on a new seed (8), not on the seed it was read from. (b) The estimate is biased +1.4 %: the source is not identified (candidates: the match scale or the truth-distance reference); the estimator's bias is not removed. k1 is NOT testable (the renderer has no distortion).
+- **A1 boresight monitor: NOT KEPT.** The innovation (fix minus the predicted estimate before the update, offline replay on the recorded baseline) has a mean of about −0.01 deg, whatever the true boresight (1.5 deg). On the recorded baseline (no drift) the replay alarms on 192 of 201 fixes against the calibrated 1.4858 deg, so the gate (quiet on baseline) fails. The +0.5 deg drift flight was not run, by the replay-first rule. Cause: in GPS-denied flight the filter absorbs the VPS fix, so no boresight term is left in the residual; the boresight is not observable from the innovation in this architecture. The monitor is not wired for Session 1.
+- **A2 protection level: KEPT** (earlier flight; see below). **A7 memory selection: KEPT** (earlier). **A1 calibration regression with 95 % interval: KEPT** (module, tested; the GPS-available calibration gives 1.4858 deg, CI 1.481 to 1.490).
+- **OpenVINS: parked.** The feature database follows the configured budget (init_max_features); the zero replies were the uninitialised pose (init=0). The next step needs real Jetson frames.
+- **Open, Session 1:** the landing/disarm issue (Land mode, no disarm on the baseline; run ended at the 1800 s limit). Passed=False on that flight is from the landing, not navigation.
+- **Session 1 wiring:** the product-path section below (keyframes, memory selection, fix intake with the bias allowance) stands; the calibrator and the monitor are not to be wired (the monitor fails; the calibrator needs Session 1 to adopt the 2 % spread limit and the bias caveat).
+
+
 ## SUMMARY FOR SESSION 1 (28 Nov 2026): what is KEPT, open and deferred
 Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION). Gates judged on the truth criteria (sim/v2/truth_criteria.py), zero EKF failsafes, and the dataflash where the flight did not disarm.
 
@@ -446,6 +457,12 @@ Next step: log the estimate fields (n, span, spread, reason) per decision and te
 
 ### OpenVINS item 3 (isolated feature-database probe): cause found in the configuration
 The VioManager tracker is constructed with init_max_features (sim/v2/algo_a/ov_config: 15), not num_pts. Probe (diag copy of the bridge, sim/v2/algo_a/ov_bridge/diag): database size per frame with the budget at 15 is 0, 15, 15, 15, 15 (identical frames, static IMU); with the budget at 150 it is 0, 135, 143, 151, 159. So features are not lost inside VioManager; the database follows the budget. The earlier zero replies were the uninitialised pose (init=0 prints zeros). The standalone TrackKLT harness (186 features) used a budget of 250. Next step for real Jetson data: set init_max_features to the intended budget and check init=1 on recorded frames; OpenVINS stays parked until then.
+
+### A1 boresight monitor, GPS-denied baseline flight (`mon_base_s7`): NOT KEPT as designed; drift flight not run
+Monitor (services/vio/boresight_monitor) with the A1 calibration (1.4858 deg, 95 % CI 1.481 to 1.490; intercept -0.038 m): 192 ALARM and 9 WAITING on the baseline with NO injected drift. The gate required the monitor to stay quiet, so it failed. The drift flight was not run: it cannot change the baseline verdict.
+Cause (verified in the log): in GPS-denied flight the monitor residual is fix minus the filter estimate. The filter has already absorbed the fix, so the residual is near zero (mean implied boresight -0.09 deg over the run) whatever the true boresight is. The monitor measures the filter's correction, not the boresight.
+Next step (untested): use the innovation (fix minus the PREDICTED estimate, before the update) and an independent reference (for example the memory match against a keyframe whose boresight is already calibrated); the monitor is not wired for Session 1 until it stays quiet on this baseline.
+Truth criteria on this flight: PASS (max error 3.24 m, route deviation 6.13 m, zero PL violations, VPS 201/201, zero failsafes). passed=False is from the landing: Land mode commanded at 306 s, no disarm (disarm_sim_s None), run ended on the 1800 s wall-clock limit. This is the Session 1 open landing/disarm issue, not a navigation failure.
 
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).

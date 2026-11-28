@@ -23,6 +23,12 @@ KEY_FILE = "/srv/victim/keys/sitl_test.key"
 
 # stage -> ordered process list: (unit suffix, module)
 STAGES = {
+    "s3": [("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
+           ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
+           ("simimu", "sim.v2.split.sim_imu"), ("map", "services.map"), ("capture", "services.capture"),
+           ("vio", "services.vio"), ("vps", "services.vps"), ("fusion", "services.fusion"),
+           ("flight_memory", "services.flight_memory"), ("imu", "services.imu"), ("supervisor", "services.supervisor"),
+           ("gcs", "services.gcs_status"), ("web", "services.web_view"), ("recorder", "services.recorder")],
     "s2": [("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
            ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
            ("map", "services.map"), ("capture", "services.capture"), ("vps", "services.vps"),
@@ -101,8 +107,10 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--cruise-agl", type=float, default=40.0)
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
+    ap.add_argument("--stop-after", type=float, default=None, help="failsafe gate: GPS stream stops after this route time")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    os.makedirs(os.path.join(a.out, "flights"), exist_ok=True)
     uid = os.getuid()
     base = f"/run/user/{uid}/vnav-{a.tag}"
     fb, sb = os.path.join(base, "fb"), os.path.join(base, "sb")
@@ -112,7 +120,9 @@ def main() -> int:
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
            "VNAV_FC_URL": "tcp:127.0.0.1:5760", "VNAV_SIM_URL": "tcp:127.0.0.1:5762",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
-           "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2", "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
+           "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2",
+           "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": "5760", "VNAV_WEB_PORT": "5790",
+           "VNAV_GPS_STOP_FLAG": os.path.join(a.out, "gps_stop.flag"), "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
            "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
     sitl_unit = f"vnav-{a.tag}-sitl"
     units = [sitl_unit]
@@ -122,7 +132,7 @@ def main() -> int:
     try:
         sitl_dir = os.path.join(a.out, "sitl")
         os.makedirs(sitl_dir, exist_ok=True)
-        from sim.v2.split.lanes import assert_lane, LANE_PORTS
+        from sim.v2.split.lanes import assert_lane
         for port in (5760, 5762, 5763):
             assert_lane(port)                             # nothing foreign on our ports before we start
         for stale in ("eeprom.bin", "terrain", "logs"):   # stored SITL state from an earlier run is never reused
@@ -148,7 +158,9 @@ def main() -> int:
         time.sleep(8)                                    # subscriptions connect before the flight
         d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", "tcp:127.0.0.1:5763",
                             "--out", os.path.join(a.out, "director.json"), "--cruise-agl", str(a.cruise_agl),
-                            "--key-file", KEY_FILE, "--route", a.route],
+                            "--key-file", KEY_FILE, "--route", a.route]
+                           + (["--gps-stop-flag", os.path.join(a.out, "gps_stop.flag"), "--stop-after", str(a.stop_after)]
+                              if a.stop_after is not None else []),
                            cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
                            timeout=1500)
         result["director_rc"] = d.returncode

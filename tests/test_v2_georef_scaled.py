@@ -61,3 +61,13 @@ class TestDecision(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPendingIsAStatusReason(unittest.TestCase):
+    """The VPS service reports PENDING as its status reason while the take-off check is undecided. An unknown reason code crashed
+    the VPS service on its first heartbeat in a split flight (28 Nov 2026): this test keeps PENDING a known reason."""
+
+    def test_pending_is_a_known_reason_and_a_status_can_be_built(self):
+        from services.common.health import REASONS, Health, Status
+        self.assertIn("PENDING", REASONS)
+        Status("vps", Health.OK, "PENDING")

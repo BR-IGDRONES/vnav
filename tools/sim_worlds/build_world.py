@@ -59,10 +59,16 @@ def build(dem_npy, img_npy, out, size=513, texture_m=10.0, off_e=None, off_n=Non
     crop = img[r0:r0 + size, c0:c0 + size]
     tex = cv2.resize(crop, (tex_n, tex_n), interpolation=cv2.INTER_LINEAR if texture_m < px else cv2.INTER_AREA)
     cv2.imwrite(os.path.join(out, "texture.png"), cv2.cvtColor(tex, cv2.COLOR_GRAY2BGR))
-    # SDF world: static terrain, heightmap collision + visual, texture diffuse; sun
+    # SDF world: static terrain, heightmap collision + visual, texture diffuse; inline directional sun
     sdf = ET.Element("sdf", version="1.9")
     world = ET.SubElement(sdf, "world", name="vnav_terrain")
-    ET.SubElement(world, "include").append(ET.Element("uri")); world.find("include/uri").text = "model://sun"
+    # inline directional light (no model://sun include: it does not resolve in the Gazebo install used here)
+    light = ET.SubElement(world, "light", name="sun", type="directional")
+    ET.SubElement(light, "cast_shadows").text = "true"
+    ET.SubElement(light, "pose").text = "0 0 1000 0 0 0"
+    ET.SubElement(light, "diffuse").text = "0.9 0.9 0.9 1"
+    ET.SubElement(light, "specular").text = "0.2 0.2 0.2 1"
+    ET.SubElement(light, "direction").text = "-0.4 0.3 -0.85"
     model = ET.SubElement(world, "model", name="terrain")
     ET.SubElement(model, "static").text = "true"
     ET.SubElement(model, "pose").text = f"0 0 {zmin:.3f} 0 0 0"

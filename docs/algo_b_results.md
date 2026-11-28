@@ -10,6 +10,10 @@
 - **Item 5:** `docs/task_queue.md` does not exist on `origin/v2` (checked at 76f4296), so there was no queue task to take.
 - **Open:** the 6 km rerun and the item-1 3,300 m rerun after the pixel-centre fix; the camera-stall rerun (CAMERA_FROZEN); A9 (not started); AR0234 flights (not run).
 
+## STANDING RULE (operator, 28 Nov 2026)
+
+Never stop to wait for the operator. When blocked on another session, arm a background monitor that runs `git fetch` and checks `origin/v2:docs/task_queue.md` every 5 minutes for "SIMULATOR READY", re-arms it when it expires, and continues automatically when the marker appears. Stop only for STOP items.
+
 ## FINAL SUMMARY (for Session 1 to merge; branch `algo-b`, last commit at the time of writing `bab2be8`)
 
 **Passed (with evidence in this file):**

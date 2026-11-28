@@ -505,3 +505,32 @@ Reading: the budget closes the protection-level gap (zero violations), which the
 ### Correction to the decomposition (Session 1's pixel-centre probe, `docs/open_items.md` section J)
 
 The decomposition above attributed the 5 m east term to a half-pixel convention bias. Session 1's probe (`sim/v2/conv_probe.py`, known truth, zero boresight error) shows: at 3,300 m the mean error is still +3.6 m east and +2.0 m north with the harness's own match and conversion. The two candidate convention corrections cancel each other, so the matcher's index-to-metre conversion is self-consistent. **The half-pixel attribution is therefore not supported.** The residual 3-5 m east is unexplained; the simulator's render convention is the next suspect (not tested). The half-pixel term stays in the bias allowance as a conservative budget entry.
+
+## Matcher decision table (item 4)
+
+Status: **no main matcher chosen.** This table lists the evidence so far per matcher and the exact Jetson and licence answers that decide it. All "VPS CPU" numbers are VPS machine, ONNX Runtime; they do not predict the Jetson.
+
+| Matcher | Synthetic hard cases (VPS CPU) | Real imagery, 3 km Dec-May (VPS CPU) | Rotation (0-180 raw / 5-10 residual) | Wrong fixes / false accepts | VPS CPU median per match | Weight licence | Jetson TRT FP16 timing | Decides |
+|---|---|---|---|---|---|---|---|---|
+| SIFT (CPU fallback, Apache-2.0 code) | 100 % accept, 0 wrong | 55 % accept; 0 wrong at 20 m, 4 over 5 m | invariant (100 %) | 0 / 0 | 0.16-0.33 s | n/a (VERIFIED code) | n/a (CPU) | only as fallback |
+| ALIKED + LightGlue (ONNX/TRT) | 100 % except raw 0-180 (25 %); blur p95 0.79 m | 100 % accept; 0 wrong at 20 m, 4 over 5 m | 25 % / 100 % | 0 / 0 | 1.5-3 s | **OPEN: no weight licence stated** (code BSD-3, LightGlue Apache-2.0) | **UNTESTED: step 4 of the bench** | main, if the weight licence and the Jetson time allow |
+| XFeat + LighterGlue (ONNX/TRT) | 100 % except raw 0-180 (25 %); blur p95 1.23 m | 95 % accept; 1 over 20 m | 25 % / 100 % | 0 / 0 | 0.23-0.3 s | **OPEN: weight licence not stated** (code Apache-2.0) | **UNTESTED: step 4** | fast path, if licence and Jetson time allow |
+| LoFTR outdoor | not run (export not completed) | not run | not run | - | - | PARTIAL (operator rule) | not exported | backup only |
+| DINOv2 ViT-S/14 (retrieval, A4) | top-1 40-50 %, top-10 80-90 %; negatives 0/20 false accept | not run | - | 0 / 0 | ~3 s per query with re-rank | Apache-2.0 main model, VERIFIED | **UNTESTED: step 4** | retrieval for startup and recovery |
+
+**Exact measurements that will decide it (Jetson, in this order; see `tools/jetson_bench/README.md`):**
+1. Camera check: IMX477 mode 2 at 60 fps, zero dropped frames (phase-1 criterion).
+2. TensorRT FP16 build of every graph (build log per graph). A matcher whose graphs do not build is out.
+3. Per-graph timing (median, p95) for ALIKED, XFeat/LighterGlue, LightGlue and DINOv2 on the GPU.
+4. 30-minute soak with thermal logging: throttling or drift of the per-call time.
+5. End-to-end VPS fix latency on recorded frames: median and p99 against the 100 / 150 ms budget (architecture section 15).
+
+**Licence answers that will decide it (not technical):**
+- ALIKED weights: a written weight licence from the authors, or replacement of ALIKED in the main path.
+- XFeat and LighterGlue weights: a written weight licence, or no use in the product.
+- TensorRT 10.16.2 licence text, read from the installed Jetson package docs (licences.md section 5, operator decision 7). Blocks product use of any TensorRT path until recorded.
+
+**Technical gaps the decision also depends on (open, not in the table's numbers):**
+- The 3-6 km full-system result after Session 1's take-off and pixel-centre work (item 1 reruns, pending the pixel-centre fix on v2).
+- Learned matchers have only been compared at 3 km in the real imagery; the 6 km real-imagery comparison is not run.
+- Blur: both learned matchers are weaker than SIFT under motion blur on the synthetic set.

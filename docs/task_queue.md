@@ -39,3 +39,7 @@ on every launcher; truth criteria (SR-42) on every flight; no tag moves; no edit
 - 28 Nov 2026, later: the simulator is still NOT READY. The vehicle and camera are in the terrain world and the lane guard passes;
   SITL does not yet receive the simulator's sensor packets (see docs/gazebo_feasibility.md section 6). Integration stopped at a
   permission denial; the owner decides how to proceed.
+
+- 28 Nov 2026 (latest): SIMULATOR NOT READY. The vehicle, camera, lane guard and IR-lock port are in place; the SITL-to-plugin servo
+  packets do not reach the plugin (docs/gazebo_feasibility.md section 7). Units vnav-s1x-gz and vnav-s1x-sitl are running for the
+  diagnosis; stop them with systemctl --user stop when the diagnosis is done.

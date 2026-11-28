@@ -65,3 +65,18 @@ renderer is ogre2 (`render_engine` ogre2 in the world).
 - Still to do after the handshake: the camera bridge into the capture frame ring (Gazebo topic to FrameRing, sensor timestamp, frame
   number, exposure), the IMU path through the autopilot, the nominal split flight with the error-model VIO and truth criteria, the
   full-system real-time factor, and the landing-defect and A7 re-tests. Simulator not ready.
+
+
+## 7. Handshake checks (permitted checks, 28 Nov 2026, named units vnav-s1x-gz and vnav-s1x-sitl)
+- (1) gz run flag: `gz sim -s -r` (run). The simulation time advances (about 76,000 iterations): the plugin steps.
+- (2) SITL model and address: `--model JSON:127.0.0.1`; log: "JSON control interface set to 127.0.0.1:5791".
+- (3) Ports: the plugin listens on 127.0.0.1:5791 (SITL's `--sim-port-out`); SITL sends its servo packets to 5791. The plugin's
+  `fdm_port_out` is deprecated in this plugin build ("connection is auto detected"), so the return path is not set by us.
+- (4) IR-lock port moved into the lane: `--irlock-port 5795`.
+- Result: SITL still logs "No JSON sensor message received, resending servos", and the plugin logs no connection to the autopilot
+  (no "Connected to ArduPilot controller"). Lockstep and asynchronous modes both fail the same way. The plugin receives no servo
+  packets in the current run, although SITL sends them to 5791.
+- Next step (not done): determine why the plugin does not receive SITL's servo packets, from the plugin's receive path with a packet
+  capture on the loopback port 5791 (is SITL's packet reaching the socket, and what does the plugin's parser reject?).
+- Units running at the stop: `vnav-s1x-gz` and `vnav-s1x-sitl` (stop with `systemctl --user stop`).
+- Simulator NOT READY. The camera bridge, IMU path, nominal flight, real-time factor, landing and A7 re-tests are not done.

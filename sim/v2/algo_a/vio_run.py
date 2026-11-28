@@ -445,7 +445,9 @@ def _tick_with_memory(self, x):
                                    "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
                 if accepted:
                     # never more certain than the keyframe: sigma = hypot(keyframe sigma, match sigma)
-                    fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])))
+                    # bias allowance (0.5 m, stated): the relative-match systematic (about 0.05 m offline) plus the
+                    # rectification attitude error; carried as the fix's systematic part (protection level allowance)
+                    fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])), 0.5)
                     x = dataclasses.replace(x, fix=fix)
     x = _bore_update(x, est)
     out = _orig_tick_mem(self, x)

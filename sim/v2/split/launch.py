@@ -122,6 +122,8 @@ def main() -> int:
     ap.add_argument("--cruise-agl", type=float, default=40.0)
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
     ap.add_argument("--stop-after", type=float, default=None, help="failsafe gate: GPS stream stops after this route time")
+    ap.add_argument("--map-dir", default="/srv/victim/sitl_work/mappkg-s2",
+                    help="signed map package (a shifted package is the map-georeference fault injection)")
     ap.add_argument("--bit-only", type=float, default=0.0, help="ground BIT check: run this many seconds, no flight")
     ap.add_argument("--fault", default="none", choices=["none", "camera", "imu", "map_route", "param", "no_fc", "service",
                                                         "signing", "client", "gps"],
@@ -142,7 +144,7 @@ def main() -> int:
            "VNAV_FC_URL": "tcp:127.0.0.1:5762", "VNAV_FC_CHANNEL": "1", "VNAV_SIGN_PROBE_URL": "tcp:127.0.0.1:5763",
            "VNAV_SIM_URL": "tcp:127.0.0.1:5760",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
-           "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2",
+           "VNAV_MAP_DIR": a.map_dir,
            "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": "5762", "VNAV_WEB_PORT": "5790",
            "VNAV_GPS_STOP_FLAG": os.path.join(a.out, "gps_stop.flag"), "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
            "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "VNAV_WAIT_RECORDER": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}

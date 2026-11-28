@@ -20,6 +20,10 @@ from dataclasses import dataclass
 GPS_EPOCH_UNIX = 315964800          # 1980-01-06 00:00:00 UTC
 # GPS-UTC = 18 s for dates after 1 Jan 2017. A future leap second changes it: update here and log it (decisions.md).
 LEVEL_SENDS_FIX = {"L0", "L1", "L2", "L3"}
+# SR-07: a horizontal protection level above the alert limit means WRONG_FIX_RISK: no fix is sent, so the autopilot's own
+# failsafe takes over (found 28 Nov 2026: the map-shift fault kept sending fixes 200 m out). Equal to the fusion default
+# (services/fusion/core.py FusionParams.alert_limit_m); tests/test_v2_integrity.py keeps them equal.
+INTEGRITY_ALERT_LIMIT_M = 50.0
 IGNORE_YAW_VEL = 0                  # we send velocity; yaw is ignored unless provided
 
 
@@ -50,6 +54,8 @@ def gps_input_fields(f: FixInputs, t_usec: int, unix_s: float, hz: float) -> dic
     if not all(math.isfinite(x) for x in (f.lat_deg, f.lon_deg, f.alt_m, f.sigma_h_m, f.sigma_v_m,
                                           f.ve_mps, f.vn_mps)):
         return None
+    if f.protection_level_m > INTEGRITY_ALERT_LIMIT_M:
+        return None                                   # SR-07: over the alert limit, no fix
     week, ms = gps_week_and_ms(unix_s)
     # honest accuracy: never below the protection level's floor at the degraded levels, never below 0.5 m
     horiz = max(f.sigma_h_m, 0.5)

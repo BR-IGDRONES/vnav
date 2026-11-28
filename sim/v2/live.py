@@ -247,11 +247,14 @@ def main():
     ap.add_argument("--boresight-deg", type=float, default=1.5,
                     help="camera boresight error in the render (honest sim: 1.5). 0.0 is a DIAGNOSTIC run only")
     a = ap.parse_args()
-    from sim.v2.split.lanelock import hold_lane           # one run per lane (lane lock), held until this run exits
-    try:
-        hold_lane(5760, tag=f"live-{a.mode}-s{a.seed}")
-    except Exception as ex:  # noqa: BLE001
-        raise SystemExit(f"refused: {ex}")
+    if __name__ == "__main__":
+        # one run per lane (lane lock) for a standalone run on the integration lane. A run imported by another bench script
+        # (for example tools/bench/run_live_b.py, algo-b's lane) takes its own lane lock in that script.
+        from sim.v2.split.lanelock import hold_lane
+        try:
+            hold_lane(5760, tag=f"live-{a.mode}-s{a.seed}")
+        except Exception as ex:  # noqa: BLE001
+            raise SystemExit(f"refused: {ex}")
     os.makedirs(a.out, exist_ok=True)
     rec_path = os.path.join(a.out, "inputs_outputs.jsonl")
     enu = LocalENU(HOME[0], HOME[1], HOME[2])

@@ -380,3 +380,9 @@ deviation 723.73 m). `tests/test_v2_truth_criteria.py`: 9 tests, including the S
 
 **Open:** rerun the Stage B split flights with the truth file (one flight at a time); the freeze flight (SR-41); the 3 km
 Sentinel-2 flight (in progress).
+
+**Sentinel-2 world flights (real satellite imagery world, simulated flight; SIMULATION, not a flight result).**
+Camera December 2025 (S2C_43RGM_20251224), map May 2026 (S2A_43RGM_20260515), both 10 m/px, take-off at the AOI centre, OV9281 profile (f = 933.3 px).
+- 1 km: **VPS correctly OFF (out of band)**: 0 fixes accepted of 861 attempts (the 2.8 mm band is about 146 to 467 m AGL). The truth criteria pass on the VIO-only estimate: C1 7.0 m, C2 22.1 m, C3 0. The run is not a nominal PASS: 1 EKF failsafe message (expected without the VPS) and `passed` False under the nominal rule.
+- 3 km with the default band (wrong run, stopped by name; not a result): the band was not set for 10 m/px, so the VPS was off by construction.
+- 3 km with the band set to 2,900 to 9,300 m (`sentinel2-3km-b`): **FAIL**. The harness reports "takeoff did not reach cruise (max AGL 1,092.7 m)": the climb stopped at about 1.1 km of the 3 km cruise. The truth criteria on the flight that did run: C1 6.4 m, C2 37.4 m (fails the 25 m limit), C3 0. The climb limit for a 10 m/px band at 3 km is not yet explained; not fixed in this update.

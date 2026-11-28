@@ -237,6 +237,17 @@ Result: 1 EKF failsafe; VPS 0 of 50 accepted; max AGL 160.4 m; disarm 272 s; rou
 Decision: A5 is NOT KEPT and is not adopted. Open item with evidence: the sent VIO velocity has the wrong sign on some legs, because the VIO direction depends on the absolute FC yaw, and the EKF resets its yaw in response (see the dataflash section above). The fix is a design change: remove the dependence of the VIO direction on the absolute FC yaw the EKF can reset. The outage pause (debounced to 0.5 s) and the smoothness and coast changes are kept in code, since their tests pass, but they do not make A5 pass.
 Next: A7 integration, then the rest of A2, then A6 (as instructed). A1's flight gate remains blocked on A5.
 
+## A5 options for the yaw feedback loop (28 Nov 2026): A, B, A+B
+Common settings: fcrect, rect-mode points, coast-model image, VPS gate combined, outage pause 4.0 s, FC attitude, seed 7.
+Option A (independent heading, services/vio/heading.py): the VIO reference yaw is the held VPS heading; FC yaw only as the initial value and fallback (10 s without a VPS heading). Heading from the VPS match: heading = FC yaw + rotation_deg (sign measured offline: a FC yaw error of +15 deg gives rotation -15 deg). Unit tests: a 30 deg FC yaw error and a 146 deg yaw reset do not change the VIO direction while a VPS heading is held (passing).
+Option B (position-only GPS_INPUT): velocity fields zero and ignore flags 8, 16, 32 (VEL_HORIZ, VEL_VERT, SPEED_ACCURACY; checked against pymavlink and AP_GPS_MAV.cpp in 4.7.3); boot-time EK3_SRC1_VELXY = 0 (NONE; AP_NavEKF_Source.h: NONE=0, GPS=3), set through a defaults file because GPS source parameters take effect only after a reboot.
+
+Flight A (`optA_s7`): FAILED. 1 EKF failsafe at 176.8 s (Land mode); yaw reset only after it, at 179.9 s. VPS 1 of 81 accepted. NOTE: option A's heading only enters after an accepted VPS fix, and the fixes were rejected because the estimate had drifted, so the held VPS heading never engaged on this flight (1 of 81 accepted). Dataflash: a persistent east position innovation of about 33 m from 170 s (IPE), velocity ratio SV above 1.0 only briefly (1.15 at 172.6 s). The failure in A is position drift, not the yaw loop.
+
+Flight B (`optB_s7`): FAILED, stopped by name at about 1187 s of sim time, after the vehicle had left the route. Truth about 1.6 km from the start point; route not completed; no EKF failsafe message in the log before the stop. Dataflash: the velocity test ratio SV is 0 for the whole flight (as intended: no velocity fused). Position innovations grow instead: north -174 m at 200 s, east +115 m at 240 s; SP up to 0.79. Trade-off measured: removing our velocity removes the velocity test, but it also removes the EKF's velocity aiding, so the EKF cannot hold its position against our GPS input. Position-only is disqualified for this navigation as configured.
+
+Flight A+B (`optAB_s7`): see below.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

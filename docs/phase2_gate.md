@@ -427,3 +427,19 @@ Not re-flown on current code: the current nominal runs have 0 EKF failsafes (e.g
   reference baselines) or the real sensor's noise on the Jetson. This is a decision for the owner; the current rule is kept.
 
 **Stage B truth re-runs:** nominal seeds 7 and 8 and the failsafe are PASS (table above).
+
+**Sensor noise added and the reference re-baseline (Update 16, 28 Nov 2026): BLOCKED, run stopped.**
+- The simulated camera now adds read noise (1.5 grey levels) and shot noise (0.3 per sqrt(grey)) on every frame, in `live.py` and
+  `sim_camera.py` (`sim/v2/world.py`, `add_sensor_noise`).
+- Re-baseline `rebase-nominal-s7-noise` (live, seed 7): route complete, LAND commanded at 304 s, 201 VPS fixes accepted, GPS_INPUT
+  never stopped, protection level 7 to 15 m after landing. **The vehicle never reached "landed on ground" and never disarmed:** the
+  flight controller reported the landed state 4 (landing) for 1,200 s after touchdown, while the reference (`ref-defaults-s7`)
+  reached state 1 and disarmed at 430 s. The run was stopped by name at 1,514 s of simulated time. No baseline is accepted from it.
+- Not yet known: why the flight controller's landing detection did not complete with the noisy frames. The VIO in the reference
+  harness is the VIO error model, which does not read the image, so the difference comes through the VPS fixes (the noise changes
+  the matched fixes) and the ground-level estimate. Next step: compare the EKF's landed-detection inputs (velocity, throttle, the
+  fixes accepted near the ground) between the two runs before any re-baseline. The disarm criterion is not relaxed.
+- Also noted: another session's process (`tools/bench/run_live_b.py`, raster world) was using the same machine during this run; it
+  shares the CPU and does not share this unit.
+- Hover freeze test (SR-41, 2 s) is therefore not run yet: it needs a landing-complete reference first, or a split flight with the
+  same noise model, which is the next run.

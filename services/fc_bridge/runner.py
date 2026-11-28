@@ -18,7 +18,7 @@ from services.fc_bridge.core import gps_week_and_ms
 
 FC_STATE_PERIOD_S = 0.1
 # the parameters the pre-flight BIT reads back from the autopilot (D-025, D-027)
-PARAMS_REQUIRED = ("SIM_GPS1_ENABLE", "GPS1_TYPE", "GPS1_DELAY_MS", "EK3_SRC1_POSZ", "EK3_SRC1_VELZ")
+PARAMS_REQUIRED = ("SIM_GPS1_ENABLE", "GPS1_TYPE", "GPS1_DELAY_MS", "EK3_SRC1_POSZ", "EK3_SRC1_VELZ", "EK3_SRC1_VELXY")
 
 
 class FcBridgeBody(Service):

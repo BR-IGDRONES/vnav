@@ -53,7 +53,7 @@ def healthy_bus(now_msgs=None):
     msgs.append({"type": "FcState", "gps_fix_type": 3, "gps_sats": 10, "sent_fix_type": 3, "sent_sats": 10,
                  "signed_ack_probe": True, "hb_age_s": 0.1, "timesync_rtt_ms": 4.0, "agl_m": 0.0,
                  "params": {"SIM_GPS1_ENABLE": 0, "GPS1_TYPE": 14, "GPS1_DELAY_MS": 85, "EK3_SRC1_POSZ": 1,
-                            "EK3_SRC1_VELZ": 0}})
+                            "EK3_SRC1_VELZ": 0, "EK3_SRC1_VELXY": 3}})
     return msgs
 
 

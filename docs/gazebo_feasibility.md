@@ -99,3 +99,24 @@ Root cause: the builder's world file declared none of the simulator's system plu
 Camera bridge (sim/v2/split/gz_camera.py): subscribes to the camera image topic, converts the 1280x800 RGB image to a 640x400 grey frame, writes it into the camera ring with the sensor timestamp, and publishes CameraFrame with frame_no. Exposure is recorded as None: the simulator camera has no exposure model, so no value is invented.
 
 Live probe of the downward camera with the terrain world and camera running: 1280x800, 3 bytes per pixel, monotonic sensor timestamps, 20 Hz in simulated time, about 10 Hz in wall-clock time. This implies a simulator real-time factor of about 0.5 with the camera on. The per-run statistics topic returned no data, so this is an estimate from the frame timestamps.
+
+## 9. IMU over the companion link, real-time factor, camera on the flight bus (simulator, not a flight result)
+
+IMU requests use MAV_CMD_SET_MESSAGE_INTERVAL (511) for HIGHRES_IMU (105) and RAW_IMU (27) on serial 0 of SITL, measured at the client:
+
+| Requested | Result | Measured at the client |
+|---|---|---|
+| 400 Hz | Denied (MAV_RESULT 2) | none |
+| 300 Hz | Accepted | 295 Hz (HIGHRES_IMU) |
+| 200 Hz | Accepted | 161 to 178 Hz |
+| 50 Hz | Accepted | 40 Hz |
+
+Cause of the 400 Hz denial, read in the ArduPilot source (libraries/GCS_MAVLink/GCS_Common.cpp): a requested interval shorter than the scheduler cap is refused. The main loop is SCHED_LOOP_RATE = 400 Hz in this SITL, so 400 Hz (2.5 ms) is at the cap and is refused. Achievable on this link: up to about 300 Hz. 400 Hz would need a higher SCHED_LOOP_RATE on the autopilot; not tested here.
+
+Real-time factor with the terrain world and downward camera running (from the simulated time advanced in HIGHRES_IMU time_usec over 30 s of wall clock): 0.887 (200 Hz request) and 0.885 (300 Hz request). This replaces the earlier estimate of about 0.5, which came from camera frame timing.
+
+Decision input for the product: on this simulator the autopilot can deliver about 300 Hz of IMU over the companion link, so the link is not the bottleneck for an IMU rate in the 200 to 300 Hz band. Whether 400 Hz is needed, and whether the real Cube or a dedicated Jetson IMU delivers it, is not answered by simulation; the real-hardware measurement is a STOP item.
+
+Camera on the flight bus: sim/v2/split/gz_camera.py run as a service on a temporary bus, with a bus subscriber and the frame ring read back: 163 CameraFrame messages in 15 s, each matched by a readable ring frame of 400x640 grey with the sensor timestamp and frame number.
+
+Map package for the Gazebo area: built with the map builder (services/map/build_package.py) from the Sentinel-2 texture at its grid position, origin at local east and north about the Gazebo home, +/-2565 m, signed with the SITL map key. Georeferencing uncertainty declared as 10 m (a conservative stated value, not a measurement).

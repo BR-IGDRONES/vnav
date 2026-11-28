@@ -122,3 +122,26 @@ class TestSupervisorBit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestStaleFcState(unittest.TestCase):
+    """Regression (28 Nov 2026, BIT no-FC fault): the last FcState was kept forever, so a stopped fc_bridge still passed the
+    link check. Stale FC data must be NO_INPUT."""
+
+    def test_stale_fc_state_is_no_input_not_the_last_value(self):
+        import tempfile, shutil
+        d = tempfile.mkdtemp(prefix="vnav-sup-stale-")
+        try:
+            make_package(d)
+            body = SupervisorBody(d, KEY, ROUTE, log_dir=d, fc_port=None)
+            body.setup()
+            bus = FakeBus()
+            body.attach(bus)
+            body.fc = ({"hb_age_s": 0.1, "gps_fix_type": 3, "gps_sats": 10, "sent_fix_type": 3, "sent_sats": 10,
+                        "signed_ack": True, "timesync_rtt_ms": 4.0, "params": {}}, time.monotonic() - 60.0)
+            ctx = body._ctx(time.monotonic())
+            self.assertNotIn("fc", ctx)
+            self.assertNotIn("signing", ctx)
+            self.assertNotIn("gps", ctx)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)

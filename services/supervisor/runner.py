@@ -21,6 +21,7 @@ from services.supervisor.bit import run_bit
 EXPECTED = ["capture", "imu", "vio", "vps", "map", "fusion", "fc_bridge", "flight_memory", "recorder", "gcs_status",
             "web_view"]
 WINDOW_S = 2.0
+FC_STALE_S = 2.0               # FC state older than this is no input
 NOMINAL_CAMERA_HZ = 10.0       # SITL camera rate (the truth rate of the simulator)
 NOMINAL_IMU_HZ = 200.0         # IMU rate (sim_imu)
 PARAMS_REQUIRED = {"SIM_GPS1_ENABLE": 0, "GPS1_TYPE": 14, "GPS1_DELAY_MS": 85, "EK3_SRC1_POSZ": 1, "EK3_SRC1_VELZ": 0}
@@ -120,6 +121,10 @@ class SupervisorBody(Service):
         except OSError:
             pass
         ctx["system"] = {"temp_c": self.profile["temp_c"], "power_mode": self.profile["power_mode"]}
+        # FC data older than FC_STALE_S is NO INPUT, not the last value: a stopped companion must not look healthy
+        # (measured 28 Nov 2026: the no-FC fault kept the last heartbeat and passed the link check)
+        if self.fc is not None and now - self.fc[1] > FC_STALE_S:
+            self.fc = None
         if self.fc is not None:
             f, t_rx = self.fc
             fc = {"heartbeat_age_s": f.get("hb_age_s"), "timesync_rtt_ms": f.get("timesync_rtt_ms"),

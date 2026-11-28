@@ -182,10 +182,13 @@ _truth_t = {"t": None}
 
 
 def _gyro_increment(t0, t1):
-    """Body rotation increment from the gyro samples in (t0, t1], bias removed. None if no samples."""
+    """Body rotation increment from the gyro samples in (t0, t1], bias removed. None only if time elapsed but no
+    samples arrived. A duplicate tick (t1 == t0: the same truth sample) elapsed no time: identity, not missing data."""
     seg = [s for s in _imu_buf if t0 < s.t <= t1 + 1e-9]
     while _imu_buf and _imu_buf[0].t <= t1 + 1e-9:
         _imu_buf.pop(0)
+    if t1 <= t0 + 1e-12:
+        return np.eye(3)
     if not seg:
         return None
     return delta_rotation(np.array([s.gyro for s in seg]), 1.0 / RATE_HZ, _bias.bias)

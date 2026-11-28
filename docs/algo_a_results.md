@@ -155,6 +155,19 @@ Run `fcrect_instr_s7` (FC rectification, per-frame, instrumented). Log per tick:
 - REMAINING SYSTEMATIC ERROR: on valid cruise ticks, the per-step error has a bias of (-0.025, -0.026) m, summing to (-41.7, -42.3) m over the route. The direction error median is -24.8 deg, IQR -48.5 to -6.7 deg. This bias is what accumulates into the estimate drift. Its source is not yet isolated; the chained reference (below) removes the per-frame FC attitude difference, which is the first candidate.
 - Chained-reference flight (`fcrect_chained_s7`, rect-mode chained: frame k-1 with its FC attitude, frame k with that attitude times the gyro increment): in progress when this was recorded.
 
+## Chained-reference flight, run 1 (`fcrect_chained_s7`): bias removed, duplicate ticks mishandled
+Result: FAILED gate. 1 EKF failsafe; VPS 4 of 22; disarm 243 s; route index 999.
+- Bias REMOVED: valid cruise steps mean per-step error (E, N) = (+0.0006, -0.0048) m (was (-0.025, -0.026) m). Summed error (+0.8, -7.2) m (was (-41.7, -42.3) m). Pooled scale 1.007. Direction error median -0.7 deg, IQR -5.8 to +5.1 deg (was median -24.8 deg, IQR -48.5 to -6.7 deg). The chained reference does what it was designed to do.
+- Problem found: 1023 of 2844 ticks were invalid. 895 were NO_IMU: duplicate ticks (the same truth sample, zero elapsed time) were treated as missing gyro data. Zero elapsed time means zero rotation; these are not missing data. 108 FEATURES_LOW, 20 NO_VALID_CROP.
+- Fix applied (count-checked): an interval with zero elapsed time returns the identity rotation. Run 2 (`fcrect_chained2_s7`) is the rerun with this fix.
+
+## Chained-reference flight, run 2 (`fcrect_chained2_s7`, duplicate-tick fix): NOT PASSED
+Result: FAILED gate. 1 EKF failsafe; VPS 1 of 22 accepted; estimate error 7.3 m at 100 s, 10.0 m at 150 s, 17.1 m at 200 s; in-band sigma median 1.47 m; disarm 243 s; route index 999.
+- Ticks: valid 1817, zero 693 (duplicate ticks, now correctly zero), invalid 183 (FEATURES_LOW 137, NO_VALID_CROP 23). The duplicate-tick fix removed the NO_IMU problem.
+- Cruise VIO: valid steps 1483; mean per-step error (E, N) = (-0.0047, +0.0046) m; summed (-7.0, +6.9) m; pooled scale 0.989. Direction bias is much reduced versus the per-frame design (summed error was about -42 m each way).
+- Reading: the VIO is now close to unbiased in scale and direction, but the residual summed error (about 10 m by the end of the route) is still larger than the claimed sigma (1.5 m). The VPS gate then correctly rejects the fixes (error/sigma about 10). The residual per-step bias, pointing south-west to north-east, is not yet explained: candidates are a residual gyro bias after the static estimate, the chained increment's first-order integration, or the FC attitude used for the reference.
+- Status: A5 is NOT adopted. The chained reference removes the large bias, but the gate needs the residual ~10 m of drift removed. Recorded as an open item.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

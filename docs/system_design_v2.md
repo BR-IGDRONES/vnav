@@ -218,6 +218,11 @@ CAMERA_FROZEN; VIO turns that into a failed sample with the same reason, so VIO 
 calibrated on the Jetson camera (OV9281 and AR0234). Known limit: the check tells a frozen camera from a static scene only because sensor noise makes
 consecutive frames differ. A camera with no noise (a synthetic or processed feed) would look frozen while the vehicle hovers.
 Real sensors have noise; the simulator adds it. Calibrate the threshold on the Jetson camera.
+**Motion gate (added 28 Nov, as specified).** The frozen flag counts only while the FC reports horizontal motion above 1 m/s
+(`horiz_speed_mps` from the FC's GLOBAL_POSITION_INT, carried in FcState). An unknown speed counts as moving. The first version
+had no motion gate and raised CAMERA_FROZEN on the still simulated scene (the simulator adds no sensor noise), which is a
+false alarm; the motion gate removes it. Measured: split freeze flight gate6-fault-freeze, frozen frames 211.8 to 259.9 s (fault
+window 200 to 260 s), zero VIO valid samples during them, truth criteria pass (3.0 m, 3.1 m, 0 violations).
 
 ## 11. Truth-based criteria and the protection-level bound (28 Nov 2026)
 **Truth criteria (SR-42).** Pass criteria include: C1 max estimate error vs truth 25 m; C2 max route deviation 25 m; C3 zero

@@ -386,3 +386,11 @@ Camera December 2025 (S2C_43RGM_20251224), map May 2026 (S2A_43RGM_20260515), bo
 - 1 km: **VPS correctly OFF (out of band)**: 0 fixes accepted of 861 attempts (the 2.8 mm band is about 146 to 467 m AGL). The truth criteria pass on the VIO-only estimate: C1 7.0 m, C2 22.1 m, C3 0. The run is not a nominal PASS: 1 EKF failsafe message (expected without the VPS) and `passed` False under the nominal rule.
 - 3 km with the default band (wrong run, stopped by name; not a result): the band was not set for 10 m/px, so the VPS was off by construction.
 - 3 km with the band set to 2,900 to 9,300 m (`sentinel2-3km-b`): **FAIL**. The harness reports "takeoff did not reach cruise (max AGL 1,092.7 m)": the climb stopped at about 1.1 km of the 3 km cruise. The truth criteria on the flight that did run: C1 6.4 m, C2 37.4 m (fails the 25 m limit), C3 0. The climb limit for a 10 m/px band at 3 km is not yet explained; not fixed in this update.
+
+**Camera-freeze fault (SR-41, F23), split flight `gate6-fault-freeze`:** fault window 200 to 260 s (simulated), motion gate 1 m/s.
+Frozen frames flagged 211.8 to 259.9 s; none outside the window; VIO produced zero valid samples during them and no valid
+zero-motion sample. Director: route complete, 0 EKF failsafes; truth criteria 3.0 m / 3.1 m / 0 violations (PASS). The flagging
+starts about 12 s after the fault starts: the first frames of the freeze are not flagged until the detector has five identical
+frames while the speed is above 1 m/s (not investigated further; the VIO was not valid during the window in any case).
+Earlier run `gate5-fault-freeze` (not a gate record): without the motion gate it flagged 14 to 100 s on the still ground scene
+(false alarm), and its director truth check read the wrong folder (fixed). Both are fixed on v2.

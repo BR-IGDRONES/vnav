@@ -396,7 +396,10 @@ Truth criteria (flight portion): max error 5.36 m, max route deviation 11.2 m, p
 Landing: the vehicle stayed in Land mode without disarming (landed state "in air"), the run stopped by name at about 1,790 s. This is Session 1's open landing issue, noted, not chased.
 Follow-up (not yet done): online monitoring of the boresight residual during GPS-denied flight.
 
-- A7 final (`a7_final_s7`, the implemented fixes on the repaired path): see the next line.
+### A7 flight: KEPT
+A7 final (`a7_final_s7`, error-model VIO chain, repaired untilted path, seed 7): implemented fixes: VPS priority (memory only where the harness gives no VPS fix, below the 145.8 m band), at most one memory fix per keyframe per 5 s, keyframe sigma attached to every keyframe and every memory fix, schedule keyframes every 35 m of estimated travel from 60 m AGL (27 stored), memory reach 300 m.
+Gate: (a) descent uses memory: 16 of 23 accepted memory fixes occur during the descent below the band (from 316 s); (b) every accepted memory fix checked against truth: median 0.99 m, p90 2.00 m, max 2.29 m; (c) zero EKF failsafes (harness, dataflash); (d) truth criteria: max error 1.86 m, max route deviation 5.39 m, PASS; (e) protection-level violations 0. VPS 201 of 201 accepted (the regression is gone). Disarm 430 s.
+Caveat: all accepted memory fixes used keyframe 0 (the take-off keyframe); the 26 later keyframes were stored but not used. The memory is therefore a take-off-anchored correction in this flight; using the later keyframes is a follow-up.
 
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).

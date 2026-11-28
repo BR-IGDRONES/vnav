@@ -93,3 +93,12 @@ Rule for v2: no design decision that depends on a component may rest on a licenc
 | LighterGlue weights (`xfeat-lighterglue.pt`) | Same repository, Apache-2.0 code; no separate weight licence. PARTIAL. | As XFeat. |
 
 Nothing in this section is a licence conclusion. It records that the weight licence is not stated in the sources read. The export tools (`fabio-sim/LightGlue-ONNX`, Apache-2.0) are not shipped in the product; the graphs are.
+
+## 10. Sentinel-2 L2A via the public Earth Search STAC (real-imagery test, 28 Nov 2026)
+
+- Source: Earth Search (Element 84) STAC at `earth-search.aws.element84.com/v1`, collection `sentinel-2-l2a`, Cloud-Optimised GeoTIFFs on AWS Open Data, anonymous HTTPS. No account is used.
+- Data: Copernicus Sentinel-2 L2A. The same licence as section 6 applies: free, full and open access, reproduction, distribution, adaptation, no non-commercial clause (Commission legal notice, VERIFIED). Earth Search is a mirror of the same products, not a different licence.
+- Attribution required in every product, map package and publication that uses these data: **"Copernicus Sentinel data [Year]"**, and **"Contains modified Copernicus Sentinel data [Year]"** because the AOI was cropped and converted to 8-bit grayscale. Years: 2025 (scene S2C_43RGM_20251224_0_L2A), 2026 (scene S2A_43RGM_20260515_1_L2A).
+- Scenes used: S2C_43RGM_20251224_0_L2A (cloud cover 0.06 %, 24 Dec 2025) and S2A_43RGM_20260515_1_L2A (cloud 0.03 %, 15 May 2026), tile 43RGM, UTM 43N.
+- Data stays outside git: `/srv/victim/data/sentinel2/`. The download script (`tools/matchers/real/fetch_sentinel2.py`) writes `manifest.json` with the sha256 of every file and the source href of each band.
+- Status: VERIFIED for the Sentinel-2 product (section 6). The Earth Search endpoint itself is a third-party mirror: the terms above rest on the Copernicus data licence, not on the mirror's terms. Recorded as such.

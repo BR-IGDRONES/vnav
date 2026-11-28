@@ -129,11 +129,31 @@ Findings from the rerun:
 - XFeat has the largest error under motion blur (p95 1.23 m, max 1.47 m). ALIKED's blur error is 0.79 m p95, SIFT's 0.33 m. Blur is a weak point of both learned matchers.
 - Zero wrong fixes in every condition, for all three backends. Still only on the synthetic set.
 
-## A3.5 Real satellite imagery, two dates: BLOCKED (needs your input)
+## A3.5 Real satellite imagery, two dates, simulated viewpoint
 
-Planned test (operator instruction, 28 Nov 2026): Sentinel-2 L2A imagery of the same area in India on two dates in different seasons (licence VERIFIED in docs/licences.md section 6: free, with the "Copernicus Sentinel data [Year]" notice). Queries at the 3 km and 6 km bands are rendered from one date and matched against the map from the other date, for every backend. Labelled **real satellite imagery, two dates, simulated viewpoint**.
+Label: **real satellite imagery, two dates, simulated viewpoint.** Data: Copernicus Sentinel-2 L2A, tile 43RGM, Greater Noida AOI (about 9.6 x 10.2 km, 10 m), from the public Earth Search STAC (no account; licence and attribution in `docs/licences.md` section 10). Query: **S2C_43RGM_20251224_0_L2A** (24 Dec 2025, cloud 0.06 %). Map: **S2A_43RGM_20260515_1_L2A** (15 May 2026, cloud 0.03 %). Fetch and checksums: `tools/matchers/real/fetch_sentinel2.py` (manifest outside git). Test: `tools/matchers/real/real_imagery_test.py`. Raw: `docs/evidence/algo_b_real_imagery.json`.
 
-**Status: blocked.** Sentinel-2 downloads from the Copernicus Data Space need a personal account and token. None is configured for this session, and I did not search for one: an attempt to look for stored credentials in the config and key folders was refused by the permission check, and I have stopped that line. Needed from you: an access token for the Copernicus Data Space (or an approved place to store it outside git), and the area of interest (a bounding box) with the two dates. I will then write the download script with checksums (data kept out of git) and run the test.
+Simulated viewpoint: the query is a nadir footprint of the December scene for the camera profile (640 x 400 px, f = 933.3 px) at AGL 3 km or 6 km (footprint about 2.0 x 1.3 km and 4.1 x 2.6 km), with the 1.5 deg boresight shift and lighting gain 0.9 / offset 5. The map is a window of the May scene around a prior 60 m (1 sigma) from the truth, clipped at the AOI edge. Truth = view centre. Wrong-place pairs: a May window whose extent does not overlap the query footprint (only 15-20 found per band; the AOI is small).
+
+Control (same scene for query and map, December, 10 trials per band): error median 0.15 m (3 km) and 0.12 m (6 km), max 0.52 m. This checks the geometry; the convention bug found on the way (0.5 px) is fixed.
+
+| Band | Backend | Accept rate | Error median / p95 / max (m) | Wrong fixes (> 5 m) | Wrong fixes (> 20 m, two map px) | Wrong-place false accepts | Time median / p95 (ms, VPS CPU ONNX) |
+|---|---|---|---|---|---|---|---|
+| 3 km | SIFT | 11/20 (0.55) | 3.89 / 6.03 / 6.43 | 4 | 0 | 0/20 | 33 / 41 |
+| 3 km | ALIKED+LightGlue | 20/20 (1.00) | 4.31 / 14.19 / 15.86 | 4 | 0 | 0/20 | 1545 / 1616 |
+| 3 km | XFeat+LighterGlue | 19/20 (0.95) | 5.02 / 11.73 / 21.25 | 10 | 1 | 0/20 | 227 / 254 |
+| 6 km | SIFT | 20/20 (1.00) | 4.68 / 5.24 / 7.58 | 4 | 0 | 0/15 | 128 / 145 |
+| 6 km | ALIKED+LightGlue | 20/20 (1.00) | 5.78 / 7.66 / 7.88 | 16 | 0 | 0/15 | 1510 / 1552 |
+| 6 km | XFeat+LighterGlue | 19/20 (0.95) | 8.97 / 14.24 / 23.67 | 17 | 1 | 0/15 | 233 / 256 |
+
+Reading the table:
+- **The fixes are 4-9 m off, not wrong places.** The 5 m threshold is half a map pixel at 10 m. Against two map pixels (20 m), only XFeat has one fix over the line in each band. The 5 m column is shown because it was the threshold agreed for the synthetic set; it is not a meaningful wrong-fix limit on a 10 m map.
+- **The 4-9 m error has two sources.** (a) The Sentinel-2 scenes are offset from each other by about 0.3 px (3 m) in column, measured by the controls in the dec-to-may pair (the same-scene control is 0.1 m). (b) Season change moves the content the matchers lock onto. These two are not separated by this test.
+- **Acceptance is good for the learned matchers** (95-100 %). SIFT fails 45 % at 3 km, where the footprint is smallest and the features are fewer, and is perfect at 6 km.
+- **Zero false accepts** on the wrong-place pairs, all backends, both bands (small sample: 15-20 pairs).
+- Timing is VPS CPU, ONNX Runtime, not the Jetson.
+
+Limits: one tile, one date pair, one area. The AOI leaves little room for wrong-place pairs at 6 km. The result is one real case, not a rate.
 
 ## Matcher choice: not made
 

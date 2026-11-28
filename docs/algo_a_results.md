@@ -337,6 +337,11 @@ Result: EKF failsafe 1; VPS 17 of 80 accepted (baseline 201 of 201: the memory c
 Memory: 473 decisions, all accepted, from keyframes 0 and 9; accepted fixes between 72 and 266 s. Each checked against truth: median error 1.74 m, p90 9.5 m, max 14.7 m. So the memory engaged below the VPS band, but some accepted fixes were up to 14.7 m from truth: the consistency gate is not strict enough for these fixes.
 Verdict: NOT KEPT. The memory works in principle (matches and fixes) but the gate accepts fixes that are wrong by up to 15 m, and it lowers the VPS acceptance. Open items: tighter consistency gate for memory fixes, and the cause of the VPS acceptance drop.
 
+### A1 flight gate, error-model chain (`a1_bore_s7`): NOT PASSED, no result
+Setup: harness boresight mode uncalibrated (no assumed 0.2 deg calibration), online boresight (offset form, atan(mean VPS-fix offset / AGL)), error-model VIO, seed 7.
+Result: the flight did not finish. From landing the autopilot stayed in Land mode with landed state "in air" and did not disarm; the run was stopped by name at about 1,790 s of sim time (about 30,000 ticks, against about 5,000 for a normal flight). No result.json was written, and the boresight history was held only in the wrapper's memory, so there is no convergence measurement for this run. The boresight is NOT established by this flight.
+Open: (a) the landing and disarm behaviour in this run (the EKF or the landing logic did not complete), (b) persist the boresight history to disk during the run, so a stopped run still gives its convergence record.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

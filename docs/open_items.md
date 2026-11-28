@@ -100,3 +100,16 @@ Compared: `ref-defaults-s7` (passes: GPS sent, disarm at 430 s) and `bisect2-sho
 
 ## K. A7 memory product path (28 Nov 2026, item 3)
 - Wired behind VNAV_MEMORY_FIX (OFF by default). Flight `a7-memory-on-s7`: fails the truth criteria (397 PL violations; memory fixes median 12.9 m off, mostly north). Cause not yet found (attitude convention in the rectification, or the keyframe position). Owner: Session 2 with Session 1. Phase: SIM. Evidence: phase2_gate.md Update for A7.
+
+## L. Found in this round (28 Nov 2026)
+- Fusion restarted in the air sent a wrong position (138 m off, 6 m protection level). Fixed: no GPS_INPUT until the first accepted fix,
+  no tick before the first FC state (`tests/test_v2_restart_in_air.py`). Verified: zero published PL violations (gate12). Open: the
+  internal estimate stays 144 m off while held (no fix below the VPS band in the descent); a restart-recovery design is open.
+- Flight-memory and recorder restarts: route deviation 29 m (criterion 25 m); VPS restart: route 12 m and 1 EKF failsafe. Recorded as found.
+- Item 4 (fault injections for the 22 failure rows SR-15 to SR-36): NOT done in full. Done: the four restarts (VPS, flight_memory,
+  recorder, fusion) above. The split harness has injection options for camera, IMU, map route, parameter, FC link, service, signing,
+  second client, GPS, and freeze; a row-by-row run is the next job. Rows needing hardware (Jetson or field): F8 Jetson reboot, F10
+  FC reboot in flight, F11 clock jump on the real clock, F12 rangefinder, F14 thermal, plus the real-sensor rows.
+- Item 6 (field recording mode and guides): NOT done. The recorder for raw frames, IMU at 200 Hz, GPS, rangefinder and FC dataflash
+  time sync is not written; the two guides are not written. Owner: Session 1 next round; phase FIELD (SITL test of the recorder SIM).
+- Item 3 (A7 memory): wired, OFF by default, the flight fails the truth criteria (see the A7 record).

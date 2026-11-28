@@ -54,6 +54,8 @@ class TestFusion(unittest.TestCase):
         feed = Feed()
         f.attach(feed)
         for i in range(20):
+            if i == 0:
+                feed.inbox.append({"type": "FcState", "agl_m": 0.2})   # a normal start: on the ground, before any tick
             feed.inbox.append({"type": "VioSample", "t_s": 0.1 * (i + 1), "ok": True, "de_m": 0.3, "dn_m": 0.0})
         f.step(0)
         fused = [b for t, b in feed.out if t == "FusedState"]
@@ -66,7 +68,8 @@ class TestFusion(unittest.TestCase):
         f = FusionBody()
         feed = Feed()
         f.attach(feed)
-        feed.inbox = [{"type": "VioSample", "t_s": 1.0, "ok": True, "de_m": 0.0, "dn_m": 0.0},
+        feed.inbox = [{"type": "FcState", "agl_m": 0.2},
+                      {"type": "VioSample", "t_s": 1.0, "ok": True, "de_m": 0.0, "dn_m": 0.0},
                       {"type": "VioSample", "t_s": 0.5, "ok": True, "de_m": 0.0, "dn_m": 0.0}]
         f.step(0)
         self.assertEqual(len([1 for t, _ in feed.out if t == "FusedState"]), 1)

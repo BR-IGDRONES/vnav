@@ -28,6 +28,7 @@ class FusionBody(Service):
                              boresight_unc_deg=boresight_unc_deg)
         self.pending_fix = None
         self.pending_memory = None
+        self._agl_checked = False
         self.agl_m = None
         self.last_t = None
         self.ticks = 0
@@ -41,11 +42,18 @@ class FusionBody(Service):
             t = m.get("type")
             if t == "FcState" and m.get("agl_m") is not None:
                 self.agl_m = float(m["agl_m"])
+                if not self._agl_checked:
+                    # started in the air (a restart): the estimate would start at the take-off point; send nothing until a fix
+                    self._agl_checked = True
+                    if self.agl_m > 10.0:
+                        self.pipe.require_fix = True
             elif t == "VpsFix" and m.get("accepted"):
                 self.pending_fix = (float(m["east_m"]), float(m["north_m"]), float(m["sigma_m"]), float(m.get("bias_m", 0.0)))
             elif t == "MemoryFix" and m.get("accepted"):
                 self.pending_memory = (float(m["east"]), float(m["north"]), float(m["kf_sigma"]), float(m["match_sigma"]))
             elif t == "VioSample":
+                if not self._agl_checked:
+                    continue                       # no tick before the first FC state: a restart in the air must be known first
                 ts = float(m["t_s"])
                 if self.last_t is not None and ts <= self.last_t:
                     continue                       # out of order or repeated: never tick backwards

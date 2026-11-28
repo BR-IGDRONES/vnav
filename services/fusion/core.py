@@ -33,6 +33,9 @@ class FusionParams:
     max_step_m: float = 2.5                 # output rate limit per update (target, A6; S-2 fails it)
     scale_sd_frac: float = 0.01             # coast drift: VIO scale uncertainty (demo-v4 filter prior 1 %, D-017)
     heading_sd_deg: float = 1.5             # coast drift: VIO heading uncertainty (demo-v4 filter prior 1.5 deg, D-017)
+    lag_protection: bool = False            # algo-a: sigma and protection level cover the smoothing lag. OFF = v2 behaviour
+    coast_corr_frac: float = 0.0            # SYSTEMATIC VIO error per metre travelled (image VIO). 0 = legacy behaviour
+    coast_unknown_sd_m: float = 0.0         # per lost-VIO tick: unknown motion (vehicle moves, VIO gives none). 0 = legacy
     seed: int = 0
 
 
@@ -58,6 +61,7 @@ class ParticleFilter:
         self.parts = self.rng.normal(0.0, 1.0, (self.n, 2)) * init_sigma_m + np.array(init_en, float)
         self.w = np.full(self.n, 1.0 / self.n)
         self.nonfinite = False
+        self.corr_D = 0.0                   # distance travelled since the last accepted fix (systematic VIO error)
 
     def predict(self, dE: float, dN: float, stationary: bool = False) -> None:
         if not (math.isfinite(dE) and math.isfinite(dN)):
@@ -68,11 +72,22 @@ class ParticleFilter:
         # spread the estimate over a long wait on the ground (observed 1.8 m to 3.7 m in 240 s, run 21)
         if stationary:
             sd = 0.005
+            sd_corr = 0.0
         else:
             # coast drift: scale error x distance, heading error x distance, and the floor, added in quadrature
             hd = math.radians(self.p.heading_sd_deg)
             sd = math.sqrt((self.p.sigma_per_m * d) ** 2 + (self.p.scale_sd_frac * d) ** 2 + (hd * d) ** 2) + self.p.floor_m
-        self.parts += np.array([dE, dN]) + self.rng.normal(0.0, sd, self.parts.shape)
+            # systematic (correlated) VIO error: the error grows with the distance travelled, so the per-tick variance
+            # is the increment of (frac * D)^2. The increments telescope to (frac * D)^2 since the last fix.
+            D_old = self.corr_D
+            self.corr_D += d
+            sd_corr = self.p.coast_corr_frac * math.sqrt(max(self.corr_D ** 2 - D_old ** 2, 0.0))
+        self.parts += np.array([dE, dN]) + self.rng.normal(0.0, math.sqrt(sd ** 2 + sd_corr ** 2), self.parts.shape)
+
+    def diffuse(self, sd: float) -> None:
+        """Unknown motion over a tick with no VIO sample: each particle gets independent spread sd (metres)."""
+        if sd > 0:
+            self.parts += self.rng.normal(0.0, sd, self.parts.shape)
 
     def mean_cov(self):
         m = np.average(self.parts, axis=0, weights=self.w)
@@ -241,6 +256,8 @@ class Fusion:
         self._hb_weights: list[float] = []
 
     def predict(self, dE: float, dN: float, vio_ok: bool = True, stationary: bool = False) -> None:
+        if not vio_ok and not stationary and self.p.coast_unknown_sd_m > 0:
+            self.pf.diffuse(self.p.coast_unknown_sd_m)     # the vehicle may have moved while VIO gave nothing
         if math.isfinite(dE) and math.isfinite(dN):
             self._vio_sum = (self._vio_sum[0] + dE, self._vio_sum[1] + dN)
             c, s_ = math.cos(-self.heading_bias_rad), math.sin(-self.heading_bias_rad)
@@ -291,6 +308,7 @@ class Fusion:
             self._learn_heading(fE, fN)
             self.t_last_fix = now
             self.coast_dist = 0.0
+            self.pf.corr_D = 0.0
         self.last_fix_reason = r
         return r
 
@@ -334,7 +352,15 @@ class Fusion:
             reason_out = self.held_reason if self.held_reason != "NONE" else reason
             self.held_reason = reason_out
         e, n = (float(m[0]), float(m[1])) if not self.pf.nonfinite else (float("nan"), float("nan"))
+        remaining = 0.0
         if math.isfinite(e) and math.isfinite(n):
+            e_f, n_f = e, n
             e, n = self.smoother.step(e, n)
+            # the published position lags the filter mean while a correction is being blended in: the reported sigma and
+            # protection level must cover the part not yet applied (design rule: smoothness)
+            remaining = math.hypot(e_f - e, n_f - n)
+            if remaining > 0 and self.p.lag_protection:
+                sig = math.hypot(sig, remaining)
+                pl = max(pl, self.p.hpl_k * sig)
         return Estimate(e, n, sig, tuple(float(x) for x in cov.ravel()), self.pf.neff(), pl, name,
                         reason_out)

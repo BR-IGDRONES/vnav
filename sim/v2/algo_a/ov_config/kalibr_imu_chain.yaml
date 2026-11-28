@@ -1,0 +1,37 @@
+%YAML:1.0
+# SESSION 2 (algo-a): noise model of the SIMULATED IMU (sim/v2/algo_a/imu_sim.py, stated). SYNTHETIC, not a sensor.
+# The noise densities are the simulator's own stated values; the bias diffusions are the simulator's stated values too.
+imu0:
+  T_i_b:
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0, 0.0]
+    - [0.0, 0.0, 1.0, 0.0]
+    - [0.0, 0.0, 0.0, 1.0]
+  accelerometer_noise_density: 2.0000e-2  # m/s^2/sqrt(Hz): imu_sim ND_A = 0.02
+  accelerometer_random_walk: 1.0000e-4    # m/s^3/sqrt(Hz): assumed (imu_sim keeps the accel bias constant)
+  gyroscope_noise_density: 3.5000e-4      # rad/s/sqrt(Hz): imu_sim ND_G = 3.5e-4
+  gyroscope_random_walk: 1.0000e-5        # rad/s^2/sqrt(Hz): imu_sim BIAS_G_RW = 1e-5
+  rostopic: /imu0
+  time_offset: 0.0
+  update_rate: 200.0
+  model: "kalibr"
+  Tw:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
+  R_IMUtoGYRO:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
+  Ta:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
+  R_IMUtoACC:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
+  Tg:
+    - [ 0.0, 0.0, 0.0 ]
+    - [ 0.0, 0.0, 0.0 ]
+    - [ 0.0, 0.0, 0.0 ]

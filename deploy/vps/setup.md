@@ -124,6 +124,21 @@ Test notes from the first run: the EKF check failed in the first attempt because
 
 ArduPilot's prerequisites script appended `source /srv/victim/venv-ardupilot/bin/activate` to `/srv/victim/.profile`, so every login shell activated that venv. The operator asked for it to be removed. The line was removed (backup kept as `/srv/victim/.profile.bak-before-ardupilot-activate-removal`). Nothing depends on it: all project commands call their venv by full path (`/srv/victim/venvs/vnav2/bin/python`, `/srv/victim/venvs/ardupilot-build/bin`).
 
+## Session 2 (algo-a) additions (28 Nov 2026)
+
+Appended by Session 2 (algorithms A). Nothing above this line was edited.
+
+- **gtsam 4.2.2** installed into the VPS venv `/srv/victim/venvs/vnav2` with `pip install "gtsam==4.2.2"`. Verified: `import gtsam` works (`gtsam/__init__.py` under `venvs/vnav2/lib/python3.12/site-packages`). Used by the A6 factor-graph work. Not in `requirements-lock.txt` yet: add it there when A6 is adopted.
+- **OpenVINS**: no checkout found on this VPS (`/srv/victim/OpenVINS` absent). Build not attempted yet; see docs/algo_a_results.md for the 30-minute time-box decision.
+
+### Session 2 (algo-a): OpenVINS build plan on the VPS (28 Nov 2026, NOT YET INSTALLED)
+- Source: github.com/rpng/open_vins at commit 6948812 (upstream master, the commit that builds against Ceres 2.2). Cloned to `/srv/victim/OpenVINS`, outside the repository. Licence GPLv3: internal development only; product VIO remains our own filter (planned).
+- Apt packages needed (NOT installed; need sudo and owner approval): libeigen3-dev, libceres-dev (2.2), libboost-dev, libboost-filesystem-dev, libboost-system-dev, libsuitesparse-dev, libgoogle-glog-dev, libgflags-dev, libopencv-dev (OpenCV 4.x C++ headers). These are the same packages the Jetson build used (docs/openvins_install_record.md section 1), plus libopencv-dev for the C++ headers.
+- Build (after approval): `cmake .. -DCMAKE_BUILD_TYPE=Release -DENABLE_ROS=OFF -DENABLE_ARUCO_TAGS=OFF` then `nice -n 10 make -j2 run_simulation`.
+- Installed (28 Nov 2026, owner approved, `sudo apt-get install -y --no-install-recommends`): libeigen3-dev 3.4.0-4build0.1; libceres-dev 2.2.0+dfsg-4.1ubuntu2; libboost-dev / libboost-filesystem-dev / libboost-system-dev 1.83.0.1ubuntu2; libsuitesparse-dev 1:7.6.1+dfsg-1build1; libgoogle-glog-dev 0.6.0-2.1build1; libgflags-dev 2.2.2-2build1; libopencv-dev 4.6.0+dfsg-13.1ubuntu1 (note: the Jetson used OpenCV 4.8; this VPS has 4.6, a difference to record).
+- Added (28 Nov 2026, owner approved): libboost-thread-dev 1.83.0.1ubuntu2; libboost-date-time-dev 1.83.0.1ubuntu2 (both needed by the pinned OpenVINS CMake). Configure then succeeds: `cmake .. -DCMAKE_BUILD_TYPE=Release -DENABLE_ROS=OFF -DENABLE_ARUCO_TAGS=OFF` in `/srv/victim/OpenVINS/ov_msckf/build`.
+- Build (ov_msckf_lib, nice -n 10, make -j2): started 28 Nov 2026; log `/srv/victim/OpenVINS/build_lib.log`. Earlier status (superseded): cmake configure in `/srv/victim/OpenVINS/ov_msckf/build` (flags as above) FAILS: `find_package(Boost COMPONENTS system filesystem thread date_time)` needs the Boost `thread` and `date_time` components, which are not among the nine approved packages (`libboost-thread-dev`, `libboost-date-time-dev`). Waiting for owner approval to install these two; nothing else installed. Make not started.
+
 ## 9. Learned matchers (Session 3, algo-b, 28 Nov 2026)
 
 Runtime (VPS) venv `/srv/victim/venvs/vnav2` is unchanged: ONNX Runtime 1.20.1 (MIT, verified from installed metadata),

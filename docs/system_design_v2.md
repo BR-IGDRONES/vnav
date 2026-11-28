@@ -195,8 +195,10 @@ check runs on the accepted in-band fixes during the climb, before the route begi
 `TAKEOFF_N_FIXES` (5) accepted fixes against the take-off point. The limit is 3 sigma of the expected fix accuracy
 (`takeoff_limit_m`: map pixel size, boresight residual times AGL, the fix's sigma), never below `TAKEOFF_LIMIT_M` (10 m). At 160 m
 with a 0.5 m map the limit is the 10 m floor (the reference is unchanged); at 3.3 km on a 10 m map it is about 45 m (a fixed 10 m
-limit refused every fix there). Until the decision the fixes are withheld (PENDING). A persistent disagreement sets `MAP_OFFSET`;
-one bad fix cannot decide it. A 30 m map shift is caught at 160 m; at 3 km it is inside the expected accuracy and is NOT caught
+limit refused every fix there). Until the decision the fixes are USED (PENDING, the verification gate already passed): withholding them made the
+estimate drift on VIO alone and the later fixes followed the drift, so the check then refused a correct map (flight
+merge-b-final2-nominal-s7). The cost: up to five fixes can reach the estimate before the decision; a MAP_OFFSET then refuses all
+later fixes. A persistent disagreement sets `MAP_OFFSET`; one bad fix cannot decide it. A 30 m map shift is caught at 160 m; at 3 km it is inside the expected accuracy and is NOT caught
 by this check (stated limit: the continuous GNSS comparison, SR-38, is the defence there and is not wired). Code: `services/vps/georef.py` (`GeorefCheck.takeoff`),
 `services/vps/runner.py`, `sim/v2/live.py` (reference harness, same check). Test: `tests/test_v2_georef.py`; split flight with a
 30 m map shift (`sim/v2/split/make_map_package.py --shift-e 30`): fixes refused, GPS_INPUT stops, FC LAND ~8 s after the stop.

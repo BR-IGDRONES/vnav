@@ -50,3 +50,10 @@ Listed here so the package list matches the test list: camera capture (OV9281 an
 - No `apt upgrade`, `apt full-upgrade`, `apt dist-upgrade`, `do-release-upgrade`, `apt-mark unhold`, firmware flash, Jetson-IO change, or edit of `/boot/extlinux/extlinux.conf` (`CLAUDE.md`, configuration lock).
 - Check the installed version first. Check JetPack 7.2.1 / Ubuntu 24.04 compatibility. Show the exact command. Wait for approval.
 - The VPS may not stand in for a Jetson check. Packages are checked on the Jetson.
+
+## Session 2 (algo-a) additions (28 Nov 2026)
+
+Appended by Session 2 (algorithms A). Nothing above this line was edited.
+
+- **gtsam 4.2.2** (Python wheel, `pip install gtsam==4.2.2`): needed for the A6 factor graph if adopted. Jetson install NOT checked: check the aarch64 wheel exists for Python 3.12 on JetPack 7.2.1 / Ubuntu 24.04 before adopting. Not installed on the Jetson.
+- **OpenVINS** (optional, development comparison only, GPLv3, not in the product): needs Ceres and Eigen; not yet built.

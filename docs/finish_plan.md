@@ -138,3 +138,13 @@ instructions still needs the [S1] tag.
   v2 as OPTIONAL components. SIFT is still the default (tests/test_v2_default_matcher.py). A PyTorch test skips with a stated
   reason in this environment.
 - Session 2's pipeline change (algo-a) is NOT merged yet: it is reviewed when algo-a reports KEPT (see below).
+
+## For Session 3 (algo-b): harness options on v2 (28 Nov 2026)
+- sim/v2/live.py now takes: `--world raster --world-camera-npy --world-camera-grid [--world-map-npy --world-map-grid]
+  [--world-takeoff-utm x,y]` (real imagery; the take-off point defaults to the AOI centre), `--camera-profile` (ov9281-2p8 is the
+  default; ar0234-6/12/25 need `--vps-band-min` and `--vps-band-max`), `--map-pixel-m` (synthetic world; default 0.5), and
+  `--climb-timeout-s` / `--climb-timeout-scaled` (climb limit). Defaults reproduce the reference; the result file records the
+  world, profile, focal length, map pixel size and VPS band.
+- The take-off georeference check (SR-11) is in the reference harness as well: after a failed first fix every later fix is
+  refused, and the estimate coasts into the integrity rule.
+- Your Sentinel-2 scenes: sim/v2/world_raster.py (RasterWorld). Its take-off point is inside the AOI by default.

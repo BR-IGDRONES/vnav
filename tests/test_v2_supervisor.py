@@ -51,7 +51,7 @@ def healthy_bus(now_msgs=None):
         msgs.append({"type": "ImuState", "usable": True, "reason": "NONE"})
     msgs.append({"type": "MapState", "ok": True, "package_id": "p"})
     msgs.append({"type": "FcState", "gps_fix_type": 3, "gps_sats": 10, "sent_fix_type": 3, "sent_sats": 10,
-                 "signed_ack": True, "hb_age_s": 0.1, "timesync_rtt_ms": 4.0, "agl_m": 0.0,
+                 "signed_ack_probe": True, "hb_age_s": 0.1, "timesync_rtt_ms": 4.0, "agl_m": 0.0,
                  "params": {"SIM_GPS1_ENABLE": 0, "GPS1_TYPE": 14, "GPS1_DELAY_MS": 85, "EK3_SRC1_POSZ": 1,
                             "EK3_SRC1_VELZ": 0}})
     return msgs
@@ -59,6 +59,7 @@ def healthy_bus(now_msgs=None):
 
 class TestSupervisorBit(unittest.TestCase):
     def setUp(self):
+        os.environ["VNAV_FC_CHANNEL"] = "1"            # the companion on a non-zero channel (TELEM2 / SITL serial 1)
         self.d = tempfile.mkdtemp(prefix="vnav-sup-map-")
         make_package(self.d)
         self.body = SupervisorBody(self.d, KEY, ROUTE, log_dir=self.d, fc_port=None)
@@ -68,6 +69,7 @@ class TestSupervisorBit(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.d, ignore_errors=True)
+        os.environ.pop("VNAV_FC_CHANNEL", None)
 
     def run_once(self, msgs, clients=1):
         import services.supervisor.runner as sr
@@ -103,11 +105,20 @@ class TestSupervisorBit(unittest.TestCase):
         b = self.run_once(healthy_bus(), clients=2)
         self.assertEqual([(f["name"], f["reason"]) for f in b["failed"]], [("single_fc_client", "UNEXPECTED_CLIENT")])
 
+    def test_channel_zero_ack_alone_does_not_satisfy_the_signing_check(self):
+        msgs = healthy_bus()
+        for m in msgs:
+            if m["type"] == "FcState":
+                m.pop("signed_ack_probe", None)
+                m["signed_ack"] = True                 # channel 0 accepts bad signatures: this proves nothing
+        b = self.run_once(msgs)
+        self.assertEqual([(f["name"], f["reason"]) for f in b["failed"]], [("signing_key", "NO_INPUT")])
+
     def test_wrong_signing_key_is_no_go(self):
         msgs = healthy_bus()
         for m in msgs:
             if m["type"] == "FcState":
-                m["signed_ack"] = False
+                m["signed_ack_probe"] = False
         b = self.run_once(msgs)
         self.assertEqual([(f["name"], f["reason"]) for f in b["failed"]], [("signing_key", "KEY_MISMATCH")])
 
@@ -122,3 +133,26 @@ class TestSupervisorBit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestStaleFcState(unittest.TestCase):
+    """Regression (28 Nov 2026, BIT no-FC fault): the last FcState was kept forever, so a stopped fc_bridge still passed the
+    link check. Stale FC data must be NO_INPUT."""
+
+    def test_stale_fc_state_is_no_input_not_the_last_value(self):
+        import tempfile, shutil
+        d = tempfile.mkdtemp(prefix="vnav-sup-stale-")
+        try:
+            make_package(d)
+            body = SupervisorBody(d, KEY, ROUTE, log_dir=d, fc_port=None)
+            body.setup()
+            bus = FakeBus()
+            body.attach(bus)
+            body.fc = ({"hb_age_s": 0.1, "gps_fix_type": 3, "gps_sats": 10, "sent_fix_type": 3, "sent_sats": 10,
+                        "signed_ack": True, "timesync_rtt_ms": 4.0, "params": {}}, time.monotonic() - 60.0)
+            ctx = body._ctx(time.monotonic())
+            self.assertNotIn("fc", ctx)
+            self.assertNotIn("signing", ctx)
+            self.assertNotIn("gps", ctx)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)

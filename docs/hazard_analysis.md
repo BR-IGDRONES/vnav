@@ -78,3 +78,10 @@ Each row: cause, effect, detection, our action, FC action (as in the failure mat
 - Effect: companion and ground station lose the signed link; GPS_INPUT rejected; the pre-flight BIT must refuse arming.
 - Mitigations: controlled ground-only key procedure; BIT key-fingerprint check; alarm on key-change STATUSTEXT; separate
   identities (D-027). Status: procedure to be written in the operator manual (Stage E); lane guard and identity separation done.
+
+## H-SIGN addendum (28 Nov 2026): channel 0 and USB
+- Hazard: a link on channel 0 (USB on the Cube) is accepted unsigned and with bad signatures (4.7.3). A USB cable connected
+  in flight would give an unauthenticated writer to the autopilot.
+- Mitigations: the companion uses a non-zero channel (TELEM2); the BIT refuses arming on channel 0 (CHANNEL_ZERO); USB must not
+  be connected in flight (operator procedure); the signing check runs on a non-zero channel (KEY_MISMATCH).
+- Measured evidence: SITL 28 Nov 2026 (channel 0 acknowledged a command signed with a wrong key; channel 2 did not).

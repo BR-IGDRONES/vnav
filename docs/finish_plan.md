@@ -113,3 +113,28 @@ after they are merged and gated here.
 - Operator procedure (aircraft and SITL): set the parameters, then reboot the flight controller, then wait for the link.
 - Pre-flight BIT must confirm the ACTIVE GPS driver is the MAVLink one (GPS_RAW_INT fix type and satellite count match what
   fc_bridge is sending) before arming is allowed. A mismatch is a named no-go (GPS_DRIVER_WRONG).
+
+## Rule for scripted edits (decided 28 Nov 2026)
+Every scripted text replacement (python or sed used to change code) must assert that it matched EXACTLY the expected number
+of times and fail loudly otherwise. A replacement that matches nothing is a silent no-op, and it was found this way once:
+the flight-link reader never mapped COMMAND_ACK, PARAM_VALUE or TIMESYNC because an earlier replace matched no text.
+After every scripted edit, grep for the new identifier and check the count.
+
+## Message rule (decided 28 Nov 2026)
+A message consisting only of "continue" (or "continue per plan") is accepted without the [S1] tag. Any message that contains
+instructions still needs the [S1] tag.
+
+## Operator procedure additions (28 Nov 2026)
+1. Connect the companion to TELEM2 (a non-zero channel). Do not connect USB in flight.
+2. Provision the signing key once, on the ground, disarmed (sim/v2/split/provision.py equivalent on the aircraft).
+3. Set the source parameters (GPS1_TYPE 14 and the others in docs/system_design_v2.md), reboot the flight controller.
+4. Start the companion; the BIT must read GO (channel, key, single client, GPS driver) before arming is allowed.
+
+## For Session 3 (algo-b): on v2 now (28 Nov 2026)
+- The climb wait is an option in sim/v2/live.py: `--climb-timeout-s SECONDS` (explicit) or `--climb-timeout-scaled` (90 s plus
+  0.5 s per metre of cruise above 100 m). The default is still 90 s, so the reference runs are unchanged. Use the option
+  instead of changing the climb speed.
+- Your matcher backends (ALIKED/XFeat ONNX, TensorRT code marked untested), retrieval, lane-guard and bench tools are merged into
+  v2 as OPTIONAL components. SIFT is still the default (tests/test_v2_default_matcher.py). A PyTorch test skips with a stated
+  reason in this environment.
+- Session 2's pipeline change (algo-a) is NOT merged yet: it is reviewed when algo-a reports KEPT (see below).

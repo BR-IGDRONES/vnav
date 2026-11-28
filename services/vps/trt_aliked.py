@@ -17,7 +17,7 @@ import os
 
 import numpy as np
 
-from services.vps.onnx_aliked import (MODEL_FILES, AlikedLightGlueOnnx, NUM_KP, QUERY_HW, WINDOW_HW)
+from services.vps.onnx_aliked import (MODEL_FILES, AlikedLightGlueOnnx)
 from services.vps.backends import BackendUnavailable
 
 

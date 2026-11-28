@@ -10,6 +10,7 @@ is still checked against its limit.
 from __future__ import annotations
 
 import collections
+import os
 import shutil
 import subprocess
 import time
@@ -21,6 +22,7 @@ from services.supervisor.bit import run_bit
 EXPECTED = ["capture", "imu", "vio", "vps", "map", "fusion", "fc_bridge", "flight_memory", "recorder", "gcs_status",
             "web_view"]
 WINDOW_S = 2.0
+FC_STALE_S = 2.0               # FC state older than this is no input
 NOMINAL_CAMERA_HZ = 10.0       # SITL camera rate (the truth rate of the simulator)
 NOMINAL_IMU_HZ = 200.0         # IMU rate (sim_imu)
 PARAMS_REQUIRED = {"SIM_GPS1_ENABLE": 0, "GPS1_TYPE": 14, "GPS1_DELAY_MS": 85, "EK3_SRC1_POSZ": 1, "EK3_SRC1_VELZ": 0}
@@ -59,6 +61,7 @@ class SupervisorBody(Service):
         self.imus = collections.deque()    # (t_rx, usable, reason)
         self.fc = None
         self.map_ok = False
+        self.takeoff = "PENDING"
         self.route_fraction = None
         self.last_bit = None
 
@@ -94,6 +97,11 @@ class SupervisorBody(Service):
             self.fc = (dict(m), now)
         elif t == "MapState" and m.get("ok"):
             self.map_ok = True
+        elif t == "VpsFix":
+            if m.get("reason") == "MAP_OFFSET":
+                self.takeoff = "MAP_OFFSET"
+            elif m.get("accepted") and self.takeoff == "PENDING":
+                self.takeoff = "OK"
 
     def _ctx(self, now):
         def window(dq):
@@ -113,6 +121,7 @@ class SupervisorBody(Service):
             ctx["imu"] = {"rate_ratio": len(imu) / WINDOW_S / NOMINAL_IMU_HZ,
                           "clock_ok": not any(r == "CLOCK_JUMP" for _, _, r in imu)}
         ctx["calibration"] = {"boresight_unc_deg": self.profile["boresight_unc_deg"]}
+        ctx["map"] = {"takeoff": self.takeoff}
         ctx["dem"] = {"present": bool(self.profile["dem_present"])}
         ctx["route"] = {"matchable_fraction": self.route_fraction}
         try:
@@ -120,6 +129,12 @@ class SupervisorBody(Service):
         except OSError:
             pass
         ctx["system"] = {"temp_c": self.profile["temp_c"], "power_mode": self.profile["power_mode"]}
+        # FC data older than FC_STALE_S is NO INPUT, not the last value: a stopped companion must not look healthy
+        # (measured 28 Nov 2026: the no-FC fault kept the last heartbeat and passed the link check)
+        if self.fc is not None and now - self.fc[1] > FC_STALE_S:
+            self.fc = None
+        ch = os.environ.get("VNAV_FC_CHANNEL")           # 0 = USB (not allowed in flight); missing = no input
+        ctx["link"] = {"channel": int(ch) if ch is not None else None}
         if self.fc is not None:
             f, t_rx = self.fc
             fc = {"heartbeat_age_s": f.get("hb_age_s"), "timesync_rtt_ms": f.get("timesync_rtt_ms"),
@@ -127,7 +142,8 @@ class SupervisorBody(Service):
             if self.fc_port is not None:
                 fc["clients"] = count_clients(self.fc_port)
             ctx["fc"] = fc
-            ctx["signing"] = {"signed_ack": f.get("signed_ack")}
+            # the signing check uses the probe on a non-zero channel only (channel 0 accepts bad signatures)
+            ctx["signing"] = {"signed_ack": f.get("signed_ack_probe")}
             ctx["gps"] = {"fc_fix_type": f.get("gps_fix_type"), "fc_sats": f.get("gps_sats"),
                           "sent_fix_type": f.get("sent_fix_type"), "sent_sats": f.get("sent_sats")}
         ctx["services"] = {n: (self.hb[n][0] if n in self.hb and now - self.hb[n][1] < 3.0 else None)

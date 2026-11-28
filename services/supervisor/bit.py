@@ -127,9 +127,23 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
     sig = _get(ctx, "signing")
     _check(rep, "signing_key", None if sig is None else sig.get("signed_ack"),
            lambda ok: ok is True, "KEY_MISMATCH", "signed command acknowledged by the autopilot")
+    # SR-11: the map georeference take-off check. PENDING is not a failure: the check needs the first fix in the band,
+    # which the ground cannot give. MAP_OFFSET is a no-go, and the VPS refuses every fix after it.
+    tk = _get(ctx, "map", "takeoff")
+    if tk is None:
+        rep.add("map_takeoff", False, "NO_INPUT", "no VPS state given")
+    elif tk == "MAP_OFFSET":
+        rep.add("map_takeoff", False, "MAP_OFFSET", "take-off check failed: the map disagrees with the take-off point")
+    else:
+        rep.add("map_takeoff", True, "NONE", "take-off check: " + tk +
+                (" (pending until the first in-band fix; the mission gate)" if tk == "PENDING" else ""))
+    # the companion must be on a non-zero channel (TELEM2 on the aircraft). Channel 0 is USB, which accepts bad signatures.
+    chan = _get(ctx, "link", "channel")
+    _check(rep, "companion_channel", chan, lambda c: c >= 1, "CHANNEL_ZERO", f"companion link channel: {chan}")
     # exactly one MAVLink client on the flight link: the companion. Anything else is refused before arming.
     clients = _get(ctx, "fc", "clients")
-    _check(rep, "single_fc_client", clients, lambda n: n == 1, "UNEXPECTED_CLIENT", "clients on the flight link")
+    _check(rep, "single_fc_client", clients, lambda n: n == 1, "UNEXPECTED_CLIENT",
+           f"clients on the flight link: {clients}")
 
     services = _get(ctx, "services")
     if services is None:

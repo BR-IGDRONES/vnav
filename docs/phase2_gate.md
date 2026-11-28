@@ -209,3 +209,122 @@ flight memory, gcs status, web view, IMU service, fault injection, latency measu
 BIT additions (28 Nov 2026): signing_key (a signed command from the companion must be acknowledged, else KEY_MISMATCH) and
 single_fc_client (exactly one client on the flight link, else UNEXPECTED_CLIENT). Both are unit-tested; the SITL run of the
 BIT with each injected fault is still to do.
+
+## Update 10 (28 Nov 2026): SUPERSEDED entries and the corrected-build gates
+
+SUPERSEDED (ran without the boresight correction, because the vps entry point never passed the calibrated estimate; found
+28 Nov 2026 and fixed in the commit "vps entry point passes the calibrated boresight estimate"):
+- S2 stage pass (run s1x-s2j, VPS 201/201 accepted): SUPERSEDED. Its fixes carried a 3.8 m boresight bias. Not used as evidence.
+- S3 flight s1x-s3a (passed the director criteria, VPS 202/202): SUPERSEDED. It was also run before the TIMESYNC/param reader fix,
+  so its BIT no-go reasons were measurement faults, not the vehicle.
+- S3 flight s1x-s3b (BIT GO at end, VPS 210/210): SUPERSEDED. No boresight correction.
+
+Corrected-build gates (all with the 12 services and the 4 simulator-side and GCS processes as separate processes):
+- nominal seed 7: PASSED (run gate-nominal-s7). Director: armed, route complete, disarm 471 s, 0 EKF failsafe messages. VPS 209 of
+  209 accepted. GPS_INPUT sent 2040. Latency fused-state publish to GPS_INPUT send: median 50.2 ms, p99 100.9 ms, max 114.8 ms.
+  BIT: GO at end, no failed checks.
+
+## Update 11 (28 Nov 2026): fault injection and a ladder-reason bug
+
+Corrected-build flights (all: 16 processes as separate units, seed 7, route s2, cruise 160 m, fault injector as its own unit):
+- nominal seed 8: PASSED. Director: armed, route complete, disarm 471 s, 0 EKF failsafe. VPS 202/202. GPS_INPUT 2041. Latency
+  fused-state publish to GPS_INPUT send: median 49.9 ms, p99 100.9 ms, max 119.1 ms. BIT GO at end.
+- failsafe, stream stop at route 60 s (seed 7): PASSED on the corrected criterion. Stream stop at 207.0 s; the autopilot's own
+  LAND at 214.9 s (7.9 s after the stop; criterion 8 s); disarm at 343.4 s (136 s after the stop; demo-v4 135 s). One EKF failsafe
+  message (expected in this mode). The criterion was corrected from the director's route-end LAND command to the autopilot's LAND
+  (measurement fix, recorded here; the run was re-evaluated, not rerun, with the same numbers).
+- VPS kill and restart at cruise (30 s outage): GPS_INPUT continued (2042 sends, largest gap 0.206 s, 149 sends inside the outage);
+  no EKF failsafe; the ladder reported COAST_TIME at L1 to L3 during the outage and NONE at L0 after the restart. Two entries
+  reported NONE or WRONG_FIX_RISK inside the window: the NONE at L2/L3 is the bug fixed below.
+- flight_memory kill and restart at cruise (30 s): GPS_INPUT continued (largest gap 0.208 s, 149 sends); no EKF failsafe; director
+  passed. Keyframes: none before the stop (the route had not yet moved 35 m), 19 after the restart (the restarted process resumes).
+  OPEN ITEM: keyframe 0 (take-off) is not recorded in any run, including nominal: the first message of a publisher is dropped
+  before the subscriber connects (PUB/SUB slow joiner). Not a safety path (the flight memory keeps keyframe 0 internally). To fix
+  in Stage B/S3 the way MapState was fixed: announce keyframe 0 periodically.
+
+Ladder bug (found in the VPS-outage run, fixed 28 Nov 2026): a degraded level was reported with reason NONE while the ladder was
+held worse than the evidence during recovery. Cause: step() reported the reason of the current tick's evidence, not the reason
+that set the held level. Fix: the reported reason follows the degradation that set the held level and returns to NONE only at L0.
+Tests: tests/test_v2_ladder_reason.py (invariant over dropout and recovery; the tests fail on the previous core with
+"L3 reported with reason NONE"). The ladder levels themselves did not change: the nominal runs already passed with the same levels.
+
+## Update 12 (28 Nov 2026): Stage B gate status on the corrected build
+
+Labels for every result below: SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION, VIO ERROR MODEL (simulated VIO, shadow VIO not
+gated), VPS MACHINE (the latency is on the VPS, the Jetson must confirm it), not a flight result. All flights: 16 processes as
+separate systemd user units under the session's unit names (vnav-s1x-*), recorder first.
+
+| Criterion (finish_plan.md, Stage B) | Result | Evidence |
+|---|---|---|
+| Nominal seed 7, all services separate | PASSED | gate-nominal-s7: director armed, route complete, disarm 471 s, 0 EKF failsafe; VPS 209/209; GPS_INPUT 2040 |
+| Nominal seed 8 | PASSED | gate-nominal-s8: director armed, route complete, disarm 471 s, 0 EKF failsafe; VPS 202/202; GPS_INPUT 2041 |
+| Failsafe gate (stream stop at route 60 s) | PASSED (corrected criterion, see note) | gate-failsafe-s7: stream stop 207.0 s; autopilot LAND 214.9 s (7.9 s; limit 8 s); disarm 343.4 s (136 s after the stop; demo-v4 135 s); 1 EKF failsafe message (expected in this mode) |
+| Fast path latency, fused-state publish to GPS_INPUT send (median, p99) | MEASURED: median 49.9 to 50.2 ms, p99 100.9 ms (VPS machine) | 2040 and 2041 samples; max 114.8 and 119.1 ms |
+| Fault: kill and restart vps; GPS continues, no EKF failsafe, ladder correct | PASSED | gate-fault-vps: GPS max gap 0.21 s, 149 sends in the 30 s outage; no EKF failsafe; ladder L1-L3 with COAST_TIME during the outage, L0 NONE after the restart |
+| Fault: kill and restart flight_memory; GPS continues, no EKF failsafe | PASSED | gate-fault-flightmem: GPS max gap 0.21 s, 149 sends; no EKF failsafe; director passed; keyframes resumed after the restart |
+| Fault: kill and restart recorder; GPS continues | PASSED | gate-fault-recorder: GPS sends counted on the flight link, 160 in the 30 s outage (the recording misses them while it is down, so the counter is the evidence); recording resumed after the restart |
+| Fault: kill fusion; GPS stops; FC fails safe and lands; restart and recovery | PASSED | gate-fault-fusion: GPS_INPUT stopped 1.0 s after the kill (stale timeout); FC EKF failsafe 1 message; FC LAND 8.9 s after the kill; disarm after landing (285 s); GPS resumed after the restart |
+| BIT against SITL, healthy: go | PASSED | bit-none: GO, no failed checks |
+| BIT, camera stalled | PASSED: NO-GO STALE_INPUT (+ rate, usable) | bit-camera |
+| BIT, no IMU | PASSED: NO-GO NO_INPUT | bit-imu |
+| BIT, map not covering the route | PASSED: NO-GO COVERAGE | bit-map_route |
+| BIT, wrong ArduPilot parameter | PASSED: NO-GO PARAM_WRONG (EK3_SRC1_POSZ read back 3) | bit-param |
+| BIT, no FC link | PASSED after the fix: NO-GO, all FC checks NO_INPUT and SERVICE_DOWN (fc_bridge) | bit-no_fc2 (before the fix the link check passed on the last value: fixed, regression test) |
+| BIT, unhealthy service | PASSED: NO-GO SERVICE_DOWN (vps) | bit-service |
+| BIT, GPS driver not MAVLink | PASSED: NO-GO GPS_DRIVER_WRONG (FC fix 6, sent fix 3) and PARAM_WRONG | bit-gps |
+| BIT, a second client on the flight link (single-client check) | PASSED: NO-GO UNEXPECTED_CLIENT (2 clients) | bit-client |
+| BIT, signing key wrong (signing-key check) | **FAILED: the BIT reads GO** | bit-signing. The check is blind on channel 0: 4.7.3 accepts bad signatures there (accept_unsigned_callback), so the signed command is acknowledged with a wrong key. OPEN: the signing check must run on a non-zero channel. Not fixed in this update. |
+| Coverage >= 85 % in vnav_core and fusion | PASSED | vnav_core 95 % (12 of 235 statements missed); fusion package 93 % (22 of 303 missed); branch coverage, full suite |
+| Installer re-run on the final tree | PASSED for the lifecycle; pip install from the lock NOT run | dry-run; install (test mode, no pip); second release; rollback; status; guarded uninstall; installer tests |
+
+Stage B is NOT PASSED: the signing-key BIT check fails (blind on channel 0). Also open: keyframe 0 of the flight memory is not
+recorded (publishers now wait for the recorder, test added; the flight-memory fix is in place but the run was not repeated); the
+pip install from the lockfile is not run. Merges: none yet (no algorithm has been reported KEPT by algo-a or algo-b; algo-a's
+A5 gate is not passed; algo-b is in Stage C). Stage E: not started, because the gates above are not all passed; no tag.
+
+Note on the failsafe criterion (measurement fix, not relaxed): the first failsafe evaluation compared the disarm with the
+director's route-end LAND command. The vehicle landed at the autopilot's LAND (214.9 s), so the check now uses the autopilot's
+LAND event, as the criterion intends. The run was re-evaluated with the same numbers.
+
+## Update 13 (28 Nov 2026): Stage B record, final for this session
+
+Corrections made in this update (each with its test or evidence):
+- Companion on a non-zero channel in SITL (serial 1, port 5762); the simulator on serial 0 (5760, keeps the clock); the ground
+  station and the signing probe on serial 2 (5763). The SITL build has three TCP serial ports; no serial 3 exists.
+- Key provisioning is a separate ground step (sim/v2/split/provision.py). The companion never sends SETUP_SIGNING at normal start.
+  Earlier signing results that depended on the companion setting the key are void: the check compared the key with itself.
+- The signing check runs on a non-zero channel (a probe on 5763 with its own signing link ID). Measured: channel 2 acknowledges
+  the correct key and not a wrong one; channel 0 acknowledges a wrong key (4.7.3 accept_unsigned_callback). The BIT now reads
+  KEY_MISMATCH for a wrong key.
+- BIT check CHANNEL_ZERO: the companion on channel 0 is no-go (USB on the aircraft).
+- The companion publishes its state every period, so a negative probe result reaches the BIT (it was NO_INPUT before).
+- The signing-fault injector affected the simulator as well (it broke truth, camera and IMU); it now affects the companion only.
+- Stale FC data is no input (supervisor), with a regression test.
+- Publishers wait for the recorder before their first message (launched runs); the recorder starts first in every stage;
+  test: the recorder captures the first message of every service.
+
+Stage B criteria, final (all runs on the merged tree of 28 Nov 2026 unless noted; SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION,
+VIO ERROR MODEL for the gated source, VPS MACHINE for the latency):
+
+| Criterion | Result |
+|---|---|
+| Nominal seeds 7 and 8, all services separate | PASSED (seed 7 gate-nominal-s7; seed 8 gate-nominal-s8; post-merge seed 7 gate3-nominal-s7-postmerge and confirmation gate2-nominal-s7: identical criteria) |
+| Failsafe gate | PASSED (gate-failsafe-s7, autopilot LAND 7.9 s after the stop, criterion 8 s; 1 EKF failsafe message, expected) |
+| Fast-path latency, fused-state publish to GPS_INPUT send | median 49.9 to 52.2 ms, p99 100.4 to 101.6 ms (VPS machine; the Jetson must confirm) |
+| Fault: vps, flight_memory, recorder kill and restart | PASSED (GPS continuity, no EKF failsafe, ladder correct, recovery) |
+| Fault: fusion kill | PASSED (GPS stop 1.0 s after the kill, FC EKF failsafe and LAND 8.9 s after the kill, disarm after landing, GPS resumes after restart) |
+| BIT against SITL: healthy GO | PASSED (none) |
+| BIT faults: camera, imu, map coverage, parameter, FC link, service, GPS driver, second client | PASSED (each gives its named no-go; see Update 12 and the bit3/bit4 runs) |
+| BIT fault: signing key wrong | PASSED after the redesign: KEY_MISMATCH (bit4-signing); the earlier GO was blind on channel 0 and is void |
+| Coverage >= 85 % (vnav_core, fusion) | PASSED: vnav_core 95 %; fusion package 92.7 % (branch coverage, merged tree) |
+| Installer re-run on the final tree | lifecycle PASSED (dry-run, install, second release, rollback, status, guarded uninstall; installer tests). The pip install from the lock is NOT run |
+
+Open items that keep Stage B from a full pass (recorded, not hidden):
+1. The keyframe-0 publish is fixed in the code (publisher waits for the recorder; test passes), but no flight has re-run the
+   flight-memory fault since the fix.
+2. The pip install from deploy/lock is not run on this VPS in this update (the lifecycle is).
+3. The signing check is verified in SITL on channel 2; the aircraft check on TELEM2 must be verified on hardware.
+
+Merges: algo-b merged into v2 as optional components (SIFT stays the default; post-merge nominal identical). algo-a is NOT merged:
+it has not reported any algorithm as KEPT, and its pipeline change is to be reviewed at that point. Stage E: not started; it
+waits for the algorithm branches to report KEPT and for the open items above. No tag (v2.0-rc1 requires every gate to pass).

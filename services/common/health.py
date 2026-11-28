@@ -43,6 +43,8 @@ REASONS = {
     "SPOOF": "GPS inconsistent with vision beyond protection level",
     "CLOCK_JUMP": "clock moved backwards or jumped",
     "PARAM_WRONG": "ArduPilot parameter read back differs from the required value",
+    "CHANNEL_ZERO": "the companion link is on channel 0 (USB), which accepts bad signatures; use a telemetry port",
+    "MAP_OFFSET": "the map georeference disagrees with the known take-off position or with GNSS: fixes refused",
     "KEY_MISMATCH": "the autopilot did not accept a command signed with the expected key",
     "UNEXPECTED_CLIENT": "a MAVLink client other than the companion is connected to the flight link",
     "GPS_DRIVER_WRONG": "the active GPS driver is not the MAVLink one (GPS_RAW_INT does not match what fc_bridge sends)",

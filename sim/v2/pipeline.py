@@ -16,6 +16,10 @@ from services.fusion.core import Fusion, FusionParams
 VEL_WINDOW_S = 2.0       # (retired for GPS velocity, D-024; kept for the fused-position helper)
 VEL_VIO_WINDOW_S = 0.5   # GPS_INPUT velocity from the VIO step over this window (D-024)
 VEL_SPEED_ACC_MPS = 0.5  # honest speed accuracy: the slope over the window has about 0.4 m/s noise (D-016)
+# Near the ground the vehicle is at rest or touching down: the position is held and the velocity is zero, whatever the VIO
+# says (found 28 Nov 2026: the map-shift run kept streaming positions after touchdown, as in D-022). Set in the pipeline so the
+# reference harness and the split services use the same rule. Above the threshold nothing changes.
+NEAR_GROUND_AGL_M = 3.0
 
 
 @dataclass
@@ -94,7 +98,15 @@ class Pipeline:
         return max(-20.0, min(20.0, ve)), max(-20.0, min(20.0, vn))
 
     def tick(self, x: Input) -> Output:
-        if x.vio is not None and x.vio[2]:
+        near = x.agl_m is not None and x.agl_m < NEAR_GROUND_AGL_M
+        if near:
+            # held: no motion is added, whatever the VIO reports (the VIO history still advances for the airborne case)
+            if x.vio is not None and x.vio[2]:
+                self.f.predict(0.0, 0.0, vio_ok=True, stationary=True)
+            else:
+                self.f.vio_ok = False
+                self.f.pf.predict(0.0, 0.0, stationary=True)
+        elif x.vio is not None and x.vio[2]:
             still = x.vio[0] == 0.0 and x.vio[1] == 0.0
             self.f.predict(x.vio[0], x.vio[1], vio_ok=True, stationary=still)
         else:
@@ -104,6 +116,8 @@ class Pipeline:
             self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2])
         e = self.f.step(x.t_s)
         vel_e, vel_n = self._velocity_from_vio(x)
+        if near:
+            vel_e, vel_n = 0.0, 0.0                 # near the ground the sent velocity is zero
         lat, lon, _h = self.enu.to_geodetic(e.east_m, e.north_m, 0.0)
         fields = gps_input_fields(
             # altitude is NOT measured here: the value is a zero sentinel and GPS_INPUT ignores it (D-025)

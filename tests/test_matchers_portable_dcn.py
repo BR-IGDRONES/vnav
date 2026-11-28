@@ -6,11 +6,14 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "matchers", "aliked_onnx"))
 
-import torch  # noqa: E402
-import torchvision  # noqa: E402
-from torch import nn  # noqa: E402
+try:                                                    # PyTorch is not in the v2 VPS environment (not installed)
+    import torch  # noqa: E402
+    import torchvision  # noqa: E402
+    from torch import nn  # noqa: E402
 
-from portable_dcn import PortableDeformConv3x3  # noqa: E402
+    from portable_dcn import PortableDeformConv3x3  # noqa: E402
+except ImportError as _ex:  # noqa: E402
+    raise unittest.SkipTest(f"PyTorch/torchvision not installed in this environment: {_ex}")
 
 
 class TestPortableDCN(unittest.TestCase):

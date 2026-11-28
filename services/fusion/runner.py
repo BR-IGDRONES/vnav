@@ -7,6 +7,8 @@ Layering note: the Pipeline class lives in sim/v2/pipeline.py for now; moving it
 """
 from __future__ import annotations
 
+import os
+
 from services.common.health import Health
 from services.common.service import Service
 from sim.v2.pipeline import Input, Pipeline
@@ -17,13 +19,16 @@ BORESIGHT_UNC_DEG = 0.2       # calibrated residual (D-015); the reference uses 
 
 class FusionBody(Service):
     name = "fusion"
-    subscribes: list = ["vio_model", "vps", "fc_bridge"]
+    # the A7 memory fixes come from flight_memory only when VNAV_MEMORY_FIX=1 (OFF by default)
+    subscribes: list = ["vio_model", "vps", "fc_bridge"] + (["flight_memory"] if os.environ.get("VNAV_MEMORY_FIX", "0") == "1" else [])
 
     def __init__(self, seed: int = 11, n_particles: int = 500, boresight_unc_deg: float = BORESIGHT_UNC_DEG):
         super().__init__()
         self.pipe = Pipeline(FusionParams(seed=seed, n_particles=n_particles), init_en=(0.0, 0.0), t0=0.0,
                              boresight_unc_deg=boresight_unc_deg)
         self.pending_fix = None
+        self.pending_memory = None
+        self._agl_checked = False
         self.agl_m = None
         self.last_t = None
         self.ticks = 0
@@ -37,15 +42,28 @@ class FusionBody(Service):
             t = m.get("type")
             if t == "FcState" and m.get("agl_m") is not None:
                 self.agl_m = float(m["agl_m"])
+                if not self._agl_checked:
+                    # started in the air (a restart): the estimate would start at the take-off point; send nothing until a fix
+                    self._agl_checked = True
+                    if self.agl_m > 10.0:
+                        self.pipe.require_fix = True
             elif t == "VpsFix" and m.get("accepted"):
                 self.pending_fix = (float(m["east_m"]), float(m["north_m"]), float(m["sigma_m"]), float(m.get("bias_m", 0.0)))
+            elif t == "MemoryFix" and m.get("accepted"):
+                self.pending_memory = (float(m["east"]), float(m["north"]), float(m["kf_sigma"]), float(m["match_sigma"]))
             elif t == "VioSample":
+                if not self._agl_checked:
+                    continue                       # no tick before the first FC state: a restart in the air must be known first
                 ts = float(m["t_s"])
                 if self.last_t is not None and ts <= self.last_t:
                     continue                       # out of order or repeated: never tick backwards
                 self.last_t = ts
                 vio = (float(m["de_m"]), float(m["dn_m"]), bool(m["ok"]))
                 fix, self.pending_fix = self.pending_fix, None
+                if self.pending_memory is not None:          # A7 memory fix: intake before this tick (optional, flag)
+                    me, mn, ks, ms = self.pending_memory
+                    self.pending_memory = None
+                    self.pipe.f.accept_memory_fix(ts, me, mn, ks, ms)
                 out = self.pipe.tick(Input(t_s=ts, vio=vio, fix=fix, agl_m=self.agl_m))
                 self.ticks += 1
                 if out.gps_input is None:

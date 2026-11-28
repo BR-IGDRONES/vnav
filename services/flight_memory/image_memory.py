@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import math
+
 import cv2
 import numpy as np
 
@@ -94,3 +96,44 @@ def relative_displacement(kf: ImageKeyframe, img_cur: np.ndarray, R_cur: np.ndar
 
 def make_keyframe(idx, t_s, e, n, agl, f_px, img, R_fc, sigma: float = 0.0) -> ImageKeyframe:
     return ImageKeyframe(idx, t_s, e, n, agl, f_px, R_fc, rectify_to_nadir(img, R_fc, f_px), sigma)
+
+
+HALF_IMAGE_PX = 320.0       # half the image width of the 640 x 400 camera (px)
+
+
+def footprint_half_extent_m(agl_m: float, f_px: float) -> float:
+    """Half the ground extent of the frame along its width at nadir: agl * half_width_px / f_px."""
+    return agl_m * HALF_IMAGE_PX / f_px
+
+
+def select_memory_fix(kfs, est_e: float, est_n: float, agl_cur: float, f_px: float, try_match, can_try,
+                      k_nearest: int = 3, min_inliers: int = 40):
+    """A7 selection (services/flight_memory core, pure logic).
+
+    kfs: keyframes with .e, .n, .agl. Candidates are keyframes whose ground footprints overlap the current frame:
+    distance <= footprint(kf) + footprint(current). They are ranked by distance from the estimate. Keyframes that are
+    rate-limited (can_try returns False) are SKIPPED, not allowed to stop the search. The first k_nearest that can be tried
+    are matched with try_match(kf) -> (displacement or None, inliers). The verified match with the most inliers wins.
+
+    Returns (kf, (dE, dN), inliers) or None.
+    """
+    cur_half = footprint_half_extent_m(agl_cur, f_px)
+    cands = []
+    for kf in kfs:
+        d = math.hypot(kf.e - est_e, kf.n - est_n)
+        reach = footprint_half_extent_m(kf.agl, f_px) + cur_half
+        if d <= reach:
+            cands.append((d, kf))
+    cands.sort(key=lambda x: x[0])
+    tried = 0
+    best = None
+    for _, kf in cands:
+        if tried >= k_nearest:
+            break
+        if not can_try(kf):
+            continue                      # rate-limited: skip it, keep searching
+        tried += 1
+        res, inl = try_match(kf)
+        if res is not None and inl >= min_inliers and (best is None or inl > best[2]):
+            best = (kf, res, inl)
+    return best

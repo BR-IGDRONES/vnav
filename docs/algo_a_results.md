@@ -1,5 +1,19 @@
 # Session 2 (ALGO-A) results
 
+## SUMMARY FOR SESSION 1 (28 Nov 2026): nothing KEPT yet
+Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION).
+
+- **KEPT: none.** No algo-a change has passed its gate with the truth criteria (sim/v2/truth_criteria.py) and zero EKF failsafes.
+- **OPEN (not adopted):**
+  - A5 (VIO with IMU): image-VIO nominal flights fail (EKF failsafes, route deviation, VPS acceptance). Root causes found: the VIO direction depended on the absolute FC yaw, which the EKF resets (feedback loop; option A and B tested, neither passes). The sigma of the in-house estimator is understated (14.5 sigma needed on the records).
+  - A5 OpenVINS: built (6948812, ROS off, ArUco off); its own simulator initialises. On our simulated frames the tracker returns no features even on identical static frames; the bridge receives frames exactly (byte-identical PNG check). Parked: validation on recorded Jetson data.
+  - A2 integrity: a 14.5 sigma protection level bounds the error on the held-out flight (0 violations), but suppresses about two-thirds of published ticks through the 50 m alert. Target: calibrated sigma with a normal multiplier (5 to 6), to revisit once the VIO error is fixed.
+  - A7 flight memory: memory fixes engage below the VPS band (error-model chain: 473 accepted fixes, median 1.7 m from truth) but up to 14.7 m off; flight NOT KEPT (failsafe, route deviation 35 m, 50 protection-level violations). Needs a tighter consistency gate for memory fixes.
+  - A1 boresight: the online offset estimator is implemented; the flight did not disarm after landing and was stopped; no boresight record. Not established.
+- **DEFERRED:**
+  - A6 GTSAM factor graph: deferred until the VIO is validated on real recorded data (the factor graph needs trustworthy VIO inputs; GTSAM 4.2.2 is installed in the VPS venv).
+
+
 ## Rules for this lane (recorded 28 Nov 2026, from the owner)
 - Every message meant for this session starts with the tag `[S2-ALGO-A]`. A message without the tag is not acted on; reply only "Not for S2-ALGO-A" and wait.
 - Branch `algo-a` only. Ports 5800-5839. Units `vnav-a-*`. At most ONE SITL flight at a time.

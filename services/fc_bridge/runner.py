@@ -18,7 +18,7 @@ from services.fc_bridge.core import gps_week_and_ms
 
 FC_STATE_PERIOD_S = 0.1
 # the parameters the pre-flight BIT reads back from the autopilot (D-025, D-027)
-PARAMS_REQUIRED = ("SIM_GPS1_ENABLE", "GPS1_TYPE", "GPS1_DELAY_MS", "EK3_SRC1_POSZ", "EK3_SRC1_VELZ")
+PARAMS_REQUIRED = ("SIM_GPS1_ENABLE", "GPS1_TYPE", "GPS1_DELAY_MS", "EK3_SRC1_POSZ", "EK3_SRC1_VELZ", "EK3_SRC1_VELXY")
 
 
 class FcBridgeBody(Service):
@@ -43,6 +43,7 @@ class FcBridgeBody(Service):
         self.timesync_pending: dict = {}
         self.last_ping = -1e9
         self.last_param_req = -1e9
+        self.velocity = os.environ.get("VNAV_GPS_VELOCITY", "on") != "off"   # position-only configuration (D-027 plan)
         self.stop_flag = os.environ.get("VNAV_GPS_STOP_FLAG")   # SITL failsafe runs only: the GPS stream stops when it exists
         self.gps_enabled = True
         self.params_wanted = list(PARAMS_REQUIRED)
@@ -114,6 +115,9 @@ class FcBridgeBody(Service):
             self.suppressed += 1
             return
         d = dict(gps)
+        if not self.velocity:                         # position-only configuration (VNAV_GPS_VELOCITY=off)
+            d["ve"] = d["vn"] = 0.0
+            d["ignore_flags"] = int(d.get("ignore_flags", 0)) | 8     # VEL_HORIZ: the autopilot ignores horizontal velocity
         week, ms = gps_week_and_ms(time.time())
         d["time_week"], d["time_week_ms"] = week, ms
         d["time_usec"] = int(time.time() * 1e6)     # GPS_INPUT time is UNIX epoch (MAVLink spec); week/ms from the same clock

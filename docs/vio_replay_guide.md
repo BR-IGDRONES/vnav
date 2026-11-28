@@ -94,3 +94,29 @@ is the next step; it is not a result about the field VIO.
 2. Check `replay/bridge_stderr.log` for OpenVINS warnings.
 3. Check the calibration YAML resolution and intrinsics against the camera.
 4. Report the figures with the recording kind (FIELD or SYNTHETIC), the bridge build, and the config commit.
+
+## 6. Excitation follow-up (SYNTHETIC, not conclusive): the scale question is still open
+
+Question: is the 0.40 path ratio (section 4) caused by unobservable scale from low IMU excitation?
+
+What was done:
+- `make_synthetic_euroc.py fig8 <out> <still_s> <agl_m> <duration_s>`: a figure-eight (30 m amplitude, 40 s period,
+  peak speed 4.7 m/s, peak acceleration 0.74 m/s^2), altitude varying +-10 m around `agl_m`, a smooth start, and the body
+  yawing with the velocity (so the gyro carries the turn rate and the frames are rendered with the same yaw).
+- `synth_fig8_100` (agl 100 m) and `synth_fig8_30` (agl 30 m), 60 s each, 5 s stationary lead-in.
+- Config: `ov_config/estimator_config_dyn.yaml` = the original config with `init_dyn_use: true` (the dynamic initialiser).
+
+Result: NEITHER recording initialised, so no path ratio exists for the excited runs.
+- 100 m: 1156 frames logged `[init]: disparity ... (1.50 thresh)` with disparities of 65 to 77 px; never initialised.
+- 30 m: the same pattern.
+- Earlier (no yaw, dynamic initialiser on): `[init-d]: gyroscope only 0.00 degree change (15.00 thresh)`. That is why yaw was added.
+- Earlier (static initialiser, no excitation): `failed static init: no accel jerk detected, platform moving too much`.
+
+So the excited test is blocked by initialisation, not by scale. The question about scale remains open. Next step (not done):
+find out why the disparity between the initialisation frames is 65 to 77 px when the vehicle is nearly still during
+the lead-in (check the first lead-in frames are identical, and whether the render at the start position matches), then
+rerun. Until then, the 0.40 ratio is not explained, and the statement "scale is unobservable with low excitation" is
+a hypothesis, not a result.
+
+## 7. Altitude: not tested
+The 30 m run shows the same initialisation failure, so the altitude effect on scale cannot be read from these runs.

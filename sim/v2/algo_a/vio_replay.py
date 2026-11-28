@@ -85,6 +85,8 @@ def run_bridge(rec, bridge, calib, log_path):
         p.stdin.write(b"Q\n")
         p.stdin.flush()
         p.wait(timeout=60)
+        if p.poll() not in (None, 0):
+            raise RuntimeError(f"bridge exited with status {p.returncode}; see {log_path}")
     finally:
         if p.poll() is None:
             p.kill()

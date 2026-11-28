@@ -1,4 +1,28 @@
-# Results summary (simulation and synthetic only, 24-27 Nov 2026)
+# Results summary (simulation and synthetic only, 24-28 Nov 2026)
+
+## v2 simulation milestone (28 Nov 2026): what passed and what is open
+
+Labels: SITL 4.7.3 (VPS machine); SYNTHETIC world, or REAL IMAGERY (Sentinel-2) with a SIMULATED flight; VIO ERROR MODEL in the
+reference runs; simulated sensor noise (read 1.5 grey levels, shot 0.3 per sqrt(grey)); DECLARED platform values. Nothing was sent
+to a flight controller. Nothing here is a flight result. No real flight, no Jetson run.
+
+| Result | Number | Label | Where |
+|---|---|---|---|
+| Truth criteria (SR-42) on the nominal split flights, seeds 7 and 8 | max error 2.7 to 2.8 m; route deviation 2.0 to 2.1 m; 0 protection-level violations | SITL, synthetic world | `phase2_gate.md` Update 14 and 15 |
+| Failsafe split flight (stream stop at 60 s of route) | LAND 7.9 s after the stop (limit 8.5 s); 2.4 m error; 1 EKF failsafe (expected) | SITL | Update 15 |
+| CAMERA_FROZEN, hover freeze | flagged 0.05 s after onset; 0 false alarms before the freeze | SITL, sensor noise on | Update 17 |
+| CAMERA_FROZEN, moving freeze at 10 m/s | flagged 0.42 s after onset | SITL | Update 15 |
+| Sentinel-2 world, 1 km | VPS correctly off (0 of 861 accepted); truth criteria pass on VIO only (7.0 m, 22.1 m) | real imagery, simulated flight | Update 14 |
+| Sentinel-2 world, 3 km | FAIL: climb stopped at 1,093 m; route deviation 37 m | real imagery, simulated flight | Update 14 (Session 3 owns the band) |
+| Algo-a A+B flight (Session 2) | FAIL: error 1,119 m; 724 m off route; 2,039 protection-level violations | SITL | `algo_a_runs/optAB_s7` |
+| f27 (old run, before D-020) | FAIL: EKF failsafe LAND at 102.5 s; 78 m deviation during the descent | SITL | Update 15 |
+| BIT, healthy and each named fault | as in Update 12 and 13 (named no-go per fault) | SITL | `phase2_gate.md` |
+| Unit and integration tests | 311 on the merged algo-a tree; 309 on v2 and merged algo-b | — | `tests/test_v2_*.py`, pytest for `tests/test_algo_a_*.py` (40) |
+| Traceability | 82 requirements; every failure row F1 to F25 has an FMEA row and a requirement | — | `scripts/traceability.py --check` |
+
+**Not passed, or not verified:** the live reference landing (open item A1: the reference path does not disarm with the current
+code; the split path does); the 3 km Sentinel-2 flight; the protection level bounding the error on the algo-a branch (A2);
+the Stage B split PASSes without a truth record (A4); the GNSS comparison (SR-38); all Jetson tests. See `docs/open_items.md`.
 
 ## 27 Nov 2026: soak, consolidation, OpenVINS, exposure read-back
 

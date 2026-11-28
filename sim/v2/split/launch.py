@@ -17,6 +17,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 PY = "/srv/victim/venvs/vnav2/bin/python"
 BIN = "/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter"
 DEFAULTS = "/srv/victim/src/ardupilot-4.7.3/Tools/autotest/default_params/copter.parm"
+VNAV_PARM = os.path.join(ROOT, "deploy", "sitl", "vnav_s1.parm")   # loaded after the stock defaults (D-027)
 HOME = (-35.363261, 149.165230, 584.0)
 KEY_FILE = "/srv/victim/keys/sitl_test.key"
 
@@ -116,7 +117,7 @@ def main() -> int:
         sitl_dir = os.path.join(a.out, "sitl")
         os.makedirs(sitl_dir, exist_ok=True)
         systemd_run(sitl_unit, [BIN, "-S", "--model", "+", "--speedup", "1", "--home",
-                                f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", DEFAULTS, "-w", "-I0"],
+                                f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", f"{DEFAULTS},{VNAV_PARM}", "-w", "-I0"],
                     {}, sitl_dir)
         # fc_bridge owns port 1 and stays connected: SITL opens ports 2 and 3 only after that link is up
         # No socket probes on any SITL port: a probe connects and closes, and SITL's clock stops until a client holds port 1.

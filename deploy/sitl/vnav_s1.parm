@@ -1,0 +1,9 @@
+# VNAV v2 SITL configuration for the split flights (D-027). Loaded at SITL boot, AFTER copter.parm, so the values are in place
+# before the GPS receiver is probed. Setting GPS1_TYPE at run time does NOT re-initialise the receiver (measured: the
+# autopilot kept the u-blox driver, GPS_RAW_INT fix 1, while GPS_INPUT was sent with fix 3). Height from the barometer and
+# no GPS vertical velocity (D-023, D-025). SITL only.
+SIM_GPS1_ENABLE 0
+GPS1_TYPE 14
+GPS1_DELAY_MS 85
+EK3_SRC1_POSZ 1
+EK3_SRC1_VELZ 0

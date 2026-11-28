@@ -176,6 +176,11 @@ Why: the coast drift model (fusion `predict`, D-018) was calibrated for the erro
 4. Unit tests (tests/test_algo_a_coast_calibration.py): the calibrated model covers the error at least 90 % of the time at 2 sigma on three synthetic drift sequences (systematic 0.09 per metre, 5 % lost ticks); the legacy model stays under 90 % on the same sequences. Both pass.
 5. VPS consistency gate: services/vps/core.py verify() sets the radius from the estimate sigma alone (`gate_sigma * prior_sigma + floor`). Its prior sigma is the estimate sigma, not the combined covariance. services/vps is outside this lane's editable paths, so the combined form is applied by a labelled wrapper (`--vps-gate combined`): prior sigma = sqrt(estimate^2 + fix^2), with fix sigma formed as the harness forms it. The fix's own sigma is not yet passed into verify by the harness; this wrapper approximates it. Recorded as an approximation.
 
+## A5 gate flight with recalibrated coast and combined VPS gate (`chained_calib_s7`): NOT PASSED
+Settings: rect-mode chained; coast-model image (coast_corr_frac 0.15, coast_unknown_sd_m 0.5); vps-gate combined; FC attitude; seed 7.
+Result: FAILED gate. 1 EKF failsafe; VPS 13 of 22 accepted (chained run 2 with the old model: 1 of 22); disarm 243 s; route index 999; max AGL 160.3 m.
+Reading: the recalibrated consistency model and the combined VPS gate raised the VPS acceptance from 1 of 22 to 13 of 22, so the consistency problem is largely addressed. One EKF failsafe remains. The gate needs zero failsafes, so A5 is not adopted and stays an open item, pending the residual failsafe cause.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

@@ -439,6 +439,14 @@ Gate: (a) the descent uses more than the take-off keyframe: keyframes 0, 1, 2 an
 5. Task queue: origin/v2 has no docs/task_queue.md (checked: no path with that name or similar in docs/ on origin/v2). No task was taken from it.
 
 
+### A9 focal calibration flight (`a9_focal_s7`, error-model chain, wrong focal 13 % low): NOT KEPT
+Wiring: the wrapper's VPS rectification and memory use the wrong focal (--wrong-focal-frac 0.87); the online calibrator (services/vio/focal_calib) is fed by verified memory matches, with the truth distance as the labelled reference, and switches to its estimate on CONVERGED.
+Result: the calibrator stayed DEGRADED on all 61 decisions, so it never converged and the estimate was never used. The calibrator's reason and spread were not logged per decision, so the cause is not confirmed. Hypothesis (unverified): the 1 % relative-spread limit is below the per-match displacement error at short reference distances (about 1 m over 20 m is 5 %). Other gate items: zero failsafes; truth criteria pass (max error 3.62 m); zero PL violations; VPS 201/201; descent used keyframes 0, 1, 2 and 26.
+Next step: log the estimate fields (n, span, spread, reason) per decision and test the spread limit against the reference distance offline before a second flight. k1 is NOT testable here (the renderer has no distortion).
+
+### OpenVINS item 3 (isolated feature-database probe): cause found in the configuration
+The VioManager tracker is constructed with init_max_features (sim/v2/algo_a/ov_config: 15), not num_pts. Probe (diag copy of the bridge, sim/v2/algo_a/ov_bridge/diag): database size per frame with the budget at 15 is 0, 15, 15, 15, 15 (identical frames, static IMU); with the budget at 150 it is 0, 135, 143, 151, 159. So features are not lost inside VioManager; the database follows the budget. The earlier zero replies were the uninitialised pose (init=0 prints zeros). The standalone TrackKLT harness (186 features) used a budget of 250. Next step for real Jetson data: set init_max_features to the intended budget and check init=1 on recorded frames; OpenVINS stays parked until then.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

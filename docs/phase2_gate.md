@@ -209,3 +209,17 @@ flight memory, gcs status, web view, IMU service, fault injection, latency measu
 BIT additions (28 Nov 2026): signing_key (a signed command from the companion must be acknowledged, else KEY_MISMATCH) and
 single_fc_client (exactly one client on the flight link, else UNEXPECTED_CLIENT). Both are unit-tested; the SITL run of the
 BIT with each injected fault is still to do.
+
+## Update 10 (28 Nov 2026): SUPERSEDED entries and the corrected-build gates
+
+SUPERSEDED (ran without the boresight correction, because the vps entry point never passed the calibrated estimate; found
+28 Nov 2026 and fixed in the commit "vps entry point passes the calibrated boresight estimate"):
+- S2 stage pass (run s1x-s2j, VPS 201/201 accepted): SUPERSEDED. Its fixes carried a 3.8 m boresight bias. Not used as evidence.
+- S3 flight s1x-s3a (passed the director criteria, VPS 202/202): SUPERSEDED. It was also run before the TIMESYNC/param reader fix,
+  so its BIT no-go reasons were measurement faults, not the vehicle.
+- S3 flight s1x-s3b (BIT GO at end, VPS 210/210): SUPERSEDED. No boresight correction.
+
+Corrected-build gates (all with the 12 services and the 4 simulator-side and GCS processes as separate processes):
+- nominal seed 7: PASSED (run gate-nominal-s7). Director: armed, route complete, disarm 471 s, 0 EKF failsafe messages. VPS 209 of
+  209 accepted. GPS_INPUT sent 2040. Latency fused-state publish to GPS_INPUT send: median 50.2 ms, p99 100.9 ms, max 114.8 ms.
+  BIT: GO at end, no failed checks.

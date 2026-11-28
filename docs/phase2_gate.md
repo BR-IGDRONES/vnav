@@ -223,3 +223,27 @@ Corrected-build gates (all with the 12 services and the 4 simulator-side and GCS
 - nominal seed 7: PASSED (run gate-nominal-s7). Director: armed, route complete, disarm 471 s, 0 EKF failsafe messages. VPS 209 of
   209 accepted. GPS_INPUT sent 2040. Latency fused-state publish to GPS_INPUT send: median 50.2 ms, p99 100.9 ms, max 114.8 ms.
   BIT: GO at end, no failed checks.
+
+## Update 11 (28 Nov 2026): fault injection and a ladder-reason bug
+
+Corrected-build flights (all: 16 processes as separate units, seed 7, route s2, cruise 160 m, fault injector as its own unit):
+- nominal seed 8: PASSED. Director: armed, route complete, disarm 471 s, 0 EKF failsafe. VPS 202/202. GPS_INPUT 2041. Latency
+  fused-state publish to GPS_INPUT send: median 49.9 ms, p99 100.9 ms, max 119.1 ms. BIT GO at end.
+- failsafe, stream stop at route 60 s (seed 7): PASSED on the corrected criterion. Stream stop at 207.0 s; the autopilot's own
+  LAND at 214.9 s (7.9 s after the stop; criterion 8 s); disarm at 343.4 s (136 s after the stop; demo-v4 135 s). One EKF failsafe
+  message (expected in this mode). The criterion was corrected from the director's route-end LAND command to the autopilot's LAND
+  (measurement fix, recorded here; the run was re-evaluated, not rerun, with the same numbers).
+- VPS kill and restart at cruise (30 s outage): GPS_INPUT continued (2042 sends, largest gap 0.206 s, 149 sends inside the outage);
+  no EKF failsafe; the ladder reported COAST_TIME at L1 to L3 during the outage and NONE at L0 after the restart. Two entries
+  reported NONE or WRONG_FIX_RISK inside the window: the NONE at L2/L3 is the bug fixed below.
+- flight_memory kill and restart at cruise (30 s): GPS_INPUT continued (largest gap 0.208 s, 149 sends); no EKF failsafe; director
+  passed. Keyframes: none before the stop (the route had not yet moved 35 m), 19 after the restart (the restarted process resumes).
+  OPEN ITEM: keyframe 0 (take-off) is not recorded in any run, including nominal: the first message of a publisher is dropped
+  before the subscriber connects (PUB/SUB slow joiner). Not a safety path (the flight memory keeps keyframe 0 internally). To fix
+  in Stage B/S3 the way MapState was fixed: announce keyframe 0 periodically.
+
+Ladder bug (found in the VPS-outage run, fixed 28 Nov 2026): a degraded level was reported with reason NONE while the ladder was
+held worse than the evidence during recovery. Cause: step() reported the reason of the current tick's evidence, not the reason
+that set the held level. Fix: the reported reason follows the degradation that set the held level and returns to NONE only at L0.
+Tests: tests/test_v2_ladder_reason.py (invariant over dropout and recovery; the tests fail on the previous core with
+"L3 reported with reason NONE"). The ladder levels themselves did not change: the nominal runs already passed with the same levels.

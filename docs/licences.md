@@ -83,3 +83,13 @@ Rule for v2: no design decision that depends on a component may rest on a licenc
 5. **Efficient LoFTR**: optional until IG Defence registers the project.
 6. **Copernicus DEM GLO-30 and Sentinel-2**: VERIFIED from Copernicus-owned documents (the ESA user licence PDF and the Commission legal notice). Both allow commercial use with attribution notices.
 7. **Installed packages** (pymavlink, pyzmq, ONNX Runtime): verified from the installed metadata on the VPS, as the operator asked. The web pages had returned 404.
+
+## 9. Open product decisions: matcher weights with no stated weight licence (Session 3, algo-b, 28 Nov 2026)
+
+| Component | What is known | Open decision (owner: operator) |
+|---|---|---|
+| ALIKED weights (`aliked-n16.pth`, `aliked_lightglue` main model path) | Code is BSD-3 (VERIFIED). The README says the models are "provided in models/" with no weight licence. Weights status: PARTIAL, no licence stated. ONNX graphs derived from these weights (`tools/matchers/aliked_onnx/`) inherit the same status. | Before any product release: obtain a written weight licence from the authors, or replace ALIKED in the main path. Until then the ALIKED matcher is for development and SITL only. |
+| XFeat weights (`weights/xfeat.pt`, repo verlab/accelerated_features) | Code Apache-2.0 (VERIFIED). The README licence section is a badge only; the weights folder is not named. Weights status: PARTIAL. | Same: written weight licence or replacement before product use. |
+| LighterGlue weights (`xfeat-lighterglue.pt`) | Same repository, Apache-2.0 code; no separate weight licence. PARTIAL. | As XFeat. |
+
+Nothing in this section is a licence conclusion. It records that the weight licence is not stated in the sources read. The export tools (`fabio-sim/LightGlue-ONNX`, Apache-2.0) are not shipped in the product; the graphs are.

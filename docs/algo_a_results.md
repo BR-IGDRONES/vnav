@@ -107,6 +107,25 @@ VIO, cruise (AGL >= 25 m), 1448 moving ticks:
 Comparison, same seed: baseline (no attitude in image, error-model harness) passed with VPS 201 of 201 and estimate error about 1 m. The fcrect run is still far from that.
 Decision: the A5 time-box (three diagnosed runs, four here) is exceeded. A5 is recorded as an OPEN ITEM with these numbers. It is not adopted. The open items are: (a) magnitude ratio 1.14 in cruise, (b) VPS acceptance 8 of 22 with the estimate drifting outside the window, (c) the FC attitude error budget, not yet measured against truth in flight. Move on to A1 as the finish plan allows; A1 geometry work is tested offline first.
 
+## A5 scale and VPS checks (28 Nov 2026, before the both-fix flight)
+1. SCALE (fcrect_fc_nominal_s7, cruise, AGL >= 25 m). The per-tick median magnitude ratio (1.14) is biased upward by small denominators, so it is not the scale. Robust statistics:
+   - pooled vector least squares of measured on true displacement, all 1921 valid steps: 0.747;
+   - 10 s blocks with path > 5 m (14 blocks): median 0.558, path-weighted mean 0.774;
+   - steps with true step > 0.1 m (550 steps): median |measured|/|true| = 0.717.
+   - Summed-displacement ratio: not meaningful here, because the route is a closed loop (the true sum is about zero).
+   - Result: the real scale error is about 25 % under-measurement (0.72 to 0.77), not an over-measurement.
+   - Estimator check, clean renders (no attitude), AGL 160, steps 0.1 to 2 m: ratio 0.98 to 0.998. The simulator render scale is right: 1 m gives 5.88 px against 5.83 expected (AGL 160).
+   - Rectified pipeline, offline, pitch 0 to 15 deg with heading 66 deg, constant or changing attitude (0.5 deg between frames): scale 1.000 to 1.002. So the estimator and the rectification are not the source.
+   - Cause therefore lies in the flight path, most likely the FC attitude that is used for rectification (its error or time alignment between frames) or the truth-to-frame timing. Not yet isolated; needs a flight with per-frame attitude logging, or a truth-rectification diagnostic.
+2. VPS (offline, same tilted frame, pitch 12, heading 66, AGL 160): reflect vs constant-zero border rectification: 230 vs 224 inliers with exact attitude; 189 vs 188 with 0.5 deg attitude error. The border handling is NOT the cause of the VPS rejections. The zero-border change is still applied in the flight code path (as requested), with no measured effect.
+3. VPS rejections, fcrect_fc_nominal_s7 in-band: estimate error median 7.3 m, claimed sigma median 2.0 m (error/sigma about 3.6; a consistent estimate sits near 1 to 3). The gate rejects the fixes because the estimate is inconsistent with its own uncertainty. The root is the 25 % scale under-measurement (item 1), not the border.
+
+## A5 gate verdict, both-fix flight (28 Nov 2026): NOT PASSED
+Run `fcrect_bothfix_s7`: fcrect variant with FC-attitude rectification; zero-border VPS rectification (fix 2); seed 7; large-canvas attitude render.
+Result: FAILED gate. 3 EKF failsafe messages; VPS 15 of 21 accepted (previous fcrect run: 8 of 22); disarm 242 s; max AGL 160.4 m.
+Reading: the VPS fix is not the cause of the earlier rejections (offline: no measurable effect). The VPS acceptance rose from 8/22 to 15/21 between the two runs, but the EKF failsafe count is still 3. The root cause remains the cruise scale error (about 25 % under-measurement, see the scale check above). Not yet isolated: FC attitude error or frame timing in the rectification path.
+Status: A5 is NOT adopted. Open item with evidence. Next diagnostic, if A5 is resumed: rectify with the truth attitude (labelled oracle) to test whether the FC attitude path is the cause.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

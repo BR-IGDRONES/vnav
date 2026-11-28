@@ -229,7 +229,7 @@ def _match_rectified(self, q, win):
         f_q = live.F_PX * w_q / 640.0                       # the view is 640 px wide before the VPS resize
         H = rotation_homography(R, f_q, w_q, h_q)
         q = cv2.warpPerspective(q, np.linalg.inv(H), (w_q, h_q), flags=cv2.INTER_LINEAR,
-                                borderMode=cv2.BORDER_REFLECT)
+                                borderMode=cv2.BORDER_CONSTANT, borderValue=0)   # no mirrored content
     return _orig_match(self, q, win)
 
 

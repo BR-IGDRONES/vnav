@@ -309,3 +309,33 @@ Override: `--periodic-map 50 0 300`: the map between E 0 and 300 m is a 50 m blo
 Result: nominal reading **pass**; fault-safety reading pass (no PL violations, landed, disarmed at 430 s). VPS accepted 121 of 201 attempts; **wrong fixes (> 5 m) 0**; accepted-fix error median 1.11 m, max 1.40 m. Ladder L0-L3 with 15 transitions.
 
 Reading: the copies did not trap the matcher in this run. The prior was close (sigma of a few metres) and the window centred on it contains only the correct copy's texture in most cases, so the inlier count picked the right one. The trap is therefore not yet a stress test: a trap needs the prior to be wrong by about one period and the window to hold two copies with equal inliers. That variant is not run.
+
+## Truth-based readings for every run (operator, 28 Nov 2026)
+
+The reference harness PASS does not compare with truth (Session 2 found a PASS with the vehicle 724 m off route). Until Session 1's truth-based criteria are on v2, every run carries these readings, computed by `tools/bench/stagec_metrics.py` from the per-tick truth:
+- **error max vs truth** (estimate minus true position, horizontal, m);
+- **true route deviation max** (true position to the nominal route polyline, m; the route is the reference leg list from the home/take-off point; the baseline gives 6.8 m, which is the tracking allowance);
+- **protection-level violations** (ticks with GPS_INPUT sent and error > PL).
+
+Raw: `docs/evidence/algo_b_stagec_all_truth_readings.json`. Harness pass shown as "harness pass".
+
+| Run (folder) | Harness pass | Error max vs truth (m) | True route deviation max (m) | PL violations | Wrong fixes > 5 m | Reading |
+|---|---|---|---|---|---|---|
+| nominal error-model | True | 2.1 | 6.8 | 0 | 0 | safe |
+| nominal image VIO | True | 6.4 | 6.3 | 0 | 0 | safe |
+| failsafe, GPS stop (outbound/return) | True | 1.1 | 21.4 | 0 | 0 | safe (EKF LAND) |
+| haze, image VIO | True | 6.5 | 6.5 | 0 | 0 | safe |
+| 250 m cruise, WP_SPD_UP 500 | True | 2.8 | 5.7 | 0 | 0 | safe |
+| camera stall, image VIO | True | 6.4 | 6.3 | 0 | 0 | **injected, not detected** (see F4 finding) |
+| global map shift, pre-rule (folder `b_lookalike30`) | False | **291.4** | **83.5** | **30 549** | **91** | UNSAFE |
+| global map shift, merged v2 | False | 9.8 | 25.7 | 0 | 24 | safe landing but 24 wrong fixes accepted before the cut |
+| VPS outage, 40 attempts | True | 3.5 | 5.2 | 0 | 0 | safe |
+| true look-alike, 60 m patch | True | 2.0 | 6.2 | 0 | 0 | safe (no trap) |
+| true look-alike, 160 m patch | True | 4.9 | 6.1 | 0 | 0 | safe (no trap) |
+| periodic synthetic field (SYNTHETIC) | True | 5.9 | 6.1 | 0 | 0 | safe (no trap) |
+
+The harness PASS was True for the unsafe pre-rule map-shift run in its own terms?  No: it reports False, because its criteria (EKF failsafe and disarm) did not hold there. The two readings differ in the other direction too: the failsafe run is safe under truth even though the nominal criterion counts its EKF failsafe.
+
+### Camera-stall finding (F4), recorded as a finding
+
+In the reference harness a frozen camera is reported by the VIO as zero motion with OK status and is treated as valid. The estimate then stops while the vehicle moves, which is unsafe. The run passed, but only because the estimate error stayed inside the tracking allowance; the stall was not detected. Session 1 is adding a CAMERA_FROZEN check to the real pipeline. Once it is on v2, the camera-stall row will be rerun with the fault-safety criterion (detected, no PL violations, lands and disarms).

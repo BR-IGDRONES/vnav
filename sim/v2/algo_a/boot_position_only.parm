@@ -1,0 +1,4 @@
+# A5 option B (Session 2, algo-a): horizontal velocity is NOT taken from GPS, so the FC does not use our velocity
+# in its yaw checks. Applied at SITL boot (ArduPilot parameters from GPS sources take effect only after a reboot).
+# EK3_SRC1_VELXY 0 = NONE (libraries/AP_NavEKF/AP_NavEKF_Source.h: SourceXY NONE=0, GPS=3).
+EK3_SRC1_VELXY 0

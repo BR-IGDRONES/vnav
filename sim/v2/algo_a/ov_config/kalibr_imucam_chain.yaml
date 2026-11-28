@@ -1,0 +1,17 @@
+%YAML:1.0
+# SESSION 2 (algo-a): simulated nadir camera, pinhole, no distortion (SYNTHETIC). Intrinsics = simulator F_PX, principal
+# point at the centre of the 640 x 400 image. Extrinsics: R_CtoI = M^T (M maps body axes to camera axes, services/vio),
+# camera at the IMU origin.
+cam0:
+  T_imu_cam:
+    - [0.000000000000, -1.000000000000, 0.000000000000, 0.000000000000]
+    - [1.000000000000, 0.000000000000, 0.000000000000, 0.000000000000]
+    - [0.000000000000, 0.000000000000, 1.000000000000, 0.000000000000]
+    - [0.000000000000, 0.000000000000, 0.000000000000, 1.000000000000]
+  cam_overlaps: []
+  camera_model: pinhole
+  distortion_coeffs: [0.0, 0.0, 0.0, 0.0]
+  distortion_model: radtan
+  intrinsics: [933.3, 933.3, 320.0, 200.0]
+  resolution: [640, 400]
+  rostopic: /cam0/image_raw

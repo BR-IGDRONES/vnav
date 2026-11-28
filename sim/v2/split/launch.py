@@ -196,7 +196,9 @@ def main() -> int:
         for suffix, module in order:
             unit = f"vnav-{a.tag}-{suffix}"
             units.append(unit)
-            systemd_run(unit, [PY, "-m", module], env, ROOT)
+            # the signing fault affects the companion only: the simulator and the ground station keep the correct key
+            unit_env = dict(env) if suffix == "fcbridge" else {**env, "VNAV_KEY_FILE": KEY_FILE}
+            systemd_run(unit, [PY, "-m", module], unit_env, ROOT)
             time.sleep(4.0)                              # fc_bridge connects and must stay connected
             if suffix == "fcbridge" and "active" != unit_state(unit).lower():
                 raise RuntimeError("fc_bridge did not stay connected to SITL port 5762")

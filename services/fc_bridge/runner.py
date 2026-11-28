@@ -87,7 +87,9 @@ class FcBridgeBody(Service):
             self.fc["hb_age_s"] = round(now - self.hb_last, 3)
         if self.stop_flag and os.path.exists(self.stop_flag) and self.gps_enabled:
             self.gps_enabled = False                               # SITL failsafe run: the GPS stream stops here
-        if self.fc["t_boot_s"] is not None and now - self.last_fc_pub >= FC_STATE_PERIOD_S:
+        # published every period, even with no FC data yet: the BIT must see a negative probe result (KEY_MISMATCH), not
+        # silence (NO_INPUT). Fields the FC has not provided stay None.
+        if now - self.last_fc_pub >= FC_STATE_PERIOD_S:
             self.last_fc_pub = now
             self.publish("FcState", dict(self.fc, t_s=self.fc["t_boot_s"], gps_sent=self.sent,
                                          gps_suppressed=self.suppressed))

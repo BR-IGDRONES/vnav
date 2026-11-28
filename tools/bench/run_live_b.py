@@ -129,6 +129,7 @@ def _pop(flag, n):
 
 
 _map_shift = _pop("--map-shift", 1)   # GLOBAL map georeferencing shift (not a look-alike)
+_periodic = _pop("--periodic-map", 3)   # SYNTHETIC look-alike field: PERIOD_M E0 E1 (map only)
 _duplicate = _pop("--duplicate", 4)   # SRC_E SRC_N OFFSET_M SIZE_M: copy a map patch OFFSET_M east (map only)
 _vps_block = _pop("--vps-block", 2)
 _cam_stall = _pop("--cam-stall", 2)
@@ -144,6 +145,26 @@ if _map_shift is not None:
             px = int(round(shift_m / self.r))
             self.raster = np.roll(self.raster, px, axis=1).copy()   # the map is shifted east; the camera is not
     live.World = LookAlikeWorld
+
+if _periodic is not None:
+    per_m, e0m, e1m = (float(v) for v in _periodic)
+    EXTRA["synthetic_periodic_field"] = (
+        f"SYNTHETIC look-alike trap (map only): the map between E={e0m} and E={e1m} m is a {per_m:.0f} m block repeated "
+        "exactly along east (repeating crop rows / a regular grid). The camera world is the unchanged texture; the true "
+        "area is one of the identical copies.")
+    _OrigWorld3 = live.World
+
+    class PeriodicWorld(_OrigWorld3):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            c0 = int(round((e0m - self.E0) / self.r))
+            c1 = int(round((e1m - self.E0) / self.r))
+            P = int(round(per_m / self.r))
+            R = self.raster.copy()
+            for c in range(c0, min(c1, R.shape[1])):
+                R[:, c] = self.raster[:, c0 + ((c - c0) % P)]
+            self.raster = R
+    live.World = PeriodicWorld
 
 if _duplicate is not None:
     se, sn, off, size = (float(v) for v in _duplicate)

@@ -266,7 +266,7 @@ Overrides: `--duplicate 150 15 45 60` (a 60 m patch at E 120-180, N -15..45 copi
 | 60 m patch, 45 m offset | pass | 201 (201) | 1.09 / 1.34 | 0 | 2.0 |
 | 160 m patch, 60 m offset | pass | 170 (201) | 1.09 / 1.33 | 0 | 4.9 |
 
-Honest reading: with the surrounding texture still unique, the matcher did not lock to the duplicate in either case. The 160 m case lost 31 attempts (the duplicate makes some matches ambiguous, and the gate rejected them) but none were wrong. A true trap needs a whole repeating field, which this map does not have; that stronger test is not done.
+Honest reading: with the surrounding texture still unique, the matcher did not lock to the duplicate in either case. The 160 m case had 31 attempts without an accepted fix; the cause is not diagnosed (the duplicate may be involved, not verified), but none of the accepted fixes were wrong. A true trap needs a whole repeating field, which this map does not have; that stronger test is not done.
 
 ### S2. VPS short-loss (40 consecutive failed VPS attempts, about 40 s): PASS
 

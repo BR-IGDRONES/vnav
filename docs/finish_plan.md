@@ -119,3 +119,7 @@ Every scripted text replacement (python or sed used to change code) must assert 
 of times and fail loudly otherwise. A replacement that matches nothing is a silent no-op, and it was found this way once:
 the flight-link reader never mapped COMMAND_ACK, PARAM_VALUE or TIMESYNC because an earlier replace matched no text.
 After every scripted edit, grep for the new identifier and check the count.
+
+## Message rule (decided 28 Nov 2026)
+A message consisting only of "continue" (or "continue per plan") is accepted without the [S1] tag. Any message that contains
+instructions still needs the [S1] tag.

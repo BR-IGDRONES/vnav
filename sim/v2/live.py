@@ -53,6 +53,15 @@ KEY_FILE = "/srv/victim/keys/sitl_test.key"
 F_PX = 933.3          # OV9281 2.8 mm nominal (calculated profile, not calibrated)
 MAP_R = 0.5           # map resolution, m/px
 CAM = (400, 640)      # reduced camera size (labelled)
+# camera profiles (focal length in pixels = f_mm / pixel pitch). The default reproduces every reference run.
+# AR0234 pitch 3.0 um (datasheet); the frame is the same reduced size for all (labelled). The VPS band is NOT derived here:
+# it must be given for any profile other than the default (the band of the default profile is 145.8 to 466.7 m).
+PROFILES = {
+    "ov9281-2p8": {"f_px": 933.3, "band": (145.8, 466.7)},
+    "ar0234-6": {"f_px": 6.0e-3 / 3.0e-6, "band": None},
+    "ar0234-12": {"f_px": 12.0e-3 / 3.0e-6, "band": None},
+    "ar0234-25": {"f_px": 25.0e-3 / 3.0e-6, "band": None},
+}
 LANDED_ON_GROUND = 1  # MAV_LANDED_STATE_ON_GROUND
 ROUTE = [(0.0, 0.0), (300.0, 0.0), (300.0, 200.0), (0.0, 200.0), (0.0, 0.0)]
 ROUTE_SPEED = 5.0
@@ -212,6 +221,19 @@ def main():
     ap.add_argument("--max-time", type=float, default=1800.0, help="wall-clock limit for the flight loop (s)")
     ap.add_argument("--climb-timeout-s", type=float, default=None,
                     help="wall-clock limit for the climb to 90 %% of cruise (default 90 s, the reference)")
+    ap.add_argument("--world", choices=["synthetic", "raster"], default="synthetic",
+                    help="synthetic (the reference, default) or a raster world (real imagery, Session 3's AOI)")
+    ap.add_argument("--world-camera-npy", default=None, help="raster world: the camera-date image (.npy, uint8, north-up)")
+    ap.add_argument("--world-camera-grid", default=None, help="raster world: its grid json (pixel_m, x_min, y_max)")
+    ap.add_argument("--world-map-npy", default=None, help="raster world: the map-date image (default: the camera image)")
+    ap.add_argument("--world-map-grid", default=None, help="raster world: the map-date grid json")
+    ap.add_argument("--world-takeoff-utm", default=None, help="raster world: take-off point 'x,y' (default: the AOI centre)")
+    ap.add_argument("--camera-profile", choices=sorted(PROFILES), default="ov9281-2p8",
+                    help="camera profile (focal length in pixels); the default is the reference")
+    ap.add_argument("--map-pixel-m", type=float, default=0.5,
+                    help="synthetic world map pixel size (m); the default 0.5 is the reference")
+    ap.add_argument("--vps-band-min", type=float, default=None, help="VPS band minimum AGL (m); needed for other profiles")
+    ap.add_argument("--vps-band-max", type=float, default=None, help="VPS band maximum AGL (m)")
     ap.add_argument("--climb-timeout-scaled", action="store_true",
                     help="scale the climb limit with the cruise height (90 s + 0.5 s per metre above 100 m)")
     ap.add_argument("--vio-mode", choices=["model", "image"], default="model",
@@ -225,10 +247,21 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     rec_path = os.path.join(a.out, "inputs_outputs.jsonl")
     enu = LocalENU(HOME[0], HOME[1], HOME[2])
-    world = World(seed=7)                                 # fine ground 0.05 m/px; map 0.5 m/px (D-007)
+    f_px = PROFILES[a.camera_profile]["f_px"]
+    if a.world == "raster":
+        from sim.v2.world_raster import RasterWorld
+        world = RasterWorld(a.world_camera_npy, a.world_camera_grid, a.world_map_npy or None, a.world_map_grid or None,
+                            takeoff_utm=tuple(float(x) for x in a.world_takeoff_utm.split(",")) if a.world_takeoff_utm else None)
+    else:
+        world = World(seed=7, map_r=a.map_pixel_m)        # fine ground 0.05 m/px; map 0.5 m/px by default (D-007)
+    from services.vps.georef import GeorefCheck           # SR-11: the take-off check (as in the split pipeline)
+    georef = GeorefCheck()
     sift = SiftBackend()
     vio_model = VioErrorModel(scale_frac=0.015, heading_bias_deg=1.0, noise_m=0.02, seed=a.seed + 7)
-    vps_p = VpsParams(band_min_agl_m=145.8, band_max_agl_m=466.7)
+    band = (a.vps_band_min, a.vps_band_max) if a.vps_band_min is not None else PROFILES[a.camera_profile]["band"]
+    if band is None:
+        raise SystemExit(f"camera profile {a.camera_profile} needs --vps-band-min and --vps-band-max (not derived here)")
+    vps_p = VpsParams(band_min_agl_m=band[0], band_max_agl_m=band[1])
     # Pre-flight boresight calibration (master guide Module B, step 8). The calibration is a measurement with a
     # residual: estimate = true error + N(0, 0.2 deg) (seeded). Its residual uncertainty (0.2 deg, target) is what
     # the pipeline reports. Online boresight estimation (A1) is NOT done here (open).
@@ -244,7 +277,9 @@ def main():
                                  timeout=10).stdout.strip()
     except Exception:  # noqa: BLE001
         _commit = "unknown"
-    result = {"code_commit": _commit, "mode": a.mode, "vio_mode": a.vio_mode, "seed": a.seed, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
+    result = {"world": a.world, "camera_profile": a.camera_profile, "f_px": f_px, "map_pixel_m": world.r,
+              "vps_band_m": list(band), "takeoff_check": "SR-11 (MAP_OFFSET refuses the fix after a failed first fix)",
+              "code_commit": _commit, "mode": a.mode, "vio_mode": a.vio_mode, "seed": a.seed, "boresight_deg_in_render": a.boresight_deg, "boresight_mode": a.boresight_deg_mode, "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
                                          "interim VIO (flow, no IMU)", "not a flight result"]}
     rec = open(rec_path, "w", encoding="utf-8")
     try:
@@ -284,7 +319,7 @@ def main():
             t_sim = tb
             max_agl = max(max_agl, agl)
             on_ground = link.landed == LANDED_ON_GROUND
-            view = render_view(world, e_t, n_t, max(agl, 1.0), F_PX, size=CAM, lighting_gain=0.9,
+            view = render_view(world, e_t, n_t, max(agl, 1.0), f_px, size=CAM, lighting_gain=0.9,
                                lighting_offset=5.0, boresight_deg=a.boresight_deg)
             vio = None
             if a.vio_mode == "model":
@@ -293,7 +328,7 @@ def main():
             elif on_ground:
                 vio = (0.0, 0.0, True)                            # autopilot says landed: zero motion
             elif prev_view is not None and prev_truth_t is not None:
-                vo = flow_displacement(prev_view, view, max(agl, 1.0), F_PX, 0.0, VioParams(min_features=20))
+                vo = flow_displacement(prev_view, view, max(agl, 1.0), f_px, 0.0, VioParams(min_features=20))
                 vio = (vo.de_m, vo.dn_m, vo.ok)
             prev_view = view
             prev_truth_t = tb
@@ -308,15 +343,15 @@ def main():
                 win, c_map = world.map_window(est.east_m, est.north_m, half)
                 cx, cy = world.px_of(est.east_m, est.north_m)
                 origin = (cx - c_map[0], cy - c_map[1])
-                scale = (agl / F_PX) / MAP_R
+                scale = (agl / f_px) / world.r
                 q = cv2.resize(view, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
                 hom = sift.match(q, win)
                 if hom is not None:
-                    g = geometry_from_homography(hom.H, q.shape[1], MAP_R)
+                    g = geometry_from_homography(hom.H, q.shape[1], world.r)
                     pm = hom.H @ np.array([q.shape[1] / 2.0, q.shape[0] / 2.0, 1.0])
                     pm = pm[:2] / pm[2]
-                    fe = world.E0 + (origin[0] + pm[0]) * MAP_R
-                    fn = world.N_top - (origin[1] + pm[1]) * MAP_R
+                    fe = world.E0 + (origin[0] + pm[0]) * world.r
+                    fn = world.N_top - (origin[1] + pm[1]) * world.r
                     mr = MatchResult(inliers=int(hom.inliers), total=int(hom.total), scale=g["scale"],
                                      rotation_deg=g["rotation_deg"], skew=g["skew"], shift_e_m=0.0,
                                      shift_n_m=0.0, sigma_m=est.sigma_h_m)
@@ -324,12 +359,16 @@ def main():
                     if v.accepted:
                         # correct the fix by the calibrated boresight estimate: the view centre is shifted east by agl*tan(bs)
                         fe = fe - agl * math.tan(math.radians(bore_est_deg))
-                        # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
-                        # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
-                        sigma_bore = agl * math.tan(math.radians(bore_unc_deg))
-                        sigma_fix = math.hypot(max(2.0, est.sigma_h_m * 0.5), sigma_bore)
-                        fix = (fe, fn, sigma_fix)
-                        fixes_ok += 1
+                        # SR-11 take-off check (the split pipeline has it too): the first accepted fix must agree with the
+                        # take-off point; after a MAP_OFFSET every later fix is refused, so the estimate coasts and the
+                        # integrity rule stops the GPS stream
+                        if georef.state != "MAP_OFFSET" and georef.takeoff(fe, fn) != "MAP_OFFSET":
+                            # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
+                            # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
+                            sigma_bore = agl * math.tan(math.radians(bore_unc_deg))
+                            sigma_fix = math.hypot(max(2.0, est.sigma_h_m * 0.5), sigma_bore)
+                            fix = (fe, fn, sigma_fix)
+                            fixes_ok += 1
             if vio_override is not None:
                 vio = vio_override
             out = pipe.tick(Input(t_s=t_sim, vio=vio, fix=fix, agl_m=agl))

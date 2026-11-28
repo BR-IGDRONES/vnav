@@ -172,3 +172,16 @@ RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes ar
   3. Key material lives outside git with owner-only permissions (the loader enforces mode 600 and refuses in-repo keys).
   4. A STATUSTEXT from the autopilot on a key change is treated as an alarm by the ground station and by the recorder.
   5. Each client keeps its own identity and link ID (D-027), so a stray client cannot silently take another's stream.
+
+## Flight link channel and key provisioning (design correction, 28 Nov 2026)
+- The companion (Jetson) connects to the Cube Orange+ through a TELEM port that is NOT channel 0. On the Cube, channel 0 is
+  USB, and 4.7.3 accepts unsigned and bad-signature packets on channel 0 (accept_unsigned_callback), so a link on channel 0
+  cannot prove its key. The companion must use TELEM2 (a non-zero channel) for the flight link.
+- USB must NOT be connected in flight. A USB connection is an unsigned channel 0 and is a hazard (H-SIGN).
+- Keys are provisioned once, on the ground, by the provisioning step (sim/v2/split/provision.py on SITL; the operator
+  procedure on the aircraft), before any signed traffic. Normal companion starts never send SETUP_SIGNING.
+- The pre-flight BIT checks: the companion link channel (no-go CHANNEL_ZERO), the signing key by a signed probe on a
+  non-zero channel (no-go KEY_MISMATCH), and exactly one client on the flight link (UNEXPECTED_CLIENT).
+- SITL wiring that mirrors this: serial 0 (5760) simulator clock and simulator bridge (simulator only); serial 1 (5762)
+  companion, VNAV_FC_CHANNEL=1; serial 2 (5763) ground station (director) and the signing probe. The SITL build exposes three
+  TCP serial ports; a serial 3 is not available in this build.

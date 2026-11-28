@@ -123,3 +123,9 @@ After every scripted edit, grep for the new identifier and check the count.
 ## Message rule (decided 28 Nov 2026)
 A message consisting only of "continue" (or "continue per plan") is accepted without the [S1] tag. Any message that contains
 instructions still needs the [S1] tag.
+
+## Operator procedure additions (28 Nov 2026)
+1. Connect the companion to TELEM2 (a non-zero channel). Do not connect USB in flight.
+2. Provision the signing key once, on the ground, disarmed (sim/v2/split/provision.py equivalent on the aircraft).
+3. Set the source parameters (GPS1_TYPE 14 and the others in docs/system_design_v2.md), reboot the flight controller.
+4. Start the companion; the BIT must read GO (channel, key, single client, GPS driver) before arming is allowed.

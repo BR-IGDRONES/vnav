@@ -578,3 +578,14 @@ Setup: Session 1's probe positions (six, zero boresight error, 3,300 m, Sentinel
 - **3,300 m (budget model, no pixel-centre fix):** 354 of 383 fixes reach the estimate; violations 0; bias ~20 m.
 - **Decomposition residual:** the 3.6 m east / 2.0 m north at zero boresight is not a single render or pixel-origin convention (table above); it stays unexplained.
 - **Still open:** the camera-stall rerun (CAMERA_FROZEN); A9 (not started); AR0234 flights (not run); the north residual at high altitude; the ~20-29 m bias that remains (not removed by the budget).
+
+## Sim worlds and sensor models (new phase, 28 Nov 2026)
+
+Built and unit-tested offline (`tests/test_sim_worlds.py`, 10 tests, pass): world builder (`tools/sim_worlds/build_world.py`,
+DEM + imagery to Gazebo heightmap, texture, SDF, manifest), DEM resampling (`dem_to_grid.py`), camera models with per-parameter
+provenance (`camera_models.py`), and condition variants (`conditions_sim.py`). Guide: `docs/sim_world_guide.md`.
+A test world exists: the Greater Noida AOI (Copernicus GLO-30 DSM 184-218 m, Sentinel-2 Dec 2025 texture), 513 samples at 10 m,
+5.12 km; labelled real satellite imagery world, UNTESTED in Gazebo.
+
+**VPS benchmark rerun in the simulator at 160 m, 1 km and 3 km: NOT DONE.** Blocked: Gazebo is not installed (docs/gazebo_dry_run.md,
+awaiting approval), and docs/task_queue.md has no simulator-ready entry from Session 1. Rerun it when both are in place.

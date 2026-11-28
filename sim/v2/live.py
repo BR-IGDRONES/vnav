@@ -231,6 +231,9 @@ def main():
     ap.add_argument("--world-takeoff-utm", default=None, help="raster world: take-off point 'x,y' (default: the AOI centre)")
     ap.add_argument("--camera-profile", choices=sorted(PROFILES), default="ov9281-2p8",
                     help="camera profile (focal length in pixels); the default is the reference")
+    ap.add_argument("--short-mission", action="store_true",
+                    help="landing bisect: hover over the take-off point for --hover-s, then LAND (about 2 minutes)")
+    ap.add_argument("--hover-s", type=float, default=30.0, help="short mission: hover time before LAND (s)")
     ap.add_argument("--camera-noise", choices=["on", "off"], default="on",
                     help="simulated sensor noise (default on, the decided model); off is a diagnostic only")
     ap.add_argument("--map-pixel-m", type=float, default=0.5,
@@ -376,7 +379,8 @@ def main():
                         # SR-11 take-off check (the split pipeline has it too): the first accepted fix must agree with the
                         # take-off point; after a MAP_OFFSET every later fix is refused, so the estimate coasts and the
                         # integrity rule stops the GPS stream
-                        if georef.state != "MAP_OFFSET" and georef.takeoff(fe, fn) != "MAP_OFFSET":
+                        # SR-37 take-off check (same as the VPS body): PENDING withholds the fix; MAP_OFFSET refuses it
+                        if georef.takeoff(fe, fn, agl_m=agl, sigma_m=mr.sigma_m, gsd_m=world.r, bore_resid_deg=0.2) == "OK":
                             # honest sigma: the boresight is not yet estimated (A1), so its uncertainty (2 deg, target)
                             # is added to the match uncertainty at this altitude: sigma_bore = agl * tan(2 deg)
                             sigma_bore = agl * math.tan(math.radians(bore_unc_deg))
@@ -439,6 +443,9 @@ def main():
             raise RuntimeError(f"takeoff did not reach cruise (max AGL {max_agl:.1f} m)")
         # 3. route driven by flight time; LAND at the end of the route
         route_pts = list(route_points(ROUTE, speed_mps=ROUTE_SPEED, dt_s=0.2))
+        if a.short_mission:
+            # short mission (landing bisect, 28 Nov 2026): hover over the take-off point for --hover-s, then LAND
+            route_pts = [(0.0, 0.0, 0.0)]
         t_route0 = t_sim
         t_land = None
         t_disarm = None
@@ -460,7 +467,8 @@ def main():
                         0, m.target_system, m.target_component, mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
                         0b0000111111111000, int(lat * 1e7), int(lon * 1e7), a.cruise_agl, 0, 0, 0, 0, 0, 0, 0, 0)
                     last_target = t_sim
-                if route_idx >= len(route_pts) - 1:
+                done = (t_sim - t_route0 >= a.hover_s) if a.short_mission else (route_idx >= len(route_pts) - 1)
+                if done:
                     m.mav.set_mode_send(m.target_system, mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 9)
                     t_land = t_sim
                     result["land_commanded_sim_s"] = round(t_sim, 2)

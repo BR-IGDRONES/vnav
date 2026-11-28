@@ -108,14 +108,24 @@ class VpsBody(Service):
         fe = boresight_corrected(fe, agl, self.bore_est_deg)        # boresight BEFORE the prior/consistency check
         v = verify(m, agl, self.grazing_deg, pe, pn, ps, fe, fn, self.p)
         if v.accepted:
-            sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
-            m.sigma_m = sigma
-            if self.georef.takeoff(fe, fn) == "MAP_OFFSET":               # SR-11: the first fix disagrees with take-off
+            # SR-37 take-off check: median of the first accepted in-band fixes against the take-off point, the limit scaled
+            # by the fix's expected accuracy. PENDING: the fix is not used yet. MAP_OFFSET: persistent disagreement.
+            gsd = getattr(getattr(self.matcher, "tiles", None), "mpp", 0.5)
+            st = self.georef.takeoff(fe, fn, agl_m=agl, sigma_m=m.sigma_m, gsd_m=gsd, bore_resid_deg=self.bore_unc_deg)
+            if st == "MAP_OFFSET":
                 self.rejected += 1
                 self.last_reason = "MAP_OFFSET"
                 self.publish("VpsFix", {"accepted": False, "reason": "MAP_OFFSET", "east_m": fe, "north_m": fn},
                              health="DEGRADED", reason="MAP_OFFSET")
                 return
+            if st == "PENDING":
+                self.rejected += 1
+                self.last_reason = "PENDING"
+                self.publish("VpsFix", {"accepted": False, "reason": "PENDING", "east_m": fe, "north_m": fn},
+                             health="OK", reason="NONE")
+                return
+            sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
+            m.sigma_m = sigma
             self.accepted += 1
             self.last_reason = "NONE"
         else:

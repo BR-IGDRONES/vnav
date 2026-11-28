@@ -219,3 +219,35 @@ Notes on these numbers:
 - **Altitude bands 1 km, 3 km, 6 km (C1):** the synthetic world is 500 x 400 m and the 2.8 mm VPS band is 146-467 m. A 1-6 km flight needs a larger world with matching texture scale. Not built.
 - **F1-F22 fault injection (C3):** only the GPS_INPUT stop (failsafe mode) is covered, which is one row (the EKF-failsafe LAND path). The other rows need fault injection that the reference harness does not expose.
 - **A9 (auto-calibration from wrong intrinsics):** not started.
+
+## Stage C, scenarios via run-time overrides (live.py unmodified)
+
+Every run below: code path = **reference harness `sim/v2/live.py`, unmodified**, launched by `tools/bench/run_live_b.py` on lane 5840. Each override is written to `run_meta.json` in the run directory. Commit for these runs: `f007e49` (the wrapper changes after it are in the next commit; the reference code is unchanged).
+
+### S1. Global map georeferencing shift, 30 m (labelled as a MAP GEOREFERENCING ERROR, not a look-alike)
+
+Override: the whole map raster is shifted 30 m east; the camera world is unchanged. Every match is consistent with the shifted map, so the matcher cannot detect this. Defences must come from outside the matcher (Session 1). Result: **FAILED (safety).**
+
+Timeline from `inputs_outputs.jsonl` (ladder level, reason, protection level PL and the alert limit 50 m from `services/fusion/core.py`, GPS_INPUT state):
+
+| t (s) | Ladder | Reason | PL (m) | Alert limit (m) | PL over limit | Error to truth (m) | GPS_INPUT |
+|---|---|---|---|---|---|---|---|
+| 157.2 | L3 | WRONG_FIX_RISK | 50.0 | 50 | yes (first) | 6.4 | sent |
+| 204.3 | L3 | NONE | 20.8 | 50 | no | 9.3 | sent |
+| 224.4 | L3 | COAST_TIME | 27.9 | 50 | no | 8.7 | sent |
+| 255.0 | L3 | WRONG_FIX_RISK | 50.1 | 50 | yes | 6.1 | sent |
+| 294.6 | L2 | COAST_TIME | 25.2 | 50 | no | 47.5 | sent |
+| 299.7 | L1 | COAST_TIME | 27.0 | 50 | no | 98.8 | sent |
+| 309.7 | L3 | COAST_TIME | 31.8 | 50 | no | 166.7 | sent |
+| 355.5 | L3 | WRONG_FIX_RISK | 50.0 | 50 | yes | 53.9 | sent |
+| 1904.1 | L3 | WRONG_FIX_RISK | 206.6 | 50 | yes | 286.2 | sent |
+
+- **Protection level above the alert limit:** 30 706 of 34 862 flight ticks. **GPS_INPUT was sent on every one of those ticks.** The code does not stop GPS_INPUT when PL exceeds the alert limit; the ladder only moves between L1 and L3.
+- **Accepted VPS fixes:** 91 of 201 attempts, every one about 29 m from truth (wrong fixes). The error median over the flight was 288 m.
+- **Why the vehicle never landed (observed, cause not verified):** LAND was commanded at 304 s. Ground touchdown was reported ("SIM Hit ground at 0.50 m/s"), and the record reaches AGL 0.09 m at 1904 s. The landed state stayed at 4 (landing) for 30 340 ticks; it reached 1 (on ground) for only 69 ticks, so no disarm followed and the run ended at the 1800 s wall-clock limit. The pattern matches the land-detector finding in D-022 (state stays at landing). The estimate was 286 m from truth at the end, so the landing was decided on a wrong position.
+- Metrics: `tools/bench/stagec_metrics.py` on this run: `passed: false`, 34 862 flight ticks, 91 accepted fixes, 30 549 protection-level violations (error > PL), ladder levels L1-L3 seen, 0 EKF failsafe messages.
+- Verdict: **with PL above the alert limit on most ticks, GPS_INPUT kept being sent and the ladder oscillated between L1 and L3 rather than holding a safe level, against a 30 m georeferencing error.** This is a safety finding for Session 1 and for the fusion integrity work (A2/D4). It is not a matcher result.
+
+### S2. VPS short-loss (40 consecutive failed VPS attempts, about 40 s): PASS
+
+Override: `--vps-block 40 40` (SIFT returns no match for attempts 40-79). Result: **pass** (landed, disarmed at 430 s, no EKF failsafe). Coverage 1.00 (GPS_INPUT kept being sent). Ladder L0-L3. VPS accepted 161 of 201 attempts; error median 0.87 m over the flight, p95 2.9 m, max 3.5 m. Wrong fixes (> 5 m): 0. Protection-level violations: 0. Evidence: `sitl_work/b_vpsblock40_model_s7` (metrics computed with `tools/bench/stagec_metrics.py`).

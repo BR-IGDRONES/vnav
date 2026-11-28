@@ -339,3 +339,13 @@ The harness reports False for the unsafe pre-rule map-shift run, but its reason 
 ### Camera-stall finding (F4), recorded as a finding
 
 In the reference harness a frozen camera is reported by the VIO as zero motion with OK status and is treated as valid. The estimate then stops while the vehicle moves, which is unsafe. The run passed, but only because the estimate error stayed inside the tracking allowance; the stall was not detected. Session 1 is adding a CAMERA_FROZEN check to the real pipeline. Once it is on v2, the camera-stall row will be rerun with the fault-safety criterion (detected, no PL violations, lands and disarms).
+
+## Altitude band, 3 km, real satellite imagery world (AR0234 not used; 2.8 mm profile)
+
+Setup: `--world raster` with the Sentinel-2 AOI (camera = S2C_43RGM_20251224_0_L2A, December; map = S2A_43RGM_20260515_1_L2A, May; 10 m/px, `--map-pixel-m 10`), profile `ov9281-2p8` (2.8 mm, f 933.3 px), cruise 3000 m, VPS band 3000-9300 m (operator's figure for a 10 m/px map with this lens), `--climb-timeout-scaled`, `--wp-spd-up 500` (climb speed, recorded override). Error-model VIO. Labels: **real satellite imagery world, simulated flight**; SITL 4.7.3; not a flight result.
+
+- First attempt without the climb-speed override (`b_alt3km_s2_model_s7`, code `aa67478`): **FAILED**: "takeoff did not reach cruise (max AGL 1103.7 m)". The climb rate, not the time window, was the limit.
+- Second attempt with WP_SPD_UP 500 (`b_alt3km_wp500_model_s7`, code `afa1230`): the climb reached 3000 m, so the take-off check passed. The flight **did not pass**: harness `passed` False, no disarm; the run ended at the 2056 s wall-clock limit with the vehicle at 370 m AGL still armed (landed state 4, LAND from 456 s).
+- Readings (truth-based): error max vs truth 9.0 m (median 5.9 m, so the estimate itself was mostly close); **true route deviation max 99.5 m (median 23.3 m)**; PL violations 0; GPS_INPUT coverage 0.12; **VPS: 15 attempts, 0 accepted**; ladder L3 for the whole flight (0 transitions); 1 EKF failsafe message.
+
+Reading: at 3 km the VPS made no accepted fix, so the estimate was carried by VIO model drift alone and the vehicle followed a route 99 m off at worst. The EKF failsafe fired, but the flight never landed within the wall-clock limit. **Why the VPS accepted nothing at 3 km is not diagnosed.** It is the first thing to check (the query scale at 3 km with a 10 m map, the window cap of 400 m, and the prior at this height). Per the time-box, this is recorded as an open item. The 6 km band is not run.

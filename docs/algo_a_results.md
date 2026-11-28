@@ -126,6 +126,13 @@ Result: FAILED gate. 3 EKF failsafe messages; VPS 15 of 21 accepted (previous fc
 Reading: the VPS fix is not the cause of the earlier rejections (offline: no measurable effect). The VPS acceptance rose from 8/22 to 15/21 between the two runs, but the EKF failsafe count is still 3. The root cause remains the cruise scale error (about 25 % under-measurement, see the scale check above). Not yet isolated: FC attitude error or frame timing in the rectification path.
 Status: A5 is NOT adopted. Open item with evidence. Next diagnostic, if A5 is resumed: rectify with the truth attitude (labelled oracle) to test whether the FC attitude path is the cause.
 
+## A1 geometry core (offline, 28 Nov 2026): unit-level, NOT yet flight-gated
+New: `services/vio/a1_geometry.py`, `tests/test_algo_a_a1_geometry.py` (4 tests, passing).
+- Online boresight by Kabsch over matched rays (ENU correction R: true ray = R x FC-predicted ray), with RANSAC over 3-point subsets. Note: this is RANSAC, not MAGSAC++; the name MAGSAC++ is not claimed.
+- Rejections before fitting: grazing angle (ray elevation below 20 deg) and DEM roughness above 0.5 m.
+- Tests (synthetic fixture, same camera-axes convention as the code): clean matches recover a 1.5 deg boresight within 0.1 deg; 40 % mismatched map points still recover it within 0.1 deg with at least 55 % inliers; grazing matches are rejected (no fix); rough-terrain matches are removed before the fit.
+- NOT done: the flight gate (honest 1.5 deg boresight flight with zero EKF failsafes and zero wrong fixes). It depends on the A5 chain, which is open.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

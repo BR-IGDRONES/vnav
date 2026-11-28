@@ -40,7 +40,7 @@ from services.fc_bridge.core import gps_week_and_ms, load_signing_key  # noqa: E
 from services.fusion.core import FusionParams  # noqa: E402
 from services.vio.core import VioParams, flow_displacement  # noqa: E402
 from services.vps.backends import SiftBackend, geometry_from_homography  # noqa: E402
-from services.vps.core import MatchResult, VpsParams, verify  # noqa: E402
+from services.vps.core import MatchResult, VpsParams, boresight_corrected, verify  # noqa: E402
 from sim.v2.pipeline import Input, Pipeline  # noqa: E402
 from sim.v2.vio_model import VioErrorModel  # noqa: E402
 from sim.v2.truth_criteria import evaluate, rows_from_live  # noqa: E402
@@ -245,6 +245,11 @@ def main():
     ap.add_argument("--boresight-deg", type=float, default=1.5,
                     help="camera boresight error in the render (honest sim: 1.5). 0.0 is a DIAGNOSTIC run only")
     a = ap.parse_args()
+    from sim.v2.split.lanelock import hold_lane           # one run per lane (lane lock), held until this run exits
+    try:
+        hold_lane(5760, tag=f"live-{a.mode}-s{a.seed}")
+    except Exception as ex:  # noqa: BLE001
+        raise SystemExit(f"refused: {ex}")
     os.makedirs(a.out, exist_ok=True)
     rec_path = os.path.join(a.out, "inputs_outputs.jsonl")
     enu = LocalENU(HOME[0], HOME[1], HOME[2])
@@ -358,10 +363,10 @@ def main():
                     mr = MatchResult(inliers=int(hom.inliers), total=int(hom.total), scale=g["scale"],
                                      rotation_deg=g["rotation_deg"], skew=g["skew"], shift_e_m=0.0,
                                      shift_n_m=0.0, sigma_m=est.sigma_h_m)
+                    # correct the fix by the calibrated boresight estimate BEFORE the prior check (Session 3, 28 Nov 2026)
+                    fe = boresight_corrected(fe, agl, bore_est_deg)
                     v = verify(mr, agl, 90.0, est.east_m, est.north_m, max(est.sigma_h_m, 1.0), fe, fn, vps_p)
                     if v.accepted:
-                        # correct the fix by the calibrated boresight estimate: the view centre is shifted east by agl*tan(bs)
-                        fe = fe - agl * math.tan(math.radians(bore_est_deg))
                         # SR-11 take-off check (the split pipeline has it too): the first accepted fix must agree with the
                         # take-off point; after a MAP_OFFSET every later fix is refused, so the estimate coasts and the
                         # integrity rule stops the GPS stream

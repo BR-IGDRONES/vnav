@@ -174,6 +174,8 @@ def main() -> int:
     try:
         sitl_dir = os.path.join(a.out, "sitl")
         os.makedirs(sitl_dir, exist_ok=True)
+        from sim.v2.split.lanelock import hold_lane
+        hold_lane(5760, tag=a.tag)                        # one run per lane, held until this run exits
         from sim.v2.split.lanes import assert_lane
         for port in (5760, 5762, 5763):
             assert_lane(port)                             # nothing foreign on our ports before we start

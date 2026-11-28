@@ -68,11 +68,16 @@ class OnnxBackend:
 
 
 class TensorRTBackend:
-    """Same ONNX models built on the Jetson (FP16). UNTESTED: runs only on the Jetson (handoff)."""
+    """ALIKED + LightGlue on TensorRT FP16 engines (Jetson). UNTESTED: implemented in services/vps/trt_aliked.py;
+    raises BackendUnavailable on the VPS (no tensorrt / cuda-python there)."""
     name = "tensorrt"
 
-    def __init__(self, engine_path: str):
-        raise BackendUnavailable("TensorRT backend is built and tested on the Jetson only")
+    def __init__(self, engine_dir: str):
+        from services.vps.trt_aliked import AlikedLightGlueTrt
+        self.impl = AlikedLightGlueTrt(engine_dir)
+
+    def match(self, query, window):
+        return self.impl.match(query, window)
 
 
 def pick_backend(preferred: list[str], model_dir: str | None = None):
@@ -81,6 +86,8 @@ def pick_backend(preferred: list[str], model_dir: str | None = None):
         try:
             if name == "sift":
                 return SiftBackend()
+            if name == "tensorrt" and model_dir:
+                return TensorRTBackend(model_dir)
             if name == "onnx" and model_dir:
                 return OnnxBackend(model_dir)
         except (BackendUnavailable, ImportError):

@@ -22,6 +22,16 @@ NOTICES = ["Copernicus Sentinel data 2025, 2026 (Sentinel-2 texture)",
            "Copernicus DEM GLO-30: (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under "
            "COPERNICUS by the European Union and ESA; all rights reserved"]
 
+# (filename, name, child elements) exactly as in the stock iris_runway world
+STOCK_PLUGINS = [
+    ("gz-sim-physics-system", "gz::sim::systems::Physics", []),
+    ("gz-sim-sensors-system", "gz::sim::systems::Sensors", [("render_engine", "ogre2")]),
+    ("gz-sim-user-commands-system", "gz::sim::systems::UserCommands", []),
+    ("gz-sim-scene-broadcaster-system", "gz::sim::systems::SceneBroadcaster", []),
+    ("gz-sim-imu-system", "gz::sim::systems::Imu", []),
+    ("gz-sim-navsat-system", "gz::sim::systems::NavSat", []),
+]
+
 def sha256(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()
 
@@ -62,6 +72,16 @@ def build(dem_npy, img_npy, out, size=513, texture_m=10.0, off_e=None, off_n=Non
     # SDF world: static terrain, heightmap collision + visual, texture diffuse; inline directional sun
     sdf = ET.Element("sdf", version="1.9")
     world = ET.SubElement(sdf, "world", name="vnav_terrain")
+    # system plugins and physics, copied from the stock ArduPilot iris_runway world
+    # (/srv/victim/src/ardupilot_gazebo/worlds/iris_runway.sdf): without them Gazebo creates no sensors and the
+    # SITL handshake fails (Session 1 report, 28 Nov 2026).
+    ph = ET.SubElement(world, "physics", name="1ms", type="ignore")
+    ET.SubElement(ph, "max_step_size").text = "0.001"
+    ET.SubElement(ph, "real_time_factor").text = "1.0"
+    for fname, pname, extra in STOCK_PLUGINS:
+        pl = ET.SubElement(world, "plugin", filename=fname, name=pname)
+        for tag, text in extra:
+            ET.SubElement(pl, tag).text = text
     # inline directional light (no model://sun include: it does not resolve in the Gazebo install used here)
     light = ET.SubElement(world, "light", name="sun", type="directional")
     ET.SubElement(light, "cast_shadows").text = "true"

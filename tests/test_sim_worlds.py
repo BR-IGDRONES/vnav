@@ -31,6 +31,19 @@ class TestWorld(unittest.TestCase):
         sdf_text = open(os.path.join(out, "world.sdf")).read()
         self.assertNotIn("model://", sdf_text)                 # no unresolved includes (Session 1 report)
         self.assertIn('type="directional"', sdf_text)
+        import xml.etree.ElementTree as ET
+        root = ET.parse(os.path.join(out, "world.sdf")).getroot()
+        wld = root.find("world")
+        got = {p.get("filename"): p for p in wld.findall("plugin")}
+        for fname, pname, _ in bw.STOCK_PLUGINS:
+            self.assertIn(fname, got, f"missing system plugin {fname}")
+            self.assertEqual(got[fname].get("name"), pname)
+        self.assertEqual(got["gz-sim-sensors-system"].findtext("render_engine"), "ogre2")
+        self.assertIsNotNone(wld.find("physics"))
+        stock = "/srv/victim/src/ardupilot_gazebo/worlds/iris_runway.sdf"
+        if os.path.exists(stock):
+            st = {p.get("filename") for p in ET.parse(stock).getroot().find("world").findall("plugin")}
+            self.assertTrue({f for f, _, _ in bw.STOCK_PLUGINS} <= st)
         self.assertIn("Copernicus", " ".join(man["licence_notices"]))
 
     def test_refuses_bad_size(self):

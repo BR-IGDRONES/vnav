@@ -68,6 +68,25 @@ What the numbers say:
 
 Status: A5 is not passed and is not adopted. The failed gate is recorded with its numbers. A1 depends on a working VIO and VPS on this flight path, so it is held until the A5 cause is found.
 
+
+## A5 diagnostics (28 Nov 2026): three diagnosed runs, OPEN ITEM
+Time-box reached (finish_plan.md: three diagnosed runs, then record as open with evidence and move on).
+
+| Run | Rotation source | VPS | Result | Cruise VIO bias (E, N) per tick | Estimate error at 150 s / 200 s |
+|---|---|---|---|---|---|
+| imu_fc_nominal_s7 | gyro (IMU-integrated) | FC attitude | FAILED gate: 1 EKF failsafe, VPS 0 of 22 | (-0.019, +0.056) m | 25 m / 116 m |
+| imu_fc_oracle_rot_s7 | ORACLE: true SIM_STATE attitude | FC attitude | FAILED gate: 1 EKF failsafe, VPS 6 of 27 | (-0.037, +0.008) m | 89 m / 93 m |
+
+Findings:
+1. Hypothesis "gyro bias not applied / static window never filled": NOT CONFIRMED. The static window fills (21,981 samples before takeoff). The estimator recovers the injected bias (`[-0.00237, -0.0061, 0.00181]` rad/s) within 9e-5 rad/s. With the bias subtracted, a stationary camera rotates 1.2e-5 rad per 0.1 s. Regression tests: `test_static_bias_estimate_matches_injected_bias` and `test_stationary_camera_with_biased_gyro_gives_no_spurious_translation`.
+2. The north bias (about 0.048 m/tick) is in the gyro-derived rotation path: with the true rotation it falls to 0.008 m/tick. Candidate causes in that path: IMU-to-frame timing (the truth time base carries about 50-100 ms of jitter from the GPI time base) and the first-order integration. Not yet separated.
+3. An east bias of -0.037 m/tick remains even with the true rotation. So the VIO geometry itself has a systematic error. Candidate causes, not yet tested: the border reflection in the attitude render creating features that do not follow the homography; the boresight shift (1.5 deg, about 24 px) combining with the attitude warp; the derotation convention in the VIO. This is the item to resolve.
+4. The VPS is not the cause (offline: SIFT finds 300+ inliers with 1 deg attitude error). It only fails once the estimate has drifted outside its window.
+
+Design note for the real aircraft: the flight controller's EKF estimates gyro bias continuously. For the between-frame rotation, use the FC's bias-corrected attitude increments (ATTITUDE or the attitude quaternion, time-aligned to the frame) as one option. For a dedicated IMU, use online bias estimation in the VIO.
+
+Status: A5 is NOT adopted. Open item with evidence. Return to it with the Stage D work that changes the cause (item 3).
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""A5 flight wrapper (Session 2). SITL ONLY, SYNTHETIC world, HONEST SIMULATION, not a flight result.
+
+Runs the UNMODIFIED harness sim/v2/live.py on SITL instance 4 (port 5800) with three run-time substitutions
+(all in this new file; live.py is not edited):
+  1. Link.pump also takes the SITL truth attitude and body rates from SIM_STATE and feeds the causal 200 Hz
+     simulated IMU (sim/v2/algo_a/imu_sim.py). Gyro bias is estimated from static samples on the ground.
+  2. render_view applies the TRUE attitude to the nadir view (sim/v2/algo_a/attitude_render.py), so vehicle
+     roll, pitch and yaw reach the camera. Applies to both VIO variants and to the VPS view.
+  3. flow_displacement is either the interim flow (services/vio/core.py, no IMU) or the IMU-aided flow
+     (services/vio/imu_aided.py), selected by --vio-variant.
+Range (AGL) is the simulator truth in both variants (no rangefinder noise model yet; stated).
+
+Usage: systemd-run --user --unit=vnav-a-<name> --collect -- python3 sim/v2/algo_a/vio_run.py \
+          --vio-variant imu --mode nominal --vio-mode image --out <dir> --seed 7
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "libs"))
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+import run_live_a  # noqa: E402,F401  (MUST stay: it moves the SITL launch to instance 4 and the link to port 5800)
+from sim.v2 import live  # noqa: E402  (validated harness, not modified)
+from services.vio.imu_aided import GyroBias, delta_rotation, flow_displacement_imu  # noqa: E402
+from attitude_render import quat_to_R, render_attitude  # noqa: E402
+from imu_sim import RATE_HZ, SimIMU, TruthSample  # noqa: E402
+
+VARIANT = "interim"
+_imu = SimIMU(seed=101)
+_bias = GyroBias()
+_imu_buf: list = []          # IMU samples not yet consumed by a frame interval, time ordered
+_frame_t: list = []          # truth time of each rendered frame
+_frame_R: list = []          # body attitude of each rendered frame
+_stats = {"imu_samples": 0, "static_samples": 0, "imu_frames": 0, "no_imu_frames": 0}
+_landed_now = {"on_ground": True}
+
+
+def _pump(self, timeout, enu):
+    end = time.time() + timeout
+    if not _att_req["sent"]:
+        # request the autopilot's own ATTITUDE at 20 Hz (the FC estimate is what the aircraft would have)
+        self.m.mav.command_long_send(self.m.target_system, self.m.target_component,
+                                     live.mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
+                                     live.mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE, 50000, 0, 0, 0, 0, 0)
+        _att_req["sent"] = True
+    while True:
+        msg = self.m.recv_match(blocking=True, timeout=max(0.001, end - time.time()))
+        if msg is None:
+            return
+        t = msg.get_type()
+        if t == "ATTITUDE":
+            _att_hist.append((msg.time_boot_ms / 1000.0, msg.roll, msg.pitch, msg.yaw))
+            if len(_att_hist) > 2000:
+                del _att_hist[:500]
+        elif t == "GLOBAL_POSITION_INT":
+            self.t_boot = msg.time_boot_ms / 1000.0
+        elif t == "SIM_STATE":
+            e, n, _ = enu.to_enu(msg.lat_int / 1e7, msg.lon_int / 1e7, 0.0)
+            agl = msg.alt - live.HOME[2]
+            if self.t_boot is not None:
+                self.truth = (e, n, agl, self.t_boot)
+                q = [msg.q1, msg.q2, msg.q3, msg.q4]
+                w = [msg.xgyro, msg.ygyro, msg.zgyro]
+                a = [msg.xacc, msg.yacc, msg.zacc]
+                _state["R"] = quat_to_R(q)
+                new = _imu.add_truth(TruthSample(t=self.t_boot, q=np.array(q), w=np.array(w), a=np.array(a)))
+                for s in new:
+                    if _landed_now["on_ground"]:
+                        _bias.feed_static(s.gyro)
+                        _stats["static_samples"] += 1
+                _imu_buf.extend(new)
+                _stats["imu_samples"] += len(new)
+        elif t == "HEARTBEAT":
+            self.armed = bool(msg.base_mode & live.mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+            self.mode = msg.custom_mode
+        elif t == "EXTENDED_SYS_STATE":
+            self.landed = msg.landed_state
+            _landed_now["on_ground"] = (msg.landed_state == live.LANDED_ON_GROUND)
+            if not _landed_now["on_ground"]:
+                _bias.freeze()
+        elif t == "STATUSTEXT":
+            self.msgs.append(("text", round(time.time(), 2), msg.text.rstrip("\x00")))
+        elif t == "COMMAND_ACK":
+            self.msgs.append(("ack", round(time.time(), 2), msg.command, msg.result))
+        if end - time.time() <= 0:
+            return
+
+
+_state = {"R": None, "R_vps": None}
+_orig_render = live.render_view
+_orig_flow = live.flow_displacement
+VPS_ATT = "fc"                 # fc: autopilot ATTITUDE (default, honest); truth: diagnostic only
+ROT_SRC = "gyro"               # gyro: IMU-integrated rotation (default, honest); truth: ORACLE diagnostic only
+_att_hist: list = []           # (time_boot_s, roll, pitch, yaw) from the autopilot ATTITUDE message
+_att_req = {"sent": False}
+_att_stats = {"fc_frames": 0, "no_fc_frames": 0, "max_stale_s": 0.0, "truth_frames": 0}
+
+
+def _euler_R(roll, pitch, yaw):
+    """Body to NED rotation from ArduPilot Euler angles (ZYX), same convention as quat_to_R."""
+    cr, sr, cp, sp, cy, sy = np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch), np.cos(yaw), np.sin(yaw)
+    Rx = np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])
+    Ry = np.array([[cp, 0, sp], [0, 1, 0], [-sp, 0, cp]])
+    Rz = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]])
+    return Rz @ Ry @ Rx
+
+
+def _fc_R(t):
+    """Autopilot attitude at truth time t: linear interpolation between the bracketing ATTITUDE samples (same
+    SITL time base). Includes the autopilot's estimation error. None if no sample yet."""
+    if not _att_hist or t is None:
+        return None
+    ts = [a[0] for a in _att_hist]
+    import bisect
+    k = bisect.bisect_right(ts, t)
+    if k == 0:
+        a0 = a1 = _att_hist[0]
+        f = 0.0
+    elif k >= len(_att_hist):
+        a0 = a1 = _att_hist[-1]
+        f = 0.0
+        _att_stats["max_stale_s"] = max(_att_stats["max_stale_s"], round(t - a1[0], 3))
+    else:
+        a0, a1 = _att_hist[k - 1], _att_hist[k]
+        f = (t - a0[0]) / max(a1[0] - a0[0], 1e-9)
+    r, p, y = (a0[i] + f * (a1[i] - a0[i]) for i in (1, 2, 3))
+    return _euler_R(r, p, y)
+
+
+def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighting_gain=1.0,
+            lighting_offset=0.0):
+    view = _orig_render(world, e, n, agl_m, f_px, size=size, boresight_deg=boresight_deg,
+                        lighting_gain=lighting_gain, lighting_offset=lighting_offset)
+    R = _state["R"]                       # physical camera attitude (truth): this is the scene, not an estimate
+    t = _tick_time()
+    if R is not None:
+        view = render_attitude(view, R, f_px)
+    # attitude available to the estimator for the VPS rectification: the autopilot's (default) or truth (diagnostic)
+    if VPS_ATT == "truth":
+        R_v = R
+        _att_stats["truth_frames"] += 1
+    else:
+        R_v = _fc_R(t)
+        _att_stats["fc_frames" if R_v is not None else "no_fc_frames"] += 1
+    _state["R_vps"] = R_v
+    _frame_t.append(t)
+    _frame_R.append(R)
+    return view
+
+
+def _tick_time():
+    return _truth_t["t"]
+
+
+_truth_t = {"t": None}
+
+
+def _flow(prev, cur, agl, f_px, yaw, p):
+    if VARIANT == "interim":
+        return _orig_flow(prev, cur, agl, f_px, yaw, p)
+    if len(_frame_t) < 2:
+        return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, None)
+    t0, t1 = _frame_t[-2], _frame_t[-1]
+    if t0 is None or t1 is None:
+        return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, None)
+    # IMU samples in the interval (t0, t1]; keep only what is needed for later frames
+    seg = [s for s in _imu_buf if t0 < s.t <= t1 + 1e-9]
+    while _imu_buf and _imu_buf[0].t <= t1 + 1e-9:
+        _imu_buf.pop(0)
+    if not seg:
+        if t1 <= t0:
+            dR = np.eye(3)                   # no time elapsed: no rotation, same content
+            _stats["imu_frames"] += 1
+            return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, dR)
+        _stats["no_imu_frames"] += 1
+        return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, None)
+    if ROT_SRC == "truth":
+        # ORACLE DIAGNOSTIC ONLY: the between-frame rotation from the true SIM_STATE attitude, not from the IMU
+        R0, R1 = _frame_R[-2], _frame_R[-1]
+        if R0 is None or R1 is None:
+            return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, None)
+        dR = R0.T @ R1
+        _stats["imu_frames"] += 1
+        return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, dR)
+    gyro = np.array([s.gyro for s in seg])
+    dR = delta_rotation(gyro, 1.0 / RATE_HZ, _bias.bias)
+    _stats["imu_frames"] += 1
+    return flow_displacement_imu(prev, cur, agl, f_px, yaw, p, dR)
+
+
+_orig_match = None
+
+
+def _match_rectified(self, q, win):
+    """VPS input rectification: the tilted view is rectified back to nadir before SIFT matching, using the
+    estimator's attitude (default: the autopilot's ATTITUDE, time-aligned to the frame; includes its error).
+    Truth attitude is used only with --vps-attitude truth (diagnostic, labelled)."""
+    R = _state["R_vps"]
+    if R is not None:
+        from services.vio.imu_aided import rotation_homography
+        h_q, w_q = q.shape[:2]
+        f_q = live.F_PX * w_q / 640.0                       # the view is 640 px wide before the VPS resize
+        H = rotation_homography(R, f_q, w_q, h_q)
+        q = cv2.warpPerspective(q, np.linalg.inv(H), (w_q, h_q), flags=cv2.INTER_LINEAR,
+                                borderMode=cv2.BORDER_REFLECT)
+    return _orig_match(self, q, win)
+
+
+def main():
+    global VARIANT, _orig_match, VPS_ATT, ROT_SRC
+    if "--rotation-source" in sys.argv:
+        k = sys.argv.index("--rotation-source")
+        ROT_SRC = sys.argv[k + 1]
+        del sys.argv[k:k + 2]
+    if ROT_SRC not in ("gyro", "truth"):
+        raise SystemExit("--rotation-source must be gyro or truth")
+    if "--vio-variant" in sys.argv:
+        k = sys.argv.index("--vio-variant")
+        VARIANT = sys.argv[k + 1]
+        del sys.argv[k:k + 2]
+    if VARIANT not in ("interim", "imu"):
+        raise SystemExit("--vio-variant must be interim or imu")
+    if "--vps-attitude" in sys.argv:
+        k = sys.argv.index("--vps-attitude")
+        VPS_ATT = sys.argv[k + 1]
+        del sys.argv[k:k + 2]
+    if VPS_ATT not in ("fc", "truth"):
+        raise SystemExit("--vps-attitude must be fc or truth")
+    # Guard: never fly unless this lane's SITL launch and flight URL are in place (ports 5800-5839 only).
+    if live.start_sitl is not run_live_a.start_sitl_a or live.connect is not run_live_a.connect_a:
+        raise SystemExit("refusing to run: SITL launch / connect is not the Session 2 instance-4 lane")
+    run_live_a._own_unit()                                # must be inside a vnav-a-* unit (fail closed)
+    from services.vps.backends import SiftBackend
+    global _orig_match
+    _orig_match = SiftBackend.match
+    SiftBackend.match = _match_rectified                   # VPS sees the rectified (nadir) view
+    live.Link.pump = _pump
+    live.render_view = _render_time_wrapper
+    live.flow_displacement = _flow
+    try:
+        live.main()
+    finally:
+        out = None
+        if "--out" in sys.argv:
+            out = sys.argv[sys.argv.index("--out") + 1]
+        if out and os.path.exists(os.path.join(out, "result.json")):
+            p = os.path.join(out, "result.json")
+            r = json.load(open(p))
+            if VARIANT == "imu":
+                r["vio_variant"] = "imu (IMU-aided rotation, range-aided scale)"
+                r["labels"] = ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION",
+                               "image VIO with SYNTHETIC 200 Hz IMU", "not a flight result"]
+            else:
+                r["vio_variant"] = "interim (flow, no IMU)"
+            r["attitude_in_render"] = True
+            if VPS_ATT == "fc":
+                r["vps_input"] = "rectified to nadir before SIFT; attitude = FC attitude (autopilot ATTITUDE, time-aligned)"
+            else:
+                r["vps_input"] = "rectified to nadir before SIFT; attitude = TRUTH (DIAGNOSTIC ONLY, not for claims)"
+            r["rotation_source"] = ROT_SRC
+            if ROT_SRC == "truth":
+                r["rotation_source_note"] = "ORACLE DIAGNOSTIC: between-frame rotation from true SIM_STATE attitude; not an honest result"
+            r["vps_attitude_source"] = VPS_ATT
+            r["vps_attitude_stats"] = dict(_att_stats)
+            r["imu_stats"] = dict(_stats)
+            r["imu_model"] = {"rate_hz": RATE_HZ, "nd_gyro_rad_s_rthz": 3.5e-4, "nd_accel_m_s2_rthz": 0.02,
+                              "gyro_bias0_sig_rad_s": 0.003, "gyro_bias_rw_rad_s_rts": 1e-5}
+            json.dump(r, open(p, "w"), indent=2, sort_keys=True)
+
+
+def _render_time_wrapper(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighting_gain=1.0,
+                         lighting_offset=0.0):
+    # the truth time of this tick is the harness link time base; read it from the live link state
+    _truth_t["t"] = _current_link_t()
+    return _render(world, e, n, agl_m, f_px, size=size, boresight_deg=boresight_deg,
+                   lighting_gain=lighting_gain, lighting_offset=lighting_offset)
+
+
+_link_ref = {"link": None}
+
+
+def _current_link_t():
+    link = _link_ref["link"]
+    return link.truth[3] if link is not None and link.truth is not None else None
+
+
+_orig_link_init = live.Link.__init__
+
+
+def _link_init(self, m):
+    _orig_link_init(self, m)
+    _link_ref["link"] = self
+
+
+live.Link.__init__ = _link_init
+
+if __name__ == "__main__":
+    main()

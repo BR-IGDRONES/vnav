@@ -148,3 +148,38 @@ def test_no_imu_interval_is_reported_not_invented():
     tex = _texture(seed=5)
     res = flow_displacement_imu(tex, tex, AGL, F, 0.0, VioParams(), None)
     assert not res.ok and res.reason == "NO_IMU"
+
+
+def test_static_bias_estimate_matches_injected_bias():
+    """Static window on the ground: the estimate must match the injected gyro bias within 2e-4 rad/s
+    (noise of 21,000 samples is about 3e-5 rad/s; tolerance is generous)."""
+    imu = SimIMU(seed=101)
+    injected = imu.bias_g.copy()
+    g = GyroBias()
+    for k in range(1100):
+        for s in imu.add_truth(TruthSample(t=k / 10.0, q=np.array([1.0, 0, 0, 0]),
+                                           w=np.zeros(3), a=np.zeros(3))):
+            g.feed_static(s.gyro)
+    assert g.n > 20000
+    assert np.max(np.abs(g.bias - injected)) < 2e-4
+
+
+def test_stationary_camera_with_biased_gyro_gives_no_spurious_translation():
+    """A stationary camera with the estimated bias subtracted must show no rotation, so no translation.
+    Without the subtraction the same gyro gives about 0.6 px of spurious flow per 0.1 s at this bias."""
+    imu = SimIMU(seed=101)
+    injected = imu.bias_g.copy()
+    g = GyroBias()
+    for k in range(1100):
+        for s in imu.add_truth(TruthSample(t=k / 10.0, q=np.array([1.0, 0, 0, 0]),
+                                           w=np.zeros(3), a=np.zeros(3))):
+            g.feed_static(s.gyro)
+    gy = np.tile(injected, (20, 1))                  # 0.1 s of the injected bias, no motion
+    dR_corr = delta_rotation(gy, 1 / 200, g.bias)
+    assert np.linalg.norm(dR_corr - np.eye(3)) < 1e-4
+    tex = _texture(seed=6)
+    prev = tex
+    cur = render_attitude(tex, dR_corr, F)           # identity-like: must not move the content
+    res = flow_displacement_imu(prev, cur, AGL, F, 0.0, VioParams(min_features=20), dR_corr)
+    assert res.ok, res.reason
+    assert abs(res.de_m) < 0.02 and abs(res.dn_m) < 0.02

@@ -1,0 +1,221 @@
+# Session 3 (ALGORITHMS B + BENCHMARK) results
+
+## Operating rules recorded for this session
+
+- **Tag rule (from the operator, 28 Nov 2026):** every message meant for this session starts with `[S3-ALGO-B]`. A message without that tag is not acted on; the reply is only "Not for S3-ALGO-B".
+- **Edit scope (clarified 28 Nov 2026):** may add new files and edit algorithm-core files in `services/vps/` and `services/map/` (matcher backends, retrieval, map pyramid, and their tests).
+- **Must not edit:** any `services/*/__main__.py` runner, the body of the `services/vps` runner, `services/common/`, `services/fc_bridge/`, `deploy/`, `sim/v2/split/`, `sim/v2/live.py`. These belong to Session 1 (integration).
+- Branch `algo-b` only. Ports 5840-5879 and units `vnav-b-*`. At most one SITL flight at a time. Session 2's branch `algo-a` is not touched.
+- **Scripted edits (operator, 28 Nov 2026):** every scripted replacement asserts the number of matches it expects, and stops if the count differs.
+- Commits: plain messages, no co-author trailer (per the operator's instruction for this repo). Push identity BR-IGDRONES.
+
+Labels used below: **SYNTHETIC world**, **HONEST SIMULATION** (camera view with 1.5 deg boresight and lighting gain 0.9 / offset 5, as `sim/v2/live.py`), **VPS machine (CPU)**, **matcher only** (no VIO, no filter), **not a flight result**.
+
+## A3. Learned matchers behind the VPS matcher interface
+
+### A3.1 ALIKED + LightGlue on ONNX Runtime (done)
+
+Code: `tools/matchers/aliked_onnx/` (export and parity), `tools/matchers/fetch_models.py`, `tools/matchers/compare_matchers.py`, `services/vps/onnx_aliked.py`, `services/vps/backends.py` (`OnnxBackend` now delegates to it), `tests/test_matchers_portable_dcn.py`, `tests/test_vps_onnx_utils.py`.
+
+How the graphs were built:
+- ALIKED (`aliked-n16`, BSD-3 code) and LightGlue (`aliked_lightglue`, Apache-2.0) from the `lightglue` package at commit `5a650c44` (committed 25 Oct 2026). Weights from the authors' release URLs; sha256 pinned in `fetch_models.py`.
+- The ALIKED deformable convolutions (blocks 3 and 4) cannot be exported as-is (`torchvision::deform_conv2d` has no ONNX Runtime kernel). Replaced by `PortableDeformConv3x3`: the same offsets and the same weights, bilinear sampling with `GridSample`, and an ordinary 1x1 Conv over the 9 taps. Checked against torchvision: max abs error below 1e-4 (`tests/test_matchers_portable_dcn.py`).
+- Exports at opset 17 (dense net, descriptor head, fixed shapes: query 256x320, window 512x512, N = 1024 keypoints). LightGlue exported with the dynamo exporter at opset 18 (the TorchScript exporter fails on its attention reshapes). LightGlue runs all 9 layers: no early stop and no point pruning, so it is the full-depth model.
+- Keypoint selection (NMS radius 2 with the two-pass suppression, border removal, top-1024, soft-argmax over a 5x5 patch, temperature 0.1) is in numpy, mirroring ALIKED's DKD top-N mode. Matches follow LightGlue's `filter_matches` (mutual nearest neighbours, exp(score) > 0.1).
+- ORT graph optimisation is set to BASIC: `ORT_ENABLE_ALL` fails in `MatMulBnFusion` on the DCN graph.
+- Parity (ONNX Runtime 1.20.1 vs torch, `verify_onnx.py`): dense 6e-6 and 1.8e-5, descriptor 1.7e-6 and 5.6e-6, LightGlue 3.9e-4 (tolerance 1e-3). PASS.
+
+Both backends get the same raw inputs: the query is the rendered view scaled to map resolution (as `services/vps/matcher.py` does), the window is the map crop around a prior with 10 m sigma. Correct pairs use the true world; **wrong-place** pairs use the window from an independent synthetic world (other seed), so the true place is not in it and any accepted fix is a false accept.
+
+Result (seed 7, 40 correct and 40 wrong-place pairs per band; accepted = inliers >= 25, the VPS gate; wrong fix = accepted and error > 5 m):
+
+| AGL | Backend | Correct: accepted | Error median / p95 / max (m) | Wrong fixes | Wrong-place false accepts | Time median / p95 per match (ms) |
+|---|---|---|---|---|---|---|
+| 200 m | SIFT | 40/40 | 0.247 / 0.250 / 0.253 | 0 | 0/40 | 164 / 176 |
+| 200 m | ALIKED+LightGlue (ONNX) | 40/40 | 0.387 / 0.410 / 0.416 | 0 | 0/40 (39 returned, none accepted) | 1646 / 2451 |
+| 400 m | SIFT | 40/40 | 0.180 / 0.184 / 0.186 | 0 | 0/40 (13 returned) | 331 / 355 |
+| 400 m | ALIKED+LightGlue (ONNX) | 40/40 | 0.201 / 0.270 / 0.286 | 0 | 0/40 (36 returned, none accepted) | 1593 / 2423 |
+
+Raw numbers: `docs/evidence/algo_b_a3_matchers.json`. Commit and seed are recorded in that file.
+
+What this shows, and what it does not:
+- Both backends find the correct place in every synthetic frame, with sub-metre error. ALIKED+LightGlue is about 0.15 m less accurate at 200 m and about 0.02 m less at 400 m than SIFT on this world.
+- ALIKED+LightGlue is about 5-10x slower per match on this 8-core VPS CPU. SIFT stays the CPU fallback. This is not a speed claim for the Jetson (TensorRT is untested).
+- The synthetic texture is easy for both methods. These numbers do not show real-imagery performance, and do not show any advantage of learned matching under real seasonal or shadow change.
+- The wrong-place test is only as strong as its construction. An earlier version used windows in the same world, and some of them still contained or overlapped the true place. The fix error for those pairs was about 0.25 m, which shows the window was not wrong. Those runs are discarded. The final design (independent-world negatives) is the one reported.
+
+### A3.2 XFeat + LighterGlue and LoFTR outdoor
+
+Not done yet in this pass. Next, under the time-box of 45 minutes per backend (export, parity, and the same comparison).
+
+### A3.3 TensorRT backend code
+
+Not written yet. It will be marked UNTESTED until the Jetson.
+
+## Remaining brief, in order
+
+A3 remainder (XFeat, LoFTR, TensorRT code), A4 (retrieval for startup and recovery), Stage C (benchmark code and worlds, baseline in both VIO modes), A9 (auto-calibration). Each step is committed and pushed separately.
+
+## A3.2 Hard cases: where each matcher breaks (honest-sim, same frames for every backend)
+
+Run: `tools/matchers/compare_conditions.py`, seed 7, AGL 300 m, 20 correct pairs per condition, one frame set shared by
+both backends. Degradations: `tools/matchers/conditions.py`. Raw: `docs/evidence/algo_b_a3_conditions.json`.
+Timing label: **VPS CPU, ONNX Runtime** (this run used the default thread count; the 3-thread limit applies from now on). It does not predict the Jetson (TensorRT FP16 on the GPU).
+Wrong fix = accepted (inliers >= 25) with error > 5 m. Accuracy is error to the view-centre truth.
+
+| Condition | Backend | Accept rate | Error median / p95 / max (m) | Wrong fixes | Time median / p95 (ms, VPS CPU ONNX) |
+|---|---|---|---|---|---|
+| clean | SIFT | 1.00 (20/20) | 0.301 / 0.306 / 0.307 | 0 | 296 / 374 |
+| clean | ALIKED+LightGlue | 1.00 (20/20) | 0.267 / 0.286 / 0.288 | 0 | 3087 / 3541 |
+| seasonal view (20 % re-textured) | SIFT | 1.00 | 0.302 / 0.306 / 0.308 | 0 | 326 / 429 |
+| seasonal view | ALIKED+LightGlue | 1.00 | 0.260 / 0.291 / 0.291 | 0 | 2533 / 3348 |
+| seasonal map (20 % re-textured, +15 mean) | SIFT | 1.00 | 0.303 / 0.307 / 0.309 | 0 | 326 / 366 |
+| seasonal map | ALIKED+LightGlue | 1.00 | 0.269 / 0.302 / 0.315 | 0 | 2666 / 4166 |
+| lighting gradient, gain 0.8, offset -15 | SIFT | 1.00 | 0.309 / 0.315 / 0.316 | 0 | 224 / 358 |
+| lighting gradient | ALIKED+LightGlue | 1.00 | 0.274 / 0.289 / 0.305 | 0 | 2606 / 4026 |
+| cast shadows (6 x 0.7) | SIFT | 1.00 | 0.301 / 0.305 / 0.308 | 0 | 282 / 302 |
+| cast shadows | ALIKED+LightGlue | 1.00 | 0.263 / 0.292 / 0.297 | 0 | 2945 / 3591 |
+| haze (0.6 contrast, level 200) | SIFT | 1.00 | 0.301 / 0.306 / 0.307 | 0 | 176 / 194 |
+| haze | ALIKED+LightGlue | 1.00 | 0.264 / 0.282 / 0.285 | 0 | 2415 / 2936 |
+| motion blur (9 px) | SIFT | 1.00 | 0.299 / 0.330 / 0.335 | 0 | 129 / 142 |
+| motion blur | ALIKED+LightGlue | 1.00 | 0.387 / 0.792 / 1.180 | 0 | 2574 / 4219 |
+| rotation 0-180 deg (before north-up) | SIFT | 1.00 | 0.115 / 0.293 / 0.300 | 0 | 300 / 371 |
+| rotation 0-180 deg | ALIKED+LightGlue | **0.25 (5/20)** | 0.426 / 0.666 / 0.706 | 0 | 3083 / 3668 |
+| rotation 5-10 deg residual | SIFT | 1.00 | 0.298 / 0.308 / 0.309 | 0 | 288 / 346 |
+| rotation 5-10 deg residual | ALIKED+LightGlue | 1.00 | 0.318 / 0.389 / 0.414 | 0 | 2974 / 3732 |
+| scale error +-15 % | SIFT | 1.00 | 0.305 / 0.338 / 0.342 | 0 | 254 / 274 |
+| scale error +-15 % | ALIKED+LightGlue | 1.00 | 0.291 / 0.320 / 0.332 | 0 | 2076 / 2738 |
+
+Wrong-place (window from an independent world, clean condition, 20 pairs): SIFT 0 accepted (1 returned), ALIKED+LightGlue 0 accepted (20 returned, all rejected by the inlier gate). Zero false accepts for both.
+
+Findings:
+- **ALIKED+LightGlue breaks under arbitrary view rotation** (25 % accepted at 0-180 deg). The descriptor is not rotation invariant. SIFT is rotation invariant and is unaffected. A north-up correction before matching (the residual case) keeps ALIKED at 100 %, so the failure is confined to the rotation the correction does not remove. Rotation must therefore be removed before the learned matcher, or the matcher replaced for that case.
+- **Motion blur** is where ALIKED's error grows most (p95 0.79 m, max 1.18 m against SIFT's 0.33 m). Still accepted, but the accuracy margin is clearly smaller.
+- Other conditions (seasonal, lighting, shadow, haze, scale) do not separate the two in this synthetic set. The synthetic texture is still easy: this is not evidence about real seasonal or shadow change.
+- Zero wrong fixes in every condition for both backends. That is the safety-relevant result of this table, on this synthetic set only.
+- Timing: ALIKED+LightGlue is 7-12x slower per match than SIFT on the VPS CPU (ONNX Runtime). This does not predict the Jetson.
+
+## A3.3 Interpretation of the rotation rows (operator, 28 Nov 2026)
+
+The pipeline rotates every view north-up from the heading before matching. So the **raw 0-180 deg row is not an operating condition**. It is kept as a **robustness note**: it shows what happens if the heading is lost. The **5-10 deg residual row is the one that counts for the matcher choice**. On that row both learned matchers are at 100 % acceptance; ALIKED+LightGlue 0.318 m median error, XFeat+LighterGlue 0.228 m.
+
+## A3.4 XFeat + LighterGlue (ONNX Runtime) and the XFeat hard-case rerun
+
+Code: `tools/matchers/xfeat_onnx/` (export and parity), `services/vps/onnx_xfeat.py`. Source: verlab/accelerated_features at commit `e92685f` (last commit 15 Jan 2025; Apache-2.0 code). Weights: from the repo's `weights/` folder. **Weight licence not stated: open product decision (docs/licences.md section 9).**
+
+- Dense XFeat net: exported at both fixed sizes. Parity (ORT vs torch): 1.7e-5.
+- LighterGlue (kornia LightGlue, 6 layers, 64-dim): parity 9.4e-4 on the entries that decide matches (log-assignment above -5, where exp() > 0.0067). The absolute maximum is 3.3e-3, at values near -56 where exp() is about zero. No mutual-match decision disagrees.
+- Two stated deviations from `XFeat.detectAndCompute`: descriptor sampling uses cv2 bicubic remap in 4-channel chunks (not verified bit-for-bit against torch's bicubic interpolator), and LighterGlue gets a fixed N = 1024 keypoints (the top 1024 NMS candidates even when fewer than 1024 pass the 0.05 threshold).
+- Sanity crop: 190 of 233 matches are inliers, and the centre lands within 0.3 px of the expected point.
+
+Hard-case rerun (same frames as A3.2, AGL 300 m, 20 correct pairs per condition, `docs/evidence/algo_b_a3_conditions.json`). Timing label: **VPS CPU, ONNX Runtime** (not the Jetson). The run used 3 intra-op threads under `nice -n 10`.
+
+| Condition | Backend | Accept rate | Error median / p95 / max (m) | Wrong fixes | Time median / p95 (ms, VPS CPU ONNX) |
+|---|---|---|---|---|---|
+| clean | XFeat+LighterGlue | 1.00 (20/20) | 0.159 / 0.238 / 0.292 | 0 | 225 / 243 |
+| seasonal view | XFeat+LighterGlue | 1.00 | 0.158 / 0.210 / 0.232 | 0 | 232 / 253 |
+| seasonal map | XFeat+LighterGlue | 1.00 | 0.150 / 0.332 / 0.359 | 0 | 238 / 256 |
+| lighting gradient | XFeat+LighterGlue | 1.00 | 0.158 / 0.223 / 0.225 | 0 | 245 / 260 |
+| cast shadows | XFeat+LighterGlue | 1.00 | 0.155 / 0.257 / 0.266 | 0 | 234 / 244 |
+| haze | XFeat+LighterGlue | 1.00 | 0.153 / 0.218 / 0.225 | 0 | 304 / 353 |
+| motion blur | XFeat+LighterGlue | 1.00 | 0.444 / 1.231 / 1.469 | 0 | 238 / 285 |
+| rotation 0-180 deg (robustness note, A3.3) | XFeat+LighterGlue | 0.25 (5/20) | 0.514 / 0.857 / 0.919 | 0 | 299 / 330 |
+| rotation 5-10 deg residual (counts) | XFeat+LighterGlue | 1.00 | 0.228 / 0.439 / 0.501 | 0 | 244 / 267 |
+| scale +-15 % | XFeat+LighterGlue | 1.00 | 0.190 / 0.317 / 0.329 | 0 | 309 / 527 |
+
+Wrong-place (independent world, clean, 20 pairs): 0 accepted, 20 returned and rejected by the inlier gate. Zero false accepts.
+
+Findings from the rerun:
+- XFeat+LighterGlue is also rotation-sensitive at 0-180 deg (25 %), the same as ALIKED. On the residual row it is 100 % accepted, with the smallest median error of the three backends in the clean and rotation-residual rows.
+- XFeat has the largest error under motion blur (p95 1.23 m, max 1.47 m). ALIKED's blur error is 0.79 m p95, SIFT's 0.33 m. Blur is a weak point of both learned matchers.
+- Zero wrong fixes in every condition, for all three backends. Still only on the synthetic set.
+
+## A3.5 Real satellite imagery, two dates, simulated viewpoint
+
+**Key A3 evidence (operator's summary, 28 Nov 2026):** across the December-to-May season change at 3 km, SIFT accepted 55 % and ALIKED+LightGlue 100 % of queries. **Wrong fixes: zero at 20 m (two map pixels).** At the 5 m threshold (half a 10 m map pixel), 4 fixes are over the line for SIFT and 4 for ALIKED at 3 km, and 16 for ALIKED at 6 km. The table below gives all three counts. This is not 'zero wrong fixes' at 5 m.
+
+Label: **real satellite imagery, two dates, simulated viewpoint.** Data: Copernicus Sentinel-2 L2A, tile 43RGM, Greater Noida AOI (about 9.6 x 10.2 km, 10 m), from the public Earth Search STAC (no account; licence and attribution in `docs/licences.md` section 10). Query: **S2C_43RGM_20251224_0_L2A** (24 Dec 2025, cloud 0.06 %). Map: **S2A_43RGM_20260515_1_L2A** (15 May 2026, cloud 0.03 %). Fetch and checksums: `tools/matchers/real/fetch_sentinel2.py` (manifest outside git). Test: `tools/matchers/real/real_imagery_test.py`. Raw: `docs/evidence/algo_b_real_imagery.json`.
+
+Simulated viewpoint: the query is a nadir footprint of the December scene for the camera profile (640 x 400 px, f = 933.3 px) at AGL 3 km or 6 km (footprint about 2.0 x 1.3 km and 4.1 x 2.6 km), with the 1.5 deg boresight shift and lighting gain 0.9 / offset 5. The map is a window of the May scene around a prior 60 m (1 sigma) from the truth, clipped at the AOI edge. Truth = view centre. Wrong-place pairs: a May window whose extent does not overlap the query footprint (only 15-20 found per band; the AOI is small).
+
+Control (same scene for query and map, December, 10 trials per band): error median 0.15 m (3 km) and 0.12 m (6 km), max 0.52 m. This checks the geometry; the convention bug found on the way (0.5 px) is fixed.
+
+| Band | Backend | Accept rate | Error median / p95 / max (m) | Wrong fixes (> 5 m) | Wrong fixes (> 20 m, two map px) | Wrong-place false accepts | Time median / p95 (ms, VPS CPU ONNX) |
+|---|---|---|---|---|---|---|---|
+| 3 km | SIFT | 11/20 (0.55) | 3.89 / 6.03 / 6.43 | 4 | 0 | 0/20 | 33 / 41 |
+| 3 km | ALIKED+LightGlue | 20/20 (1.00) | 4.31 / 14.19 / 15.86 | 4 | 0 | 0/20 | 1545 / 1616 |
+| 3 km | XFeat+LighterGlue | 19/20 (0.95) | 5.02 / 11.73 / 21.25 | 10 | 1 | 0/20 | 227 / 254 |
+| 6 km | SIFT | 20/20 (1.00) | 4.68 / 5.24 / 7.58 | 4 | 0 | 0/15 | 128 / 145 |
+| 6 km | ALIKED+LightGlue | 20/20 (1.00) | 5.78 / 7.66 / 7.88 | 16 | 0 | 0/15 | 1510 / 1552 |
+| 6 km | XFeat+LighterGlue | 19/20 (0.95) | 8.97 / 14.24 / 23.67 | 17 | 1 | 0/15 | 233 / 256 |
+
+Reading the table:
+- **The fixes are 4-9 m off, not wrong places.** The 5 m threshold is half a map pixel at 10 m. Against two map pixels (20 m), only XFeat has one fix over the line in each band. The 5 m column is shown because it was the threshold agreed for the synthetic set; it is not a meaningful wrong-fix limit on a 10 m map.
+- **The 4-9 m error has two sources.** (a) The Sentinel-2 scenes are offset from each other by about 0.3 px (3 m) in column, measured by the controls in the dec-to-may pair (the same-scene control is 0.1 m). (b) Season change moves the content the matchers lock onto. These two are not separated by this test.
+- **Acceptance is good for the learned matchers** (95-100 %). SIFT fails 45 % at 3 km, where the footprint is smallest and the features are fewer, and is perfect at 6 km.
+- **Zero false accepts** on the wrong-place pairs, all backends, both bands (small sample: 15-20 pairs).
+- Timing is VPS CPU, ONNX Runtime, not the Jetson.
+
+Limits: one tile, one date pair, one area. The AOI leaves little room for wrong-place pairs at 6 km. The result is one real case, not a rate.
+
+## Matcher choice: not made
+
+No main matcher is chosen yet. The evidence so far:
+- SIFT: 100 % acceptance on every condition, including the raw 0-180 deg rotation (it is rotation invariant), zero wrong fixes, fastest on the VPS CPU; its blur error (p95 0.33 m) is the lowest.
+- ALIKED+LightGlue: zero wrong fixes; slowest on the VPS CPU; 100 % acceptance except the raw 0-180 deg rotation; blur p95 0.79 m (between SIFT and XFeat).
+- XFeat+LighterGlue: zero wrong fixes; the fastest learned matcher on the VPS CPU; best median error on the synthetic clean and residual rows.
+
+The choice waits for the real-imagery test (A3.5) and the Jetson TensorRT FP16 timing (the TensorRT code is written and marked UNTESTED). The timings above say nothing about the Jetson.
+
+## A3.6 LoFTR outdoor: time-box exceeded, not exported (recorded, 28 Nov 2026)
+
+- Weights: kornia's `pretrained="outdoor"` loads the original zju3dv outdoor checkpoint from the mirror `cmp.felk.cvut.cz/~mishkdmy/models/loftr_outdoor.ckpt` (44.2 MB). The licence register (Apache-2.0 code, outdoor weights covered by the repo licence per the operator rule of 27 Nov 2026, not stated in the source) applies. Weight status stays PARTIAL.
+- The model runs in torch (random input: 58 coarse matches, 1.3 s on the export venv CPU).
+- **Export: not completed.** The backbone exports to ONNX (opset 17, probe only, not kept). The coarse transformer, coarse matching and fine refinement use data-dependent selection (thresholded `nonzero`, gathers of per-match windows). A fixed-K rewrite of those steps is needed, and it is more than the 45-minute time-box. Recorded as open. Not part of the comparison; LoFTR is the low-rate backup, so this does not block the main choice.
+
+## A4. Retrieval for startup and recovery (DINOv2 + SIFT re-rank), synthetic only
+
+Code: `tools/matchers/retrieval/retrieval_eval.py` (export venv, torch for DINOv2). Raw: `docs/evidence/algo_b_a4_retrieval.json`.
+Model: DINOv2 ViT-S/14 (`dinov2_vits14`, torch hub), **Apache-2.0 main model, VERIFIED** in docs/licences.md section 2; the CC-BY-4.0 sidebar item is not used.
+Labels: **SYNTHETIC world, HONEST SIMULATION, VPS machine (CPU)**, retrieval plus re-rank, not a flight result.
+
+Pipeline: map pyramid of 86 m tiles on a 25 m grid (221 positions) at three resolution levels (0.5, 1, 2 m/px), 663 tiles, each resized to 224 px and embedded (CLS, L2-normalised). Query: centre 86 m of the rendered view at map resolution. Top-10 candidates by cosine similarity, one per grid cell. Re-rank: SIFT against the 278 m map window around each candidate; the candidate with the most inliers that passes the VPS gate (>= 25) gives the fix.
+
+| Scenario | Query AGL | Top-1 recall (within 25 m) | Top-10 recall | Accepted after re-rank | Error median / p95 (m) | Wrong fixes | Time median per query (ms, VPS CPU) |
+|---|---|---|---|---|---|---|---|
+| lost start (no prior) | 300 m | 0.50 | 0.80 | 20/20 | 0.302 / 0.308 | 0 | 2226 |
+| recovery (band change, no prior used) | 400 m | 0.40 | 0.90 | 20/20 | 0.182 / 0.186 | 0 | 3823 |
+
+Read the recovery row with its label: retrieval does not use the prior, so the two scenarios differ only in query scale (300 and 400 m AGL). A recovery test with a wrong prior and a flight-memory fallback is not done.
+
+What this shows:
+- Retrieval alone is not enough to place the aircraft at the top-1 candidate (40-50 %). The SIFT re-rank over the top 10 recovers every query on this set, with zero wrong fixes on correct pairs.
+- The re-rank cost dominates the time: about 2-4 s per query on the VPS CPU, which is too slow for a continuous loop. It is a startup and recovery path only.
+
+Gaps (open, recorded):
+- **No wrong-place negatives for the retrieval path** yet (the re-rank could accept a look-alike tile). Needed before any claim about false accepts.
+- **DINOv2 is not exported to ONNX** yet; the descriptor runs in torch here. The runtime path needs an ONNX graph and a parity check.
+- The database is small (a 500 m by 400 m world, 221 positions). Scaling to the 6 km band needs a much larger pyramid; not tested.
+
+## Stage C (v2 baseline), runs so far
+
+Code path for every run below: **the unmodified reference harness `sim/v2/live.py`**, launched by `tools/bench/run_live_b.py` on Session 3's SITL lane (ArduPilot instance 8, TCP 5840, unit `vnav-b-sitl-<stamp>`). The lane guard (`tools/bench/lane_guard.py`) runs before every SITL launch and every connect. The boresight correction that was missing from Session 1's `services/vps` entry point is **not in this path**: live.py renders and matches with its own code (boresight 1.5 deg in the render, calibrated mode as in the reference). Metrics: `tools/bench/stagec_metrics.py`. Commit for all runs: `d2e367d` (code identical to `2edf9c9`; the later commit is docs only). Labels: SITL 4.7.3, SYNTHETIC world (500 x 400 m), HONEST SIMULATION, not a flight result.
+
+| Run | VIO mode | Result | Error median / p95 / max (m) | Coverage | VPS accepted (of attempts) | Wrong fixes > 5 m | PL violations | Ladder levels | EKF failsafes | Evidence |
+|---|---|---|---|---|---|---|---|---|---|---|
+| nominal, 160 m cruise, seed 7 | error model | pass | 0.75 / 1.71 / 2.08 | 1.00 | 201 (201) | 0 | 0 | L0-L3 | 0 | `algo_b_stagec_baseline_nominal.json` |
+| nominal, 160 m cruise, seed 7 | **image VIO** | pass | 1.16 / **6.12 / 6.41** | 1.00 | 201 (201) | 0 | 0 | L0-L3 | 0 | same file |
+| failsafe: GPS_INPUT stops at 164 s (60 s into the route) | error model | pass | 0.56 / 0.86 / 1.10 (whole flight) | 1.00 before stop | 79 (79) | 0 | 0 | L0-L3 | 1 | `algo_b_stagec_failsafe_model.json` |
+| nominal, haze (0.6 contrast, level 200) | image VIO | pass | 1.18 / 6.22 / 6.54 | 1.00 | 201 (201) | 0 | 0 | L0-L3 | 0 | `algo_b_stagec_haze_image.json` |
+| nominal, **250 m cruise** | error model | **FAILED** (no pass): takeoff did not reach cruise, max AGL 214 m; SITL answered NAV_TAKEOFF with result 4 (FAILED) five times | n/a | n/a | n/a | n/a | n/a | n/a | n/a | `sitl_work/b_cruise250_model_s7` (not diagnosed; criterion not relaxed) |
+
+Notes on these numbers:
+- **Image-VIO tail:** the image-VIO baseline is worse in the tail (p95 6.1 m) than the error model (1.7 m). Haze does not move it (6.2 m). The image path, not haze, is the limit here.
+- **Failsafe:** the stream stop at 164.2 s was followed by the EKF failsafe LAND at 172.2 s (8.0 s later). The ladder reached L3 during the outage. The descent from 160 m took about 128 s, so the disarm came at 301 s, right after touchdown. The failsafe error figures include the outage, so they are not a pre-stop accuracy.
+- **250 m band:** the failure is recorded as is. SITL did not accept NAV_TAKEOFF at 250 m (result FAILED), and the cause is not diagnosed. Per the time-box it is a diagnosed-problem item, not a relaxed pass.
+
+**Not run (each needs work before it can be run honestly):**
+- **Look-alike map (N-2), short-loss recovery (N-3), outbound with GPS then return without (C2):** `live.py` has no option for these. They need the world or the route logic to change, which is in the reference harness and cannot be edited here.
+- **Altitude bands 1 km, 3 km, 6 km (C1):** the synthetic world is 500 x 400 m and the 2.8 mm VPS band is 146-467 m. A 1-6 km flight needs a larger world with matching texture scale. Not built.
+- **F1-F22 fault injection (C3):** only the GPS_INPUT stop (failsafe mode) is covered, which is one row (the EKF-failsafe LAND path). The other rows need fault injection that the reference harness does not expose.
+- **A9 (auto-calibration from wrong intrinsics):** not started.

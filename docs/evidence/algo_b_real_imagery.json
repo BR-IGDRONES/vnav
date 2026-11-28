@@ -1,0 +1,140 @@
+{
+  "label": "real satellite imagery, two dates, simulated viewpoint",
+  "query_scene": {
+    "scene": "S2C_43RGM_20251224_0_L2A",
+    "datetime": "2025-12-24T05:41:11.158000Z",
+    "cloud_cover": 0.000601
+  },
+  "map_scene": {
+    "scene": "S2A_43RGM_20260515_1_L2A",
+    "datetime": "2026-05-15T05:41:18.216000Z",
+    "cloud_cover": 0.000282
+  },
+  "code_commit": "f995e34",
+  "seed": 11,
+  "n_per_band": 20,
+  "prior_sigma_m": 60.0,
+  "timing_label": "VPS CPU, ONNX Runtime (not the Jetson)",
+  "bands": {
+    "agl_3000m": {
+      "agl_m": 3000.0,
+      "footprint_px": [
+        205.7,
+        128.6
+      ],
+      "window_half_px": 130.9,
+      "wrong_place_pairs_found": 20,
+      "backends": {
+        "sift": {
+          "pairs": 20,
+          "accepted": 11,
+          "accept_rate": 0.55,
+          "error_median_m": 3.886108978683974,
+          "error_p95_m": 6.028849656899046,
+          "error_max_m": 6.427677321163548,
+          "wrong_fixes_gt_5m": 4,
+          "wrong_fixes_gt_20m_two_map_px": 0,
+          "wrong_place_pairs": 20,
+          "false_accepts": 0,
+          "median_ms": 29.655783000634983,
+          "p95_ms": 34.499512243201025
+        },
+        "onnx_aliked_lightglue": {
+          "pairs": 20,
+          "accepted": 20,
+          "accept_rate": 1.0,
+          "error_median_m": 4.3140881183411715,
+          "error_p95_m": 14.19142843611577,
+          "error_max_m": 15.856499200691745,
+          "wrong_fixes_gt_5m": 4,
+          "wrong_fixes_gt_20m_two_map_px": 0,
+          "wrong_place_pairs": 20,
+          "false_accepts": 0,
+          "median_ms": 1574.3621469882783,
+          "p95_ms": 2099.97611673316
+        },
+        "onnx_xfeat_lighterglue": {
+          "pairs": 20,
+          "accepted": 19,
+          "accept_rate": 0.95,
+          "error_median_m": 5.0173454589871085,
+          "error_p95_m": 11.732493491066604,
+          "error_max_m": 21.249646501923873,
+          "wrong_fixes_gt_5m": 10,
+          "wrong_fixes_gt_20m_two_map_px": 1,
+          "wrong_place_pairs": 20,
+          "false_accepts": 0,
+          "median_ms": 294.4640750065446,
+          "p95_ms": 367.8402708785143
+        }
+      }
+    },
+    "agl_6000m": {
+      "agl_m": 6000.0,
+      "footprint_px": [
+        411.4,
+        257.2
+      ],
+      "window_half_px": 233.7,
+      "wrong_place_pairs_found": 15,
+      "backends": {
+        "sift": {
+          "pairs": 20,
+          "accepted": 20,
+          "accept_rate": 1.0,
+          "error_median_m": 4.678674309356861,
+          "error_p95_m": 5.241895131585216,
+          "error_max_m": 7.575619908529485,
+          "wrong_fixes_gt_5m": 4,
+          "wrong_fixes_gt_20m_two_map_px": 0,
+          "wrong_place_pairs": 15,
+          "false_accepts": 0,
+          "median_ms": 148.04632801678963,
+          "p95_ms": 171.55116880021524
+        },
+        "onnx_aliked_lightglue": {
+          "pairs": 20,
+          "accepted": 20,
+          "accept_rate": 1.0,
+          "error_median_m": 5.7826619941309545,
+          "error_p95_m": 7.6559269874406555,
+          "error_max_m": 7.878279023984466,
+          "wrong_fixes_gt_5m": 16,
+          "wrong_fixes_gt_20m_two_map_px": 0,
+          "wrong_place_pairs": 15,
+          "false_accepts": 0,
+          "median_ms": 1584.9288974714,
+          "p95_ms": 1631.164439211716
+        },
+        "onnx_xfeat_lighterglue": {
+          "pairs": 20,
+          "accepted": 19,
+          "accept_rate": 0.95,
+          "error_median_m": 8.965325121351187,
+          "error_p95_m": 14.23642343014388,
+          "error_max_m": 23.669384314563445,
+          "wrong_fixes_gt_5m": 17,
+          "wrong_fixes_gt_20m_two_map_px": 1,
+          "wrong_place_pairs": 15,
+          "false_accepts": 0,
+          "median_ms": 262.93561299098656,
+          "p95_ms": 291.55029019748326
+        }
+      }
+    }
+  },
+  "control_same_scene": {
+    "agl_3000m": {
+      "accepted": 10,
+      "of": 10,
+      "error_median_m": 0.14844498143502854,
+      "error_max_m": 0.5199277171055634
+    },
+    "agl_6000m": {
+      "accepted": 10,
+      "of": 10,
+      "error_median_m": 0.11767529195838888,
+      "error_max_m": 0.2279050841955564
+    }
+  }
+}

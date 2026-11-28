@@ -12,7 +12,7 @@ from services.imu.core import ImuChecker, ImuParams
 
 class ImuBody(Service):
     name = "imu"
-    subscribes = ["sim"]
+    subscribes = ["imu_driver"]
     STALE_S = 0.5
 
     def __init__(self, params: ImuParams | None = None):

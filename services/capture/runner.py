@@ -23,6 +23,7 @@ class CaptureBody(Service):
         self.cam_name, self.out_name, self.shape, self.slots = cam_ring, out_ring, shape, slots
         self.checker = CaptureChecker(params or CaptureParams())
         self.stale_s = stale_s
+        self.cam_wait_s = 60.0
         self.cam: FrameRing | None = None
         self.out: FrameRing | None = None
         self.last_rx: float | None = None
@@ -33,7 +34,7 @@ class CaptureBody(Service):
 
     def setup(self):
         self.cam = self._ring(self.cam_name)
-        self.cam.open_reader()                       # raises FileNotFoundError when the camera is not running
+        self.cam.open_reader_wait(timeout_s=self.cam_wait_s)    # the camera driver may start after capture (any start order)
         self.out = self._ring(self.out_name)
         self.out.open_writer()
 

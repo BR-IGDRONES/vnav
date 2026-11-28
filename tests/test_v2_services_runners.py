@@ -97,6 +97,7 @@ class TestCapture(unittest.TestCase):
 
     def test_missing_camera_fails_setup_by_name(self):
         b = CaptureBody("vnav-does-not-exist-xyz", self.out_name, (8, 8, 1))
+        b.cam_wait_s = 0.2
         with self.assertRaises(FileNotFoundError):
             b.setup()
 

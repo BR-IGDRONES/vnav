@@ -40,7 +40,7 @@ class VpsBody(Service):
 
     def setup(self):
         self.ring = FrameRing(self.frames_name, self.slots, self.shape[0], self.shape[1], self.shape[2])
-        self.ring.open_reader()
+        self.ring.open_reader_wait(timeout_s=60.0)   # capture creates the processed ring; any start order
 
     def step(self, now_ns: int) -> None:
         for _ in range(64):

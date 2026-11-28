@@ -80,6 +80,19 @@ class FrameRing:
         self._untracked = _unregister_attached(self.shm)
         self.writer = False
 
+    def open_reader_wait(self, timeout_s: float = 60.0, poll_s: float = 0.5) -> None:
+        """Services start in any order: wait for the producer's ring, up to timeout_s. Raises FileNotFoundError after."""
+        import time as _t
+        end = _t.monotonic() + timeout_s
+        while True:
+            try:
+                self.open_reader()
+                return
+            except FileNotFoundError:
+                if _t.monotonic() >= end:
+                    raise
+                _t.sleep(poll_s)
+
     def close(self, unlink: bool = False) -> None:
         if self.shm is not None:
             self.shm.close()

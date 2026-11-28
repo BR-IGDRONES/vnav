@@ -129,7 +129,8 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
            lambda ok: ok is True, "KEY_MISMATCH", "signed command acknowledged by the autopilot")
     # exactly one MAVLink client on the flight link: the companion. Anything else is refused before arming.
     clients = _get(ctx, "fc", "clients")
-    _check(rep, "single_fc_client", clients, lambda n: n == 1, "UNEXPECTED_CLIENT", "clients on the flight link")
+    _check(rep, "single_fc_client", clients, lambda n: n == 1, "UNEXPECTED_CLIENT",
+           f"clients on the flight link: {clients}")
 
     services = _get(ctx, "services")
     if services is None:

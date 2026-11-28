@@ -169,11 +169,12 @@ class MavLinkFc:
             self._request()
         end = time.time() + timeout
         while True:
-            msg = self.m.recv_match(blocking=False)
+            # short blocking reads: a non-blocking read missed the rare replies (COMMAND_ACK, PARAM_VALUE, TIMESYNC) on the
+            # flight link (measured on SITL 4.7.3, 28 Nov 2026)
+            msg = self.m.recv_match(blocking=True, timeout=0.002)
             if msg is None:
                 if time.time() >= end:
                     break
-                time.sleep(0.001)
                 continue
             t = msg.get_type()
             if t == "HEARTBEAT":
@@ -189,6 +190,13 @@ class MavLinkFc:
                 self._seen.add(33)
                 out.append(("GLOBAL_POSITION_INT", {"t_boot_s": msg.time_boot_ms / 1000.0,
                                                     "agl_m": msg.relative_alt / 1000.0}))
+            elif t == "COMMAND_ACK":
+                out.append(("COMMAND_ACK", {"command": msg.command, "result": msg.result}))
+            elif t == "PARAM_VALUE":
+                out.append(("PARAM_VALUE", {"name": msg.param_id.rstrip("\x00"), "value": msg.param_value}))
+            elif t == "TIMESYNC" and msg.tc1 != 0:
+                # the autopilot's answer to our request carries its own time in tc1 and echoes our ts1
+                out.append(("TIMESYNC", {"ts1": msg.ts1, "tc1": msg.tc1}))
         return out
 
     def gps_input_send(self, **fields):

@@ -394,3 +394,11 @@ starts about 12 s after the fault starts: the first frames of the freeze are not
 frames while the speed is above 1 m/s (not investigated further; the VIO was not valid during the window in any case).
 Earlier run `gate5-fault-freeze` (not a gate record): without the motion gate it flagged 14 to 100 s on the still ground scene
 (false alarm), and its director truth check read the wrong folder (fixed). Both are fixed on v2.
+
+**Stage B re-run with the truth file (Update 15, 28 Nov 2026), one flight at a time.** These replace the UNVERIFIED status of the Stage B split PASSes for the nominal and failsafe gates.
+| Run | Flight events | Truth criteria (C1 / C2 / C3) | Result |
+|---|---|---|---|
+| gate7-nominal-s7-truth (seed 7) | route complete, 0 EKF failsafe, disarm 470.5 s | 2.7 m / 2.0 m / 0 | PASS |
+| gate7-nominal-s8-truth (seed 8) | route complete, 0 EKF failsafe, disarm 470.5 s | 2.8 m / 2.1 m / 0 | PASS |
+| gate7-failsafe-s7-truth (stream stop at route 60 s) | LAND 7.9 s after stop (limit 8.5), 1 EKF failsafe (expected), disarm 342.5 s | 2.4 m / 1.8 m / 0 (up to the stop) | PASS |
+The other Stage B split PASSes (gate-fault-vps, flightmem, recorder, fusion, BIT runs, earlier split-s1x runs) still have no truth record and stay UNVERIFIED.

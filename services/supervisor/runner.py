@@ -61,6 +61,7 @@ class SupervisorBody(Service):
         self.imus = collections.deque()    # (t_rx, usable, reason)
         self.fc = None
         self.map_ok = False
+        self.takeoff = "PENDING"
         self.route_fraction = None
         self.last_bit = None
 
@@ -96,6 +97,11 @@ class SupervisorBody(Service):
             self.fc = (dict(m), now)
         elif t == "MapState" and m.get("ok"):
             self.map_ok = True
+        elif t == "VpsFix":
+            if m.get("reason") == "MAP_OFFSET":
+                self.takeoff = "MAP_OFFSET"
+            elif m.get("accepted") and self.takeoff == "PENDING":
+                self.takeoff = "OK"
 
     def _ctx(self, now):
         def window(dq):
@@ -115,6 +121,7 @@ class SupervisorBody(Service):
             ctx["imu"] = {"rate_ratio": len(imu) / WINDOW_S / NOMINAL_IMU_HZ,
                           "clock_ok": not any(r == "CLOCK_JUMP" for _, _, r in imu)}
         ctx["calibration"] = {"boresight_unc_deg": self.profile["boresight_unc_deg"]}
+        ctx["map"] = {"takeoff": self.takeoff}
         ctx["dem"] = {"present": bool(self.profile["dem_present"])}
         ctx["route"] = {"matchable_fraction": self.route_fraction}
         try:

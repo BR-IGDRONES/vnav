@@ -10,7 +10,6 @@ Written, NOT tested (no model file, no Jetson): OnnxBackend (ALIKED+LightGlue, X
 from __future__ import annotations
 
 import math
-import os
 from dataclasses import dataclass
 
 import cv2

@@ -144,3 +144,62 @@ split harness); SR-28 F14 thermal throttle (hardware); SR-30 F16 stale map (need
 DEM injection); SR-32 F18 GPS spoofing (needs a spoof injection); SR-33 F19 GPS returns (needs a source switch); SR-34 F20 low battery
 in recovery (needs the battery model); SR-35 F21 geofence breach (needs a geofence in the harness); SR-36 F22 disk full (needs a disk
 fill). Hardware or field: SR-22, SR-26 (real sensor), SR-28, SR-25 (real clock), and the real-sensor rows.
+
+## O. What remains, by phase (final list, 28 Nov 2026)
+Owners are sessions or roles. Evidence is the file or run to read.
+
+### O1. VPS (simulation and VPS machine)
+| Item | Owner | Evidence |
+|---|---|---|
+| Reference-harness landing defect: the live harness at 160 m with VPS and GPS on does not disarm (the split path lands in every gate flight) | Session 1 | `docs/phase2_gate.md` Updates 16, 18, 19, 20; runs `bisect2-short-HEAD-160-nonoise` (fails), `bisect3-short160-vpsoff` and `bisect4-short160-gpsstop` (land); touchdown analysis in section I |
+| A7 split-path north error: accepted memory fixes 8 to 20 m off, mostly north; the reference-harness A7 flight was within 2 to 4 m. Diagnosed as a rectification residual of about 0.35 m per degree of yaw (a 10 deg yaw leaves about 3.5 m); not fixed; A7 stays OFF | Session 2 (rectification), Session 1 (wiring) | `phase2_gate.md` A7 diagnosis; flight `a7-memory-on-s7` |
+| Residual of about 3.6 m east and 2.0 m north at 3,300 m with zero boresight error (about 0.36 map pixels); the pixel-convention pair cancels and no convention bug was found; the half-pixel term is kept in the bias allowance | Session 1 (probe), Session 3 (6 km) | `sim/v2/conv_probe.py`, `tests/test_v2_conv_probe.py`; section J |
+| 15 failure-matrix rows open (SR-16, 19, 22, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36): the split harness cannot produce these faults yet; 7 rows tested | Session 1 | section N; `requirements.md` section 9 |
+| 3 km Sentinel-2: the climb and the VPS window at 3 km (window function shared); Session 3's budget-model run reached cruise with 354 of 383 fixes entering the estimate and zero protection-level violations | Session 3 | `docs/algo_b_results.md` item 1; `b_item1_3300_budget_prefix_s7` |
+| 30 m map shift at 3 km is inside the expected accuracy of a 10 m map and is not caught by SR-37 (A0); the GNSS comparison (SR-38) is not wired | Session 1 | `docs/open_items.md` A0 |
+| Algo-a protection-level bound on the A+B flight (SR-43): the branch has no alert-limit rule (v2 has the 50 m rule) | Session 2 | `algo_a_runs/optAB_s7` |
+| Algo-a smoothing-lag protection term: OFF by default; it failed a gate flight on the default path | Session 2 | `merge-a-final-nominal-s7`; `FusionParams.lag_protection` |
+| Matcher backends (ALIKED, XFeat, DINOv2 retrieval) optional; SIFT default; the decision is taken on the Jetson | Session 3 | `docs/algo_b_results.md` matcher decision table |
+| A6 threshold (SR-06, 2.5 m step rule) deferred | Phase 4 | `requirements.md` section 8 |
+| Stage B split PASSes with no truth record (the older runs not re-run) are UNVERIFIED | Session 1 | `phase2_gate.md` Update 14 |
+| Flight-memory rerun with the keyframe-0 fix; `pip install` from `deploy/lock` on the VPS (not run) | Session 1 | `docs/task_queue.md` |
+
+### O2. Jetson bench (hardware; nothing here has run on the Jetson)
+| Item | Owner | Evidence |
+|---|---|---|
+| Day order, approvals (NVMe, system packages, holds, licences, TELEM2, flight) | owner | `docs/jetson_day_plan.md` |
+| Camera check (IMX477 at 60 fps, zero drops) and frame recording quality | operator | `tools/jetson_bench/camera_check.py` |
+| TensorRT engine builds and graph timing; end-to-end latency (100 ms typical, 150 ms p99) | operator | `tools/jetson_bench/` |
+| 30-minute soak with thermal log | operator | `tools/jetson_bench/soak_thermal.py` |
+| TELEM2 signing (accepted, rejected, KEY_MISMATCH, CHANNEL_ZERO, UNEXPECTED_CLIENT) | operator, owner approval | `docs/jetson_handoff.md` 3.4 |
+| BIT on hardware, each named no-go by injection | operator | `docs/jetson_handoff.md` 3.5 |
+| CAMERA_FROZEN on the real sensor: noise floor, false alarms, 2 s and 1 s detection | operator | `docs/jetson_handoff.md` 3.6 |
+| Calibrated camera profiles (OV9281, AR0234); the real noise floor sets the frozen thresholds (SR-41) | operator | `docs/calibration_ov9281.md` |
+| LoFTR engine not exported | Session 3 | `tools/jetson_bench/README.md` |
+| Release candidate v2.0-rc1 waits for all of the above | owner | this list |
+
+### O3. Mapping flight (survey for map packages)
+| Item | Owner | Evidence |
+|---|---|---|
+| Survey procedure (overlap, GCPs, OpenDroneMap run, signed package with its georeference uncertainty) written, not run | operator | `docs/mapping_flight_guide.md` |
+| Map-making tool (services/map/build_package.py) and its tests on a real survey | Session 3 | `docs/map_making_guide.md` (branch algo-b) |
+| No real map package for the planned Indian routes (FR-03) | operator | `docs/imagery_sources_india.md` |
+
+### O4. Recording flight (field recording)
+| Item | Owner | Evidence |
+|---|---|---|
+| Field recording mode: the library and its quality check pass SITL tests; not a running service; not flown | Session 1 | `services/field_recorder/core.py`; `tests/test_v2_field_recorder.py` |
+| Field recording guide: pre-flight checklist, camera intrinsic and camera-IMU calibration, flight profile, storage, 120 m green-zone note; with Session 2's excitation notes | Session 1, Session 2 | `docs/field_recording_guide.md` |
+| Recording layout for the VIO replay (docs/vio_replay_guide.md, branch algo-a) | Session 2 | algo-a docs |
+| The recording must include speed changes and turns for scale observability | operator | `docs/field_recording_guide.md` (Session 2 notes) |
+
+### O5. Real-data algorithms (not in the default path)
+| Item | Owner | Evidence |
+|---|---|---|
+| Image VIO and the OpenVINS bridge: the monocular scale is weakly observable on straight legs; the figure-eight recordings did not initialise (static disparity over threshold; dynamic without yaw gyro-only); scale question open | Session 2 | `docs/algo_a_results.md` (excitation follow-up); `docs/openvins_*` |
+| VIO replay tool on real recordings | Session 2 | `docs/vio_replay_guide.md` |
+| Jetson ALIKED, XFeat and DINOv2 retrieval weights: licences pending | operator | `docs/licences.md` sections 5 and 9 |
+
+### O6. Not yet a product
+- Field data: none. Every result is SITL, a synthetic world, or real imagery with a simulated flight.
+- No flight of any kind on real hardware.

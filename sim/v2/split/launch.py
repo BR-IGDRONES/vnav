@@ -7,6 +7,7 @@ stops every unit by name. Nothing is killed by PID or pattern. SITL only; never 
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
 import subprocess
@@ -121,6 +122,10 @@ def main() -> int:
     ap.add_argument("--cruise-agl", type=float, default=40.0)
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
     ap.add_argument("--stop-after", type=float, default=None, help="failsafe gate: GPS stream stops after this route time")
+    ap.add_argument("--bit-only", type=float, default=0.0, help="ground BIT check: run this many seconds, no flight")
+    ap.add_argument("--fault", default="none", choices=["none", "camera", "imu", "map_route", "param", "no_fc", "service",
+                                                        "signing", "client", "gps"],
+                    help="one injected BIT fault (ground run)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(os.path.join(a.out, "flights"), exist_ok=True)
@@ -139,6 +144,22 @@ def main() -> int:
            "VNAV_GPS_STOP_FLAG": os.path.join(a.out, "gps_stop.flag"), "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
            "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "VNAV_WAIT_RECORDER": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
     sitl_unit = f"vnav-{a.tag}-sitl"
+    defaults = f"{DEFAULTS},{VNAV_PARM}"
+    if a.fault == "map_route":
+        env["VNAV_ROUTE"] = "0,0;900,0;900,200"        # the planned route is outside the map: COVERAGE
+    if a.fault == "gps":
+        defaults = DEFAULTS                             # no VNAV parameter file: the u-blox receiver stays active
+    if a.fault == "param":
+        bad = os.path.join(a.out, "fault_param.parm")
+        with open(VNAV_PARM) as src, open(bad, "w") as dst:
+            dst.write(src.read() + "EK3_SRC1_POSZ 3\n")   # GPS height instead of barometer: a wrong parameter
+        defaults = f"{DEFAULTS},{bad}"
+    if a.fault == "signing":
+        wrong = os.path.join(a.out, "wrong_key.bin")
+        with open(wrong, "wb") as f:
+            f.write(os.urandom(32))
+        os.chmod(wrong, 0o600)
+        env["VNAV_KEY_FILE"] = wrong                    # the companion signs with a key the autopilot does not hold
     units = [sitl_unit]
     result = {"tag": a.tag, "stage": a.stage, "seed": a.seed, "cruise_agl_m": a.cruise_agl,
               "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "VIO ERROR MODEL",
@@ -157,7 +178,7 @@ def main() -> int:
             elif os.path.exists(path):
                 os.remove(path)
         systemd_run(sitl_unit, [BIN, "-S", "--model", "+", "--speedup", "1", "--home",
-                                f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", f"{DEFAULTS},{VNAV_PARM}", "-w", "-I0"],
+                                f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", defaults, "-w", "-I0"],
                     {}, sitl_dir)
         # fc_bridge owns port 1 and stays connected: SITL opens ports 2 and 3 only after that link is up
         # No socket probes on any SITL port: a probe connects and closes, and SITL's clock stops until a client holds port 1.
@@ -169,6 +190,25 @@ def main() -> int:
             time.sleep(4.0)                              # fc_bridge connects and must stay connected
             if suffix == "fcbridge" and "active" != unit_state(unit).lower():
                 raise RuntimeError("fc_bridge did not stay connected to SITL port 5760")
+        if a.fault in ("camera", "imu", "no_fc", "service"):
+            victim = {"camera": "simcam", "imu": "simimu", "no_fc": "fcbridge", "service": "vps"}[a.fault]
+            subprocess.run(["systemctl", "--user", "stop", f"vnav-{a.tag}-{victim}"], capture_output=True, text=True)
+        if a.fault == "client":
+            extra = f"vnav-{a.tag}-extra"
+            units.append(extra)
+            systemd_run(extra, [PY, "-c", "import time,os;os.environ['MAVLINK20']='1';from pymavlink import mavutil;"
+                        "m=mavutil.mavlink_connection('tcp:127.0.0.1:5760',source_system=77,source_component=190);"
+                        f"time.sleep({max(a.bit_only, 30.0) + 30.0})"], env, ROOT)
+        if a.bit_only > 0:
+            time.sleep(a.bit_only)
+            bits = []
+            for path in glob.glob(os.path.join(a.out, "flights", "*", "part*.jsonl")):
+                with open(path) as f:
+                    bits += [json.loads(x) for x in f if '"BitState"' in x]
+            last = bits[-1] if bits else None
+            result["bit"] = {"fault": a.fault, "messages": len(bits), "go": last["go"] if last else None,
+                             "failed": [(x["name"], x["reason"], x["detail"][:90]) for x in (last or {}).get("failed", [])]}
+            raise SystemExit(0)
         time.sleep(8)                                    # subscriptions connect before the flight
         d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", "tcp:127.0.0.1:5763",
                             "--out", os.path.join(a.out, "director.json"), "--cruise-agl", str(a.cruise_agl),

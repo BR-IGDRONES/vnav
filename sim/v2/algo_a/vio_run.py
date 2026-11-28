@@ -122,7 +122,8 @@ HEADING_MODE = "fc"            # fc: FC yaw in the rectification (legacy); vps: 
 VELOCITY_MODE = "legacy"       # legacy: send VIO velocity; none: position-only GPS_INPUT (A5 option B)
 BOOT_POS_ONLY = False          # True: boot with EK3_SRC1_VELXY NONE (A5 option B, boot parameter file)
 HOLD = HeadingHold()
-OV_DRIVER = {"ov": None, "align_t": None}   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
+OV_DRIVER = {"ov": None, "align_t": None}
+HPL_K = None                   # A2 protection-level multiplier (None = fusion default 6)   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
 _pending_heading = {"psi": None, "t": None}
 _frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
 _pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
@@ -345,7 +346,7 @@ def _match_rectified(self, q, win):
 
 
 def main():
-    global VARIANT, _orig_match, VPS_ATT, ROT_SRC
+    global VARIANT, _orig_match, VPS_ATT, ROT_SRC, HPL_K
     global RECT_ATT, RECT_MODE
     if "--rect-mode" in sys.argv:
         k = sys.argv.index("--rect-mode")
@@ -411,10 +412,19 @@ def main():
     if OUTAGE_PAUSE > 0:
         from sim.v2.pipeline import Pipeline as _P
         live.Pipeline = functools.partial(_P, outage_pause_s=OUTAGE_PAUSE)
-    if COAST_MODEL == "image":
+    if COAST_MODEL == "image" or HPL_K is not None:
         from services.fusion.core import FusionParams
-        live.FusionParams = functools.partial(FusionParams, coast_corr_frac=0.15, coast_unknown_sd_m=0.5)
+        kw = {}
+        if COAST_MODEL == "image":
+            kw.update(coast_corr_frac=0.15, coast_unknown_sd_m=0.5)
+        if HPL_K is not None:
+            kw.update(hpl_k=HPL_K)          # A2: protection level multiplier of sigma (default 6 in fusion)
+        live.FusionParams = functools.partial(FusionParams, **kw)
     global HEADING_MODE, VELOCITY_MODE, BOOT_POS_ONLY
+    if "--hpl-k" in sys.argv:
+        k = sys.argv.index("--hpl-k")
+        HPL_K = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
     for flag, key in (("--heading", "HEADING_MODE"), ("--velocity-mode", "VELOCITY_MODE")):
         if flag in sys.argv:
             k = sys.argv.index(flag)

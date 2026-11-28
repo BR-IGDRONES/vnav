@@ -293,6 +293,13 @@ Status: OpenVINS does not yet initialise on the simulated frames. No OpenVINS ga
 - Conclusion so far: the tracker returns no features on static frames, with or without noise. The cause is inside OpenVINS's tracker (its feature detection or KLT matching on our frames, or the RANSAC step on static motion), not in the simulator's image size or the build. NOT YET ISOLATED: the next test is OpenVINS's TrackKLT called directly on one static frame pair (a small C++ harness with the camera model), counting detections, matches and RANSAC inliers.
 - Open item. A5 is not adopted. OpenVINS does not initialise on our feed; the build and its own simulator are sound.
 
+## A2 protection-level calibration, held-out gate flight (`a2_pl14_s7`, 28 Nov 2026): protection-level criterion PASSED; flight NOT passed
+Setting: protection-level multiplier hpl_k = 14.5 (sigma-based; fusion default 6), with the 50 m alert rule. Fitted on the existing records (6 flights: err/sigma p99 12.2, max 14.1), so this flight is the first held-out check.
+Session 1 truth criteria (sim/v2/truth_criteria.py): C1 max error 4.39 m (<= 25: PASS); C2 max route deviation 58.16 m (<= 25: FAIL); C3 protection-level violations 0 (PASS).
+Other: EKF failsafe 1 (FAIL); VPS 0 of 33 accepted; airborne ticks 2885, published 1003 (the 50 m alert suppressed the rest; al_breach_published 0). Truth passed: False.
+Reading: the protection level now bounds the error on this flight (C3 = 0), but the cost is availability: about two thirds of the ticks were not published. The route deviation and the failsafe are not explained by the protection level; they are the VIO-side problem already on the open list. So A2 is partly met (integrity bound held on one held-out flight) and the flight as a whole is not.
+Not KEPT. Open items: (a) availability cost of the calibrated protection level (about 65 % of ticks suppressed); (b) the calibration is fitted to the same records, so one held-out flight is not a validation; (c) the route deviation and the failsafe on this VIO.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

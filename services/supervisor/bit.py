@@ -109,6 +109,18 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
         rep.add("fc_params_readback", not wrong, "NONE" if not wrong else "PARAM_WRONG",
                 "" if not wrong else f"read back != required: {wrong}")
 
+    # the active GPS driver must be the MAVLink one: the autopilot's own GPS_RAW_INT must match what fc_bridge sends.
+    # Parameters such as GPS1_TYPE take effect only after a reboot (docs/system_design_v2.md, ArduPilot configuration plan).
+    gps = _get(ctx, "gps")
+    if gps is None:
+        rep.add("gps_driver_active", False, "NO_INPUT", "GPS_RAW_INT from the FC and the GPS_INPUT last sent not provided")
+    else:
+        match = (gps.get("fc_fix_type") == gps.get("sent_fix_type") and gps.get("fc_fix_type") is not None
+                 and gps.get("fc_sats") == gps.get("sent_sats") and gps.get("fc_sats") is not None)
+        rep.add("gps_driver_active", match, "NONE" if match else "GPS_DRIVER_WRONG",
+                f"FC fix {gps.get('fc_fix_type')} sats {gps.get('fc_sats')} vs sent fix {gps.get('sent_fix_type')} "
+                f"sats {gps.get('sent_sats')}")
+
     services = _get(ctx, "services")
     if services is None:
         rep.add("services_healthy", False, "NO_INPUT", "no service status given")

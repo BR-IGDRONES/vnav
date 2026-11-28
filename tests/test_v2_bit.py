@@ -36,6 +36,7 @@ def healthy():
         "disk": {"free_gb": 40.0},
         "system": {"temp_c": 55.0, "power_mode": "MAXN"},
         "fc": {"time_offset_ms": 3.0, "heartbeat_age_s": 0.2, "params": dict(PARAMS)},
+        "gps": {"fc_fix_type": 3, "fc_sats": 10, "sent_fix_type": 3, "sent_sats": 10},
         "services": {n: "OK" for n in ("capture", "imu", "vio", "vps", "fusion", "fc_bridge", "map")},
     }
 
@@ -108,6 +109,16 @@ class TestPreflightBit(unittest.TestCase):
         ctx = healthy()
         ctx["services"]["vps"] = "FAILED"
         self.assertEqual(self.failed(self.run_with(ctx)), {"services_healthy": "SERVICE_DOWN"})
+
+    def test_wrong_gps_driver_is_no_go(self):
+        ctx = healthy()
+        ctx["gps"] = {"fc_fix_type": 1, "fc_sats": 3, "sent_fix_type": 3, "sent_sats": 10}   # u-blox still active
+        self.assertEqual(self.failed(self.run_with(ctx)), {"gps_driver_active": "GPS_DRIVER_WRONG"})
+
+    def test_missing_gps_comparison_is_no_input(self):
+        ctx = healthy()
+        del ctx["gps"]
+        self.assertEqual(self.failed(self.run_with(ctx)), {"gps_driver_active": "NO_INPUT"})
 
     def test_no_map_configured_is_a_named_failure_not_a_pass(self):
         rep = self.run_with(healthy(), map_dir=None, map_key=None)

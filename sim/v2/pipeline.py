@@ -39,6 +39,9 @@ class Output:
     gps_input: dict | None
 
 
+HOLD_S = 2.0          # VIO outage: hold the last valid displacement and velocity for this long, then zero
+
+
 class Pipeline:
     def __init__(self, params: FusionParams, init_en=(0.0, 0.0), t0: float = 0.0,
                  unix_t0: float = 1.7e9, lat0: float = -35.363261, lon0: float = 149.165230,
@@ -61,14 +64,18 @@ class Pipeline:
         if x.vio is not None and x.vio[2] and math.isfinite(x.vio[0]) and math.isfinite(x.vio[1]):
             hist.append((x.t_s, x.vio[0], x.vio[1]))
         hist[:] = [h for h in hist if x.t_s - h[0] <= VEL_VIO_WINDOW_S]
-        if len(hist) < 2:
-            return 0.0, 0.0
-        span = hist[-1][0] - hist[0][0]
-        if span < 0.2:
-            return 0.0, 0.0
-        de = sum(h[1] for h in hist[1:])
-        dn = sum(h[2] for h in hist[1:])
-        return max(-20.0, min(20.0, de / span)), max(-20.0, min(20.0, dn / span))
+        if len(hist) >= 2 and hist[-1][0] - hist[0][0] >= 0.2:
+            span = hist[-1][0] - hist[0][0]
+            de = sum(h[1] for h in hist[1:])
+            dn = sum(h[2] for h in hist[1:])
+            v = (max(-20.0, min(20.0, de / span)), max(-20.0, min(20.0, dn / span)))
+            self._vel_held = (x.t_s, v[0], v[1])
+            return v
+        # VIO outage: keep the last valid velocity for up to HOLD_S (the vehicle is still moving)
+        vh = getattr(self, "_vel_held", None)
+        if vh is not None and x.t_s - vh[0] <= HOLD_S:
+            return vh[1], vh[2]
+        return 0.0, 0.0
 
     def _velocity(self, t: float, e: float, n: float) -> tuple[float, float]:
         """Velocity as the least-squares slope of the fused position over the last VEL_WINDOW_S seconds (D-016).
@@ -97,8 +104,16 @@ class Pipeline:
         if x.vio is not None and x.vio[2]:
             still = x.vio[0] == 0.0 and x.vio[1] == 0.0
             self.f.predict(x.vio[0], x.vio[1], vio_ok=True, stationary=still)
+            if not still:
+                self._held = (x.t_s, x.vio[0], x.vio[1])
         else:
-            self.f.predict(0.0, 0.0, vio_ok=False)       # same as before unless coast_unknown_sd_m > 0
+            # VIO outage: hold the last valid per-tick displacement for up to HOLD_S, so the estimate keeps moving with
+            # the vehicle (and the sent velocity does not drop to zero while it moves). Zero after HOLD_S.
+            held = getattr(self, "_held", None)
+            if held is not None and x.t_s - held[0] <= HOLD_S:
+                self.f.predict(held[1], held[2], vio_ok=False)
+            else:
+                self.f.predict(0.0, 0.0, vio_ok=False)       # same as before unless coast_unknown_sd_m > 0
         if x.fix is not None:
             self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2])
         e = self.f.step(x.t_s)

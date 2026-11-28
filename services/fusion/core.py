@@ -336,7 +336,15 @@ class Fusion:
             self.ladder._set(3, now)   # integrity drop is immediate, never waits for confirmation
             name = self.ladder.name
         e, n = (float(m[0]), float(m[1])) if not self.pf.nonfinite else (float("nan"), float("nan"))
+        remaining = 0.0
         if math.isfinite(e) and math.isfinite(n):
+            e_f, n_f = e, n
             e, n = self.smoother.step(e, n)
+            # the published position lags the filter mean while a correction is being blended in: the reported sigma and
+            # protection level must cover the part not yet applied (design rule: smoothness)
+            remaining = math.hypot(e_f - e, n_f - n)
+            if remaining > 0:
+                sig = math.hypot(sig, remaining)
+                pl = max(pl, self.p.hpl_k * sig)
         return Estimate(e, n, sig, tuple(float(x) for x in cov.ravel()), self.pf.neff(), pl, name,
                         reason if name != "L0" else "NONE")

@@ -181,6 +181,24 @@ Settings: rect-mode chained; coast-model image (coast_corr_frac 0.15, coast_unkn
 Result: FAILED gate. 1 EKF failsafe; VPS 13 of 22 accepted (chained run 2 with the old model: 1 of 22); disarm 243 s; route index 999; max AGL 160.3 m.
 Reading: the recalibrated consistency model and the combined VPS gate raised the VPS acceptance from 1 of 22 to 13 of 22, so the consistency problem is largely addressed. One EKF failsafe remains. The gate needs zero failsafes, so A5 is not adopted and stays an open item, pending the residual failsafe cause.
 
+## EKF failsafe diagnosis, chained_calib_s7 (28 Nov 2026)
+Hypothesis tested: the first accepted VPS fix after a long coast moves the estimate back by 10 to 20 m, the smoother lets it move 2.5 m per tick, and the EKF sees a jump its velocity does not predict.
+RESULT: NOT CONFIRMED as the trigger.
+- Timing: "GPS Glitch or Compass error" at wall 386.10, "EKF Failsafe: changed to Land Mode" at 386.38. The first accepted fix is at 388.31, about 2 s later. The failsafe came before any fix.
+- Correction sizes: the first accepted fix moved the estimate by about 0.2 m east and 2 m north, not 10 to 20 m. Later fixes moved it by about 0.2 to 1.5 m.
+- Per-tick published step: maximum 2.50 m over the whole flight (2638 steps), clamped by the smoother; 2 of 2638 at float precision. The step I reported earlier (4.1 m) was over four ticks, from my sampling every fourth row.
+- GPS_INPUT was sent on every tick (gps True throughout). I had misread the VIO column as GPS.
+CONFIRMED MECHANISM (the real cause): a VIO outage during fast motion.
+- From about wall 385.6 to 386.9 (about 1.3 s) the VIO returned nothing (vio False), while the truth moved east at about 6 m/s (0.7 m to 11 m).
+- The published position froze at about (2.7, -0.6) (per-tick steps 0.03 to 0.13 m), so the estimate error grew from 2 m to 8.5 m.
+- The sent velocity came from the VIO history window (`_velocity_from_vio`), which falls to zero within 0.25 s of the last valid sample. So the GPS fix said "stationary, zero velocity" while the EKF's IMU said "moving at 6 m/s".
+- That inconsistency is the GPS glitch and the EKF variance, then the failsafe.
+FIXES (count-checked, in the lane's allowed files plus the pipeline):
+1. services/fusion/core.py Fusion.step: the reported sigma and protection level cover the part of a correction the smoother has not yet applied (design rule: smoothness).
+2. sim/v2/pipeline.py: during a VIO outage, hold the last valid per-tick displacement (position propagates with the vehicle) and the last valid velocity, for up to HOLD_S = 2 s, then zero. The sent velocity no longer drops to zero while the vehicle moves.
+3. Tests: tests/test_algo_a_smoothness.py (3 tests): a 20 m correction is blended within the 2.5 m per-tick limit; the reported accuracy covers the part not yet applied at every tick; the sent velocity is identical with and without the correction.
+Flight with these fixes: `chained_smooth_s7` (verdict below).
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

@@ -22,12 +22,18 @@ def owner_unit(pid: int) -> str | None:
     try:
         with open(f"/proc/{pid}/cgroup") as f:
             for line in f:
-                m = re.search(r"([\w@.-]+\.service)", line)
-                if m:
-                    return m.group(1)
+                names = re.findall(r"([\w@.-]+\.service)", line)
+                if names:
+                    return names[-1]          # the deepest unit: the user manager (user@1001.service) comes first
     except OSError:
         return None
     return None
+
+
+def unit_from_cgroup(text: str) -> str | None:
+    """The owning unit from a /proc/<pid>/cgroup body (the deepest *.service component)."""
+    names = [n for line in text.splitlines() for n in re.findall(r"([\w@.-]+\.service)", line)]
+    return names[-1] if names else None
 
 
 def assert_lane(port: int, prefix: str = OWN_UNIT_PREFIX) -> None:

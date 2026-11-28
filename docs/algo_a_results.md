@@ -221,6 +221,17 @@ Failsafe timing: the failsafe at 2711.18 precedes the first pause in that window
 Status: A5 is NOT adopted. Open item.
 Design note: single-tick dropouts should not trigger the outage pause (it causes gaps of 0.1 to 0.2 s and churn at 5 Hz). The pause should apply only to outages longer than a minimum (for example 0.5 s). Not changed in this run.
 
+## Autopilot dataflash evidence for the failsafe (points_pause_s7, log /srv/victim/algo_a_runs/points_pause_s7/sitl/logs/00000001.BIN)
+Read from the autopilot's own log (XKF4 test ratios, XKF1 velocity, ATT, GPS, GPA, MSG), not inferred.
+- Log clock matches the flight: "EKF variance" and "EKF Failsafe: changed to Land Mode" at 174.84 s; "GPS Glitch" at 175.04 s; "emergency yaw reset" at 175.02 s.
+- Failing test: the GPS VELOCITY test ratio SV rises from 0.4 (172 s) to 4.43 (174.8 s) (the limit is 1.0). The position test ratio SP stays low (0.1 to 0.7), because the sent horizontal accuracy inflates (GPA HAcc 1.5 to 1.9 m, then 5.4 m). North position innovation IPN grows from 0 to 11.2 m over 174 to 175 s.
+- EKF north velocity: +2.8 m/s at 173.5 s, +6.3 m/s at 174.7 s (consistent with the truth, which moves north on that leg). It flips to -6.5 m/s at 175.0 s, the moment of the emergency yaw reset.
+- ATT yaw: 358 deg through 174.7 s, then 144 deg at 175.0 s. The EKF rotated its heading by 146 deg (the emergency reset).
+- The sent velocity (VIO-derived) over 173.5 to 175 s was (-2.7, -7.7) m/s against the truth (-2.6, +5.1) m/s. The north component has the wrong sign.
+Mechanism from the log: the sent velocity disagrees with the EKF's own velocity; the velocity test fails; the EKF resets its yaw by 146 deg; the failsafe follows.
+Why the sent velocity is wrong (measured on the flight): the VIO displacement direction depends on the FC attitude (the rectification uses the FC yaw). Over the flight, 26 % of valid north steps and 18 % of valid east steps have the wrong sign against truth. After the 175 s yaw reset, 86 of 87 north steps are flipped (the FC yaw is 180 deg off), so the VIO direction is corrupted by the autopilot's own yaw reset. This is the open item: the VIO direction must not depend on an absolute FC yaw that the EKF can reset.
+Pause debounce: the outage pause now applies only to outages longer than 0.5 s (OUTAGE_MIN_S, tests added). The flicker in this flight did not reach 0.5 s, so the debounce does not change this failure.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

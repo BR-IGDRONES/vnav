@@ -30,7 +30,7 @@ def _run(pause, lost_from, lost_to, t_end, v=(0.5, 0.0)):
 
 def test_no_gps_input_is_sent_inside_the_pause_window():
     outs = _run(PAUSE, lost_from=2.0, lost_to=5.0, t_end=6.0)
-    inside = [o for t, o in outs if 2.0 <= t <= 5.0]
+    inside = [o for t, o in outs if 2.6 <= t <= 5.0]          # after the 0.5 s minimum (see the debounce test)
     assert all(o.gps_input is None for o in inside)
 
 
@@ -56,3 +56,17 @@ def test_default_is_the_legacy_behaviour_fixes_keep_being_sent():
     outs = _run(0.0, lost_from=2.0, lost_to=5.0, t_end=6.0)
     inside = [o for t, o in outs if 2.0 <= t <= 5.0]
     assert all(o.gps_input is not None for o in inside)
+
+
+def test_single_tick_dropout_does_not_gap_gps_input():
+    """A dropout of one tick (0.1 s) must not pause GPS_INPUT: the stream stays at 5 Hz."""
+    outs = _run(PAUSE, lost_from=2.0, lost_to=2.0, t_end=4.0)
+    assert all(o.gps_input is not None for t, o in outs)
+
+
+def test_outage_pauses_only_after_the_minimum_duration():
+    outs = _run(PAUSE, lost_from=2.0, lost_to=4.0, t_end=5.0)
+    early = [o for t, o in outs if 2.0 <= t <= 2.4]
+    late = [o for t, o in outs if 2.7 <= t <= 4.0]
+    assert all(o.gps_input is not None for o in early)        # first 0.5 s: still sent
+    assert all(o.gps_input is None for o in late)              # after 0.5 s: paused

@@ -39,6 +39,7 @@ class Output:
     gps_input: dict | None
 
 
+OUTAGE_MIN_S = 0.5    # an outage must last longer than this before GPS_INPUT is paused
 HOLD_S = 2.0          # VIO outage: hold the last valid displacement and velocity for this long, then zero
 
 
@@ -139,8 +140,9 @@ class Pipeline:
             # horizontal accuracy reported to the autopilot, always (D-013)
             import math as _m
             sigma_out = _m.hypot(e.sigma_major_m, x.agl_m * _m.tan(_m.radians(self.boresight_unc_deg)))
-        paused = (self._lost_since is not None and self.outage_pause_s > 0
-                  and x.t_s - self._lost_since <= self.outage_pause_s)
+        dur = (x.t_s - self._lost_since) if self._lost_since is not None else 0.0
+        # only outages longer than OUTAGE_MIN_S pause GPS_INPUT: single-tick dropouts must not gap the 5 Hz stream
+        paused = self.outage_pause_s > 0 and OUTAGE_MIN_S < dur <= self.outage_pause_s
         if paused:
             fields = None                  # outage policy: send nothing rather than a frozen or extrapolated position
         if fields is not None:

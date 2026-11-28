@@ -402,3 +402,28 @@ Earlier run `gate5-fault-freeze` (not a gate record): without the motion gate it
 | gate7-nominal-s8-truth (seed 8) | route complete, 0 EKF failsafe, disarm 470.5 s | 2.8 m / 2.1 m / 0 | PASS |
 | gate7-failsafe-s7-truth (stream stop at route 60 s) | LAND 7.9 s after stop (limit 8.5), 1 EKF failsafe (expected), disarm 342.5 s | 2.4 m / 1.8 m / 0 (up to the stop) | PASS |
 The other Stage B split PASSes (gate-fault-vps, flightmem, recorder, fusion, BIT runs, earlier split-s1x runs) still have no truth record and stay UNVERIFIED.
+
+**f27 explained (Update 15, item 2).** f27 is an old run (27 Nov, before D-020). Its dataflash (`sitl/logs/00000001.BIN`) shows an
+EKF failsafe at 102.5 s (EKF subsystem, error code 2) and the mode changing to LAND (mode 9) at that time. The VIO heading error of
+the pre-D-020 code (1.5 deg prior, no bias correction) grew the reported accuracy, and the EKF failed over to LAND. The truth
+track matches the estimate within about 1 m throughout, so the estimate was right and the vehicle drifted in the LAND descent from
+102 s to the 220 s disarm; the 78 m route deviation (112 m at its worst) happened there. Verdict: **a real fault of the pre-D-020
+code**, not a criterion problem. The old PASS was wrong: its rule counted an EKF failsafe as expected in failsafe mode and never
+looked at the route. D-020 (heading-bias correction) is in the current code (`sim/v2/vio_model.py`, `services/fusion/core.py`).
+Not re-flown on current code: the current nominal runs have 0 EKF failsafes (e.g. gate7-nominal-s7-truth).
+
+**CAMERA_FROZEN detection delay (Update 15, item 3).**
+- Cause, measured on gate6-fault-freeze: the window is 5 frames (0.5 s at 10 Hz) and the flag needs the FC's horizontal speed
+  above 1 m/s. The freeze began at 200 s while the vehicle was almost stationary (speed 0.0 to 0.2 m/s from 190 to 210 s). The
+  flag came at 211.8 s, when the speed passed 1 m/s. The motion gate was the delay, not the window.
+- Why the gate is there: the simulated camera adds no sensor noise, so a still vehicle gives identical frames whether the camera
+  is frozen or working. Without the gate, every still scene (ground, hover) raised CAMERA_FROZEN (the gate5 run).
+- Measured on the moving case, gate8-fault-freeze-moving (freeze at 230 s at 10 m/s): flagged at 230.42 s, **0.42 s after the
+  freeze**; 381 frozen frames to 285 s; no flag before the freeze (zero false alarms on the ground and in the climb and cruise
+  before it); VIO no valid sample during the freeze; truth criteria 3.9 m / 2.1 m / 0; 0 EKF failsafes. PASS.
+- Not met: a freeze while the vehicle is still (hover, ground) is flagged only when it moves. A still vehicle with a frozen
+  camera and a still vehicle with a working camera give identical frames in this simulator. Meeting "2 s from the freeze" for a
+  hover, with zero false alarms on static scenes, needs sensor noise in the simulated camera (a labelled change that also moves the
+  reference baselines) or the real sensor's noise on the Jetson. This is a decision for the owner; the current rule is kept.
+
+**Stage B truth re-runs:** nominal seeds 7 and 8 and the failsafe are PASS (table above).

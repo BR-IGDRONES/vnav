@@ -102,7 +102,7 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 | SR-06 threshold | The 2.5 m step rule of S-4 is a proposal; the target is set in A6 | Phase 4 |
 | SR-08 | The honest benchmark has not been ported to v2 yet | Phase 3 |
 | SR-38 | Continuous GNSS comparison has no GNSS source in SITL yet (idea: second simulated GPS with GPS2_RAW); not wired | Phase 2 (2b) |
-| SR-41 | Frozen detection is motion-gated and the threshold (5 frames, mean difference 1.0, 1 m/s) is a simulation target; calibrate on the Jetson camera | Phase 2 (Jetson) |
+| SR-41 | Frozen detection is motion-gated. Measured: moving freeze flagged 0.42 s after onset (PASS); a freeze while the vehicle is still is flagged only when it moves (12 s in the hover case) because the simulator has no sensor noise. Owner decision needed: add sensor noise to the simulated camera (labelled; moves baselines) or accept the hover limit. Thresholds are targets; calibrate on the Jetson camera | Phase 2 (owner decision) |
 | SR-43 | Algo-a branch (Session 2) has no protection-level alert limit; its A+B flight showed protection level not bounding the error. Fix belongs to the algo-a branch before any KEEP (A2 integrity failure, Gate Update 14) | Algo-a session (A2) |
 | SR-42 | Split flights recorded before 28 Nov have no truth record; re-run required for each Stage B PASS to be re-checked | Phase 2 (re-run) |
 | SE-01 (SITL test) | Signing parameter names not yet read on the built SITL | Phase 2 |

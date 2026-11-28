@@ -1,3 +1,9 @@
+# Finish plan
+
+**Standing rule (28 Nov 2026, from the owner): never stop to ask whether to continue.** Work through every item and every time-box
+until it is complete, or the time-box is truly used up. Stop ONLY for a STOP item: system package installs, anything touching the
+Jetson or real hardware, licences, money. When a time-box runs out, record where it stands and move straight to the next item.
+
 # VNAV v2 finish plan (Stages B to E) — written 27 Nov 2026
 
 Read with: `docs/status.md` (RESUME HERE), `docs/phase2_gate.md`, `docs/decisions.md`. After any context compaction,

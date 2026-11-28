@@ -455,3 +455,25 @@ Truth-based readings: harness passed False (no disarm within the limit); **error
 - **The protection level under-states the error:** on 7 089 of 24 009 GPS-sent ticks (30 %) the true error exceeded the protection level (median PL 6.2 m while GPS was sent; error about 20 m). The ~20 m systematic offset in the accepted fixes is not in the protection level. That is the finding for Session 1 and the integrity work: the PL has to include the systematic fix error (boresight and map-resolution residual at 3.3 km on a 10 m/px map), not only the matcher's scatter.
 
 **Summary:** the chain now works end to end (fixes accepted, entered, GPS sent with integrity gating), and the estimate stays within 22 m of truth. The accepted fixes are not wrong by a matcher error; they carry a systematic ~20 m offset that the protection level does not cover, so the claim "protection level bounds the error" is false at this altitude.
+
+## Decomposition of the accepted-fix error at 3,300 m (input for Session 1's fix-uncertainty model)
+
+Offline, from the records of `b_alt3300_shared_window_s7` (346 accepted fixes) and the 160 m reference `b_base_model_s7` (201 accepted fixes). Tool: `tools/bench/decompose_fix_error.py`; numbers: `docs/evidence/algo_b_fix_error_decomposition.json`. East is the boresight-shift direction; north is orthogonal.
+
+| Term | 3,300 m real world (GSD 10 m) | 160 m reference (GSD 0.5 m, synthetic) |
+|---|---|---|
+| Measured mean error, east | **-19.59 m** (std per fix 1.81 m) | -1.16 m (std 0.11 m) |
+| Measured mean error, north | +1.63 m (std 1.82 m) | +0.10 m (std 0.02 m) |
+| (a) boresight residual, 0.2 deg x AGL (mean AGL 3226 m / 160 m) | 11.26 m | 0.56 m |
+| (b) Dec-May registration offset (measured earlier, real world only) | 3.00 m | 0 (synthetic, no inter-scene offset) |
+| (c) pixel-centre half-pixel, systematic (GSD / 2) | 5.00 m | 0.25 m |
+| (c) quantisation, random (GSD / sqrt 12, per axis) | 2.89 m (scatter fits 1.8 m: smaller) | 0.14 m |
+| **(d) remainder, east** = measured - (a) - (b) - (c_sys) | **0.33 m** | **0.35 m** |
+| **(d) remainder, north** | **1.63 m** | 0.10 m |
+
+Reading:
+- **East closes.** At 3,300 m the three named terms (11.3 + 3.0 + 5.0 = 19.3 m) account for the measured −19.6 m, leaving 0.3 m. The 5 m term is a half-pixel convention bias in the centre (the same kind of 0.5 px error I found and fixed in my own offline test), not random quantisation: a random ±5 m term would show a much larger scatter than the measured 1.8 m.
+- **The same ~0.3-0.35 m east remainder is present at 160 m**, so it is a constant term at all altitudes, not one that grows with height.
+- **North is not explained.** +1.6 m at 3,300 m against +0.1 m at 160 m. It grows with altitude, so it is most likely a boresight or registration component in the north direction (not in the terms above). It is not claimed explained.
+- **Status of the terms:** (a) is the harness's assumed residual (0.2 deg), not a measured boresight error; (b) is a measurement from the earlier Dec-May control; (c_sys) is an assumed convention term that the closure supports but does not measure; the closure is a consistency check, not a proof.
+- **For Session 1's uncertainty model:** a fix-error budget at 3.3 km on a 10 m map should carry about 11 m (boresight, 0.2 deg) plus 3 m (inter-scene) plus 5 m (pixel-centre, systematic) in the east direction, plus a 2 m scatter per axis. Those terms are not in the protection level now, which is why the 3,300 m PL (about 6 m) under-stated the ~20 m error.

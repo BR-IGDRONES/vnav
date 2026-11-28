@@ -1,0 +1,38 @@
+[
+  {
+    "run": "b_alt3300_shared_window_s7",
+    "gsd_m": 10.0,
+    "real_imagery": true,
+    "accepted_fixes": 346,
+    "mean_agl_m": 3226.1,
+    "measured_east_mean_m": -19.59,
+    "measured_east_std_m": 1.81,
+    "measured_north_mean_m": 1.63,
+    "measured_north_std_m": 1.82,
+    "median_error_norm_m": 20.12,
+    "a_boresight_0p2deg_m": 11.26,
+    "b_registration_m": 3.0,
+    "c_halfpixel_centre_sys_m": 5.0,
+    "c_quantisation_std_per_axis_m": 2.89,
+    "d_remainder_east_m": 0.33,
+    "d_remainder_north_m": 1.63
+  },
+  {
+    "run": "b_base_model_s7",
+    "gsd_m": 0.5,
+    "real_imagery": false,
+    "accepted_fixes": 201,
+    "mean_agl_m": 159.5,
+    "measured_east_mean_m": -1.16,
+    "measured_east_std_m": 0.11,
+    "measured_north_mean_m": 0.1,
+    "measured_north_std_m": 0.02,
+    "median_error_norm_m": 1.09,
+    "a_boresight_0p2deg_m": 0.56,
+    "b_registration_m": 0.0,
+    "c_halfpixel_centre_sys_m": 0.25,
+    "c_quantisation_std_per_axis_m": 0.14,
+    "d_remainder_east_m": 0.35,
+    "d_remainder_north_m": 0.1
+  }
+]

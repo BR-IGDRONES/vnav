@@ -25,3 +25,9 @@ on every launcher; truth criteria (SR-42) on every flight; no tag moves; no edit
 ## Both lanes
 - Do not move any tag. The milestone tags are `v2.0-sim-milestone-1` and `v2.0-sim-milestone-2` (Session 1 only).
 - Report to Session 1 by a commit on your branch with the evidence path, not by a message.
+
+
+## High-fidelity simulator (28 Nov 2026)
+- Status: Gazebo Harmonic and the ArduPilot Gazebo plugin are installed and build; a rendering feasibility run is recorded
+  (`docs/gazebo_feasibility.md`). The simulator is NOT usable for flights yet: the SITL lockstep and the sensor integration are not done.
+- Session 2 and Session 3: do not use the Gazebo simulator yet. Tell Session 1 when the integrated simulator reports usable.

@@ -272,6 +272,16 @@ Why (from the OpenVINS log, ov_bridge.log, 1,533 lines): `[init]: not enough fea
 Bugs fixed on the way (both recorded): (1) a trailing comment after the boolean `init_dyn_use: false` made the OpenCV YAML parser reject the config; (2) OpenVINS prints its status line to stdout, which corrupted the pose replies; the protocol now uses a private file descriptor.
 Status: time-box exceeded. OpenVINS is built and the bridge runs, but initialisation has not been achieved, so there is no OpenVINS gate result. Next step, if pursued: diagnose the OpenVINS feature tracker on the rendered frames offline (feature count per frame with the OpenVINS settings), before any further flight.
 
+## OpenVINS feature diagnostic (28 Nov 2026): partial, ROOT CAUSE NOT FOUND
+Question: why does OpenVINS's static initialiser see fewer than 15 features ("not enough feats to compute disp: 0-13 < 15")?
+1. IMAGE SIZE AND BYTES: RULED OUT. The harness camera frame is 400 x 640 (h x w), i.e. live.CAM = (400, 640), not 320 x 240 (that is only the default argument of render_view). 400 x 640 = 256,000 bytes; the bridge is started with width 640, height 400 and reads 256,000 bytes per frame. The sizes and byte counts match. The intrinsics (933.3 px, principal point 320, 200) match the 640 x 400 image.
+2. FEATURES IN THE IMAGES: PRESENT. The rendered frames (saved as PNG in /srv/victim/algo_a_runs/ov_diag): FAST threshold 15 on the equalised image gives 19,150 corners at cruise (160 m), 920 at 20 m AGL, 10,285 at 60 m; Shi-Tomasi gives 250 (the cap) in each case. The scene is textured.
+3. MOTION SEQUENCE THROUGH THE BRIDGE: still not initialising. 60 real rendered frames at 20 Hz, moving 0.2 m per frame at 20 m AGL, with synthetic IMU: the init log still reports 0 to 31 features (28 messages, all below 15); the initialised flag stayed 0.
+4. MASK: ruled out as the cause. The bridge sends an all-zero mask. OpenVINS's own ROS path also sends zero masks when no mask file is given (ov_msckf/src/ros/ROS1Visualizer.cpp:528), so zero is the "no mask" value.
+5. GRID: ruled out. num_features_grid = int(250 / (20 x 20)) + 1 = 1 point per cell, so the grid allows features.
+NOT YET CHECKED: the tracker's own per-frame counts (set OpenVINS verbosity to DEBUG and read the tracked-feature counts and KLT survival per frame); the feature database update during the window; whether the frame timestamps (track_frequency 21 Hz against 20 Hz frames) skip frames inside the initialiser. The initialiser also needs the features to persist across the window (compute_disparity over the feature database), which the per-frame counts would show.
+Status: OpenVINS does not yet initialise on the simulated frames. No OpenVINS gate result. The next step is the DEBUG per-frame tracker count, not another flight.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

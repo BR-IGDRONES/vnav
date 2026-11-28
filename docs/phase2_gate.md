@@ -467,3 +467,19 @@ Not re-flown on current code: the current nominal runs have 0 EKF failsafes (e.g
 - **Lane lock: done** (`sim/v2/split/lanelock.py`; `/srv/victim/locks/lane-<name>.lock`; held for the process lifetime; tests
   `tests/test_v2_lanelock.py`). Sessions 2 and 3 are told in `docs/finish_plan.md`. The lock does not stop a launcher that
   does not use it (another session's run_live_b.py is not yet using it).
+
+**Landing issue: bisect time-box reached (Update 18, 28 Nov 2026). OPEN.**
+- Run 1, HEAD (25223f5), live seed 7, camera noise OFF: LAND at 304 s, then armed at 0.09 m in LAND, landed state 4, no disarm
+  (stopped by name). The reference (`ref-defaults-s7`, commit 4d729ce) lands and disarms at 430 s. So the noise is not the cause.
+  VPS fixes up to 300 s are identical with noise on and off (187), and the noise-off run has 14 fixes after 300 s against the
+  reference's 16 (the difference is 2 fixes near the end).
+- Run 2, commit 4573738 (the commit before the boresight-order change), camera noise off via a diagnostic patch in a worktree
+  (not committed): LAND, the same state at 896 s (landed 4, 0.09 m, armed, no disarm). So the boresight order is not the cause.
+- Remaining candidates between 4d729ce and 4573738: the CAMERA_FROZEN rule and its FC horizontal speed (capture and fc_bridge),
+  the truth-criteria code path at the end of the live run (`rec.flush()`), the SR-37 and take-off changes, and the noise model in
+  `sim/v2/world.py` (import only with noise off). The dataflash evidence: the FC's GPS input is constant on the ground from two
+  minutes after LAND (position hold reaches the output), motors 1,150 to 1,290 PWM, no LAND_COMPLETE_MAYBE event (ID 17), and the
+  reference records event 17 at 122.5 s.
+- Decision: time-box reached. The landing issue is recorded as OPEN with this evidence. The split flights with noise land and
+  disarm normally (gate9-hover-freeze, 470.6 s), so the split path is not affected. The live reference path is not valid for a new
+  baseline until this is fixed. The disarm criterion is not relaxed.

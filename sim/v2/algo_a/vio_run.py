@@ -85,6 +85,8 @@ def _pump(self, timeout, enu):
                         _stats["static_samples"] += 1
                 _imu_buf.extend(new)
                 _stats["imu_samples"] += len(new)
+                if OV_DRIVER["ov"] is not None:
+                    OV_DRIVER["ov"].feed_imu(new)
         elif t == "HEARTBEAT":
             self.armed = bool(msg.base_mode & live.mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
             self.mode = msg.custom_mode
@@ -120,6 +122,7 @@ HEADING_MODE = "fc"            # fc: FC yaw in the rectification (legacy); vps: 
 VELOCITY_MODE = "legacy"       # legacy: send VIO velocity; none: position-only GPS_INPUT (A5 option B)
 BOOT_POS_ONLY = False          # True: boot with EK3_SRC1_VELXY NONE (A5 option B, boot parameter file)
 HOLD = HeadingHold()
+OV_DRIVER = {"ov": None, "align_t": None}   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
 _pending_heading = {"psi": None, "t": None}
 _frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
 _pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
@@ -169,6 +172,13 @@ def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighti
         view = big[(BIG_HW[0] - size[0]) // 2:(BIG_HW[0] + size[0]) // 2,
                    (BIG_HW[1] - size[1]) // 2:(BIG_HW[1] + size[1]) // 2].copy()
     _frame_Rfc.append(_fc_R(t))           # the estimator's absolute attitude for this frame (autopilot ATTITUDE)
+    if OV_DRIVER["ov"] is not None and view.ndim == 2:
+        ov = OV_DRIVER["ov"]
+        res = ov.frame(t, view)
+        if res is not None and res[0] and ov.align is None and _frame_Rfc[-1] is not None:
+            yaw_fc = euler_zyx(_frame_Rfc[-1])[2]              # FC yaw (NED, clockwise from north) at initialisation
+            ov.set_align_once(res[2], math.pi / 2.0 - yaw_fc)  # ENU math angle
+            OV_DRIVER["align_t"] = t
     _frame_Rtruth.append(R)               # truth, kept for the oracle diagnostic only
     # attitude available to the estimator for the VPS rectification: the autopilot's (default) or truth (diagnostic)
     if VPS_ATT == "truth":
@@ -208,6 +218,13 @@ def _gyro_increment(t0, t1):
 def _flow(prev, cur, agl, f_px, yaw, p):
     if VARIANT == "interim":
         return _orig_flow(prev, cur, agl, f_px, yaw, p)
+    if VARIANT == "ov":
+        from services.vio.core import VioOut
+        ov = OV_DRIVER["ov"]
+        if ov is None or ov.align is None or len(ov.log) < 2 or not ov.log[-1][1] or not ov.log[-2][1]:
+            return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
+        de, dn = ov.displacement_enu(ov.log[-2][2], ov.log[-1][2])
+        return VioOut(True, "OK", "NONE", float(de), float(dn), 0)
     if VARIANT == "fcrect":
         from services.vio.core import VioOut
         Rlist = _frame_Rtruth if RECT_ATT == "truth" else _frame_Rfc
@@ -370,8 +387,8 @@ def main():
         k = sys.argv.index("--vio-variant")
         VARIANT = sys.argv[k + 1]
         del sys.argv[k:k + 2]
-    if VARIANT not in ("interim", "imu", "fcrect"):
-        raise SystemExit("--vio-variant must be interim, imu or fcrect")
+    if VARIANT not in ("interim", "imu", "fcrect", "ov"):
+        raise SystemExit("--vio-variant must be interim, imu, fcrect or ov")
     if "--vps-attitude" in sys.argv:
         k = sys.argv.index("--vps-attitude")
         VPS_ATT = sys.argv[k + 1]
@@ -386,6 +403,11 @@ def main():
     global _orig_match
     _orig_match = SiftBackend.match
     SiftBackend.match = _match_rectified                   # VPS sees the rectified (nadir) view
+    if VARIANT == "ov":
+        from ov_driver import OvDriver
+        out_dir = sys.argv[sys.argv.index("--out") + 1]
+        os.makedirs(out_dir, exist_ok=True)
+        OV_DRIVER["ov"] = OvDriver(log_path=os.path.join(out_dir, "ov_bridge.log"))
     if OUTAGE_PAUSE > 0:
         from sim.v2.pipeline import Pipeline as _P
         live.Pipeline = functools.partial(_P, outage_pause_s=OUTAGE_PAUSE)
@@ -433,6 +455,11 @@ def main():
     try:
         live.main()
     finally:
+        if OV_DRIVER["ov"] is not None:
+            try:
+                OV_DRIVER["ov"].close()
+            except Exception:  # noqa: BLE001
+                pass
         out = None
         if "--out" in sys.argv:
             out = sys.argv[sys.argv.index("--out") + 1]
@@ -459,6 +486,11 @@ def main():
             r["rect_mode"] = RECT_MODE
             r["coast_model"] = COAST_MODEL
             r["heading_mode"] = HEADING_MODE
+            if VARIANT == "ov":
+                r["vio_variant"] = "ov (OpenVINS 6948812 image VIO, static init, fixed ENU alignment at init; SYNTHETIC)"
+                r["labels"] = ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "OpenVINS (GPLv3, internal)", "not a flight result"]
+                r["ov_align_t_sim"] = OV_DRIVER["align_t"]
+                r["ov_init_frames"] = sum(1 for e in OV_DRIVER["ov"].log if e[1]) if OV_DRIVER["ov"] else 0
             r["velocity_mode"] = VELOCITY_MODE
             r["boot_position_only"] = BOOT_POS_ONLY
             r["outage_pause_s"] = OUTAGE_PAUSE

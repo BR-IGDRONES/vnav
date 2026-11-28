@@ -265,6 +265,13 @@ Licence: OpenVINS is GPLv3; internal development only. The product VIO remains o
 - Status: time-box reached with the build and bridge done, the flight integration not started. The next step is the driver (above) and one flight.
 - Protection-level evidence for A+B: cited from docs/phase2_gate.md Update 14 (Session 1): PL above 50 m on 2,794 of the 2,831 ticks where the error exceeded 50 m; error above the PL on 2,039 of 4,599 published ticks; alert-limit rule not on algo-a at that time (now merged). This is an A2 integrity failure: PL did not bound the error.
 
+## OpenVINS flight (`ov_s7`): NOT PASSED; initialisation failed (28 Nov 2026)
+Setup: OpenVINS 6948812 with the static initialiser (init_dyn_use false), position-only output (velocity mode none, EK3_SRC1_VELXY NONE at boot), alignment to ENU fixed once at initialisation from the FC yaw; simulated 200 Hz IMU (specific force and body rates from SIM_STATE; the specific-force convention was checked in the ArduPilot 4.7.3 source, SITL's accel is R^T(a_kin - g) so it includes gravity); rendered camera at 20 Hz; the IMU and camera share the SITL time base. Seed 7.
+Result: the flight did not reach cruise (takeoff max AGL 63.4 m, error), and OpenVINS never initialised (init frames 0).
+Why (from the OpenVINS log, ov_bridge.log, 1,533 lines): `[init]: not enough feats to compute disp: 0,0 < 15` and `0,13 < 15` and `13,13 < 15` repeated for the whole run. The static initialiser needs at least 15 features tracked between frames (init_max_features 15). The tracker found 0 to 13 on the simulated frames. Our own VIO tracks about 300 features on the same frames with goodFeaturesToTrack and Lucas-Kanade, so the images carry texture; the OpenVINS tracker settings (histogram equalisation, FAST threshold 15, grid 20x20, 250 points, KLT) or its detection on these frames are the difference. NOT diagnosed further.
+Bugs fixed on the way (both recorded): (1) a trailing comment after the boolean `init_dyn_use: false` made the OpenCV YAML parser reject the config; (2) OpenVINS prints its status line to stdout, which corrupted the pose replies; the protocol now uses a private file descriptor.
+Status: time-box exceeded. OpenVINS is built and the bridge runs, but initialisation has not been achieved, so there is no OpenVINS gate result. Next step, if pursued: diagnose the OpenVINS feature tracker on the rendered frames offline (feature count per frame with the OpenVINS settings), before any further flight.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

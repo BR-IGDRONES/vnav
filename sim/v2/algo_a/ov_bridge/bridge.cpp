@@ -6,6 +6,7 @@
 // Output after each C:  P t px py pz qw qx qy qz initialized   (position of the IMU in the OpenVINS global frame)
 // Licence: this program links OpenVINS (GPLv3). Internal development only.
 #include <cstdio>
+#include <unistd.h>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -30,6 +31,10 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "usage: ov_bridge <estimator_config.yaml> <width> <height>\n");
     return 2;
   }
+  // OpenVINS prints its own messages to stdout. Keep the protocol on a private descriptor and send everything else to
+  // stderr, so a stray print can never be read as a reply.
+  FILE *proto = fdopen(dup(1), "w");
+  dup2(2, 1);
   const std::string config_path = argv[1];
   const int W = std::atoi(argv[2]);
   const int H = std::atoi(argv[3]);
@@ -80,9 +85,9 @@ int main(int argc, char **argv) {
       auto st = sys->get_state();
       Eigen::Vector4d q = st->_imu->quat();
       Eigen::Vector3d p = st->_imu->pos();
-      std::printf("P %.6f %.6f %.6f %.6f %.9f %.9f %.9f %.9f %d\n", t, p(0), p(1), p(2), q(0), q(1), q(2), q(3),
-                  sys->initialized() ? 1 : 0);
-      std::fflush(stdout);
+      std::fprintf(proto, "P %.6f %.6f %.6f %.6f %.9f %.9f %.9f %.9f %d\n", t, p(0), p(1), p(2), q(0), q(1), q(2), q(3),
+                   sys->initialized() ? 1 : 0);
+      std::fflush(proto);
     } else {
       std::string rest;
       std::getline(std::cin, rest);

@@ -20,6 +20,10 @@ from dataclasses import dataclass
 GPS_EPOCH_UNIX = 315964800          # 1980-01-06 00:00:00 UTC
 # GPS-UTC = 18 s for dates after 1 Jan 2017. A future leap second changes it: update here and log it (decisions.md).
 LEVEL_SENDS_FIX = {"L0", "L1", "L2", "L3"}
+# SR-07: a horizontal protection level above the alert limit means WRONG_FIX_RISK: no fix is sent, so the autopilot's own
+# failsafe takes over (found 28 Nov 2026: the map-shift fault kept sending fixes 200 m out). Equal to the fusion default
+# (services/fusion/core.py FusionParams.alert_limit_m); tests/test_v2_integrity.py keeps them equal.
+INTEGRITY_ALERT_LIMIT_M = 50.0
 IGNORE_YAW_VEL = 0                  # we send velocity; yaw is ignored unless provided
 
 
@@ -43,13 +47,16 @@ class FixInputs:
     protection_level_m: float
 
 
-def gps_input_fields(f: FixInputs, t_usec: int, unix_s: float, hz: float) -> dict | None:
-    """Field dict for GPS_INPUT, or None when the ladder says no fix must be sent."""
+def gps_input_fields(f: FixInputs, t_usec: int, unix_s: float, hz: float, velocity: bool = True) -> dict | None:
+    """Field dict for GPS_INPUT, or None when the ladder says no fix must be sent. velocity=False is the position-only
+    configuration: no horizontal velocity is sent and the VEL_HORIZ flag says so (EK3_SRC1_VELXY none; D-027 plan)."""
     if f.ladder not in LEVEL_SENDS_FIX:
         return None
     if not all(math.isfinite(x) for x in (f.lat_deg, f.lon_deg, f.alt_m, f.sigma_h_m, f.sigma_v_m,
                                           f.ve_mps, f.vn_mps)):
         return None
+    if f.protection_level_m > INTEGRITY_ALERT_LIMIT_M:
+        return None                                   # SR-07: over the alert limit, no fix
     week, ms = gps_week_and_ms(unix_s)
     # honest accuracy: never below the protection level's floor at the degraded levels, never below 0.5 m
     horiz = max(f.sigma_h_m, 0.5)
@@ -64,13 +71,14 @@ def gps_input_fields(f: FixInputs, t_usec: int, unix_s: float, hz: float) -> dic
     # Vertical fields are NOT measured here: ignore GPS altitude, GPS vertical velocity and vertical accuracy, so the
     # autopilot takes height from its barometer and no vertical velocity from GPS (D-023). The constants are the MAVLink
     # GPS_INPUT_IGNORE_FLAG_* values: ALT=1, VEL_VERT=16, VERTICAL_ACCURACY=128. HDOP (2) and VDOP (4) are provided.
-    ignore = 1 | 16 | 128
+    ignore = 1 | 16 | 128 | (0 if velocity else 8)     # 8 = VEL_HORIZ, set in the position-only configuration
     return {
         "time_usec": int(t_usec), "gps_id": 0, "ignore_flags": ignore,
         "time_week_ms": ms, "time_week": week, "fix_type": 3,
         "lat": int(round(f.lat_deg * 1e7)), "lon": int(round(f.lon_deg * 1e7)),
         "alt": 0.0,   # never a measured altitude here: GPS_INPUT ignores it (ALT flag); the caller value is not sent (D-025)
-        "hdop": float(hdop), "vdop": float(vdop), "vn": float(f.vn_mps), "ve": float(f.ve_mps),
+        "hdop": float(hdop), "vdop": float(vdop), "vn": float(f.vn_mps) if velocity else 0.0,
+        "ve": float(f.ve_mps) if velocity else 0.0,
         "vd": 0.0,   # not measured: zero sentinel, ignored by GPS_INPUT (VEL_VERT, D-025)
         "speed_accuracy": 0.5, "horiz_accuracy": float(horiz), "vert_accuracy": float(vert),
         "satellites_visible": 10, "yaw": 0,
@@ -134,10 +142,11 @@ def now_unix() -> float:
     return time.time()
 
 
-def sign_mavlink_link(m, key: bytes, mavutil, link_id: int = 0) -> None:
+def sign_mavlink_link(m, key: bytes, mavutil, link_id: int = 0, provision: bool = False) -> None:
     """MAVLink 2 signing on one connection. Once the autopilot holds a signing key, it rejects UNSIGNED commands on every
     link, so every client that sends commands must sign (measured on SITL 4.7.3, D-026)."""
     import time as _t
     tkey = int((_t.time() - 1420070400) * 1e5)
-    m.mav.setup_signing_send(m.target_system, m.target_component, list(key), tkey)
+    if provision:                                   # ground step only (operator procedure, provision.py): never at normal start
+        m.mav.setup_signing_send(m.target_system, m.target_component, list(key), tkey)
     m.setup_signing(bytearray(key), initial_timestamp=tkey, link_id=link_id)

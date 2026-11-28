@@ -60,6 +60,8 @@ Each row needs: detection, our action, FC action, operator message, a test (SITL
 | F20 | Low battery during recovery | battery telemetry | prefer return or land | ArduPilot battery failsafe | "Battery low" | T-SR-34: battery injection |
 | F21 | Geofence | geofence breach | none | ArduPilot geofence | "Geofence" | T-SR-35: geofence test |
 | F22 | Disk full | free space check | stop recording; keep navigating | none | "Disk low" | T-SR-36: disk fill test |
+| F23 | Camera frozen (repeated content; sequence and time still advance) | 5 consecutive frames with mean grey difference at most 1.0 (`FrozenDetector`, `services/capture/core.py`) | frame unusable, reason CAMERA_FROZEN; VIO not OK (never zero motion); VPS off while frozen; BIT `camera_frozen` no-go | GPS_INPUT coasts, then dead reckoning after FS_DR_TIMEOUT | none | T-SR-41: split freeze flight (fault `freeze`) and `tests/test_v2_camera_frozen.py` |
+| F24 | Map georeference offset (map shifted against the true ground) | take-off check on the first in-band fix (SR-37, first fix must agree with take-off within 10 m); continuous GNSS comparison (SR-38, open) | refuse fixes after MAP_OFFSET; protection level above alert limit stops GPS_INPUT (SR-07) | EKF coasts; FC LAND after the EKF timeout | none | T-SR-37: split flight with 30 m map shift (fault-mapshift30); T-SR-38: `tests/test_v2_georef.py` (compare_gnss), not wired |
 
 ## 4. ArduPilot configuration plan
 
@@ -172,3 +174,64 @@ RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes ar
   3. Key material lives outside git with owner-only permissions (the loader enforces mode 600 and refuses in-repo keys).
   4. A STATUSTEXT from the autopilot on a key change is treated as an alarm by the ground station and by the recorder.
   5. Each client keeps its own identity and link ID (D-027), so a stray client cannot silently take another's stream.
+
+## Flight link channel and key provisioning (design correction, 28 Nov 2026)
+- The companion (Jetson) connects to the Cube Orange+ through a TELEM port that is NOT channel 0. On the Cube, channel 0 is
+  USB, and 4.7.3 accepts unsigned and bad-signature packets on channel 0 (accept_unsigned_callback), so a link on channel 0
+  cannot prove its key. The companion must use TELEM2 (a non-zero channel) for the flight link.
+- USB must NOT be connected in flight. A USB connection is an unsigned channel 0 and is a hazard (H-SIGN).
+- Keys are provisioned once, on the ground, by the provisioning step (sim/v2/split/provision.py on SITL; the operator
+  procedure on the aircraft), before any signed traffic. Normal companion starts never send SETUP_SIGNING.
+- The pre-flight BIT checks: the companion link channel (no-go CHANNEL_ZERO), the signing key by a signed probe on a
+  non-zero channel (no-go KEY_MISMATCH), and exactly one client on the flight link (UNEXPECTED_CLIENT).
+- SITL wiring that mirrors this: serial 0 (5760) simulator clock and simulator bridge (simulator only); serial 1 (5762)
+  companion, VNAV_FC_CHANNEL=1; serial 2 (5763) ground station (director) and the signing probe. The SITL build exposes three
+  TCP serial ports; a serial 3 is not available in this build.
+
+## 10. Requirements added 28 Nov 2026 (SR-37 to SR-41)
+
+**SR-37 take-off georeference check (F24, labelled deviation).** A VPS fix cannot exist on the ground, so the check runs at the
+first accepted fix inside the camera band, before the route begins. The fix must agree with the take-off point within
+`TAKEOFF_LIMIT_M` (10 m). A disagreement sets `MAP_OFFSET`; every later fix is refused and the estimate coasts. This is a
+deviation from "check at take-off": the first in-band fix is during the climb. Code: `services/vps/georef.py` (`GeorefCheck.takeoff`),
+`services/vps/runner.py`, `sim/v2/live.py` (reference harness, same check). Test: `tests/test_v2_georef.py`; split flight with a
+30 m map shift (`sim/v2/split/make_map_package.py --shift-e 30`): fixes refused, GPS_INPUT stops, FC LAND ~8 s after the stop.
+
+**SR-38 continuous GNSS comparison (F24, OPEN).** `compare_gnss` compares the VPS track with an independent GNSS track over a
+20-fix window: a disagreement beyond 10 m, or scatter above 3 m, raises `MAP_OFFSET`. Not wired: SITL has no GNSS source
+(idea: second simulated GPS, GPS2_RAW). Open item in requirements §8.
+
+**SR-07 detail (integrity).** A protection level above `INTEGRITY_ALERT_LIMIT_M` (50 m) sends no GPS_INPUT at all (`gps_input_fields`
+returns None), so the FC sees no fix rather than a fix with a low claimed accuracy. Verified in split flights with the 30 m shift.
+
+**SR-39 near-ground hold.** At AGL at most `NEAR_GROUND_AGL_M` (3 m) the estimate holds position with zero velocity and
+stationary=True. With no fix and a paused stream the position stays fixed. Code: `sim/v2/pipeline.py` (shared with the reference
+harness). Test: `tests/test_v2_near_ground.py`.
+
+**SR-40 position-only GPS_INPUT.** `VNAV_GPS_VELOCITY=0` sends zero horizontal velocity with the ignore bit 8 set. The BIT and the
+configuration plan then require `EK3_SRC1_VELXY` to be read back (the companion's read-back list was missing it; fixed on 28 Nov).
+Test: `tests/test_v2_position_only.py`, `tests/test_v2_supervisor.py`.
+
+**SR-41 frozen camera (F23).** A frozen frame is never forwarded as usable. Capture publishes it unusable with reason
+CAMERA_FROZEN; VIO turns that into a failed sample with the same reason, so VIO reports not OK and never zero motion. The BIT
+`camera_frozen` check is a no-go on a frozen window and NO_INPUT when the measurement is missing. Thresholds are targets to be
+calibrated on the Jetson camera (OV9281 and AR0234). Known limit: the check tells a frozen camera from a static scene only because sensor noise makes
+consecutive frames differ. A camera with no noise (a synthetic or processed feed) would look frozen while the vehicle hovers.
+Real sensors have noise; the simulator adds it. Calibrate the threshold on the Jetson camera.
+**Motion gate (added 28 Nov, as specified).** The frozen flag counts only while the FC reports horizontal motion above 1 m/s
+(`horiz_speed_mps` from the FC's GLOBAL_POSITION_INT, carried in FcState). An unknown speed counts as moving. The first version
+had no motion gate and raised CAMERA_FROZEN on the still simulated scene (the simulator adds no sensor noise), which is a
+false alarm; the motion gate removes it. Measured: split freeze flight gate6-fault-freeze, frozen frames 211.8 to 259.9 s (fault
+window 200 to 260 s), zero VIO valid samples during them, truth criteria pass (3.0 m, 3.1 m, 0 violations).
+
+## 11. Truth-based criteria and the protection-level bound (28 Nov 2026)
+**Truth criteria (SR-42).** Pass criteria include: C1 max estimate error vs truth 25 m; C2 max route deviation 25 m; C3 zero
+protection-level violations. Labelled SIMULATION ONLY. Code: `sim/v2/truth_criteria.py`. Used by `sim/v2/live.py` and the split
+director (truth from the simulator bridge, `truth.jsonl`).
+
+**Protection level bounds the error (SR-43, F25).** Session 2's A+B flight showed a self-consistent wrong position: the estimate
+was 1,119 m from truth, the protection level was above 50 m on most breach ticks, and on 2,039 published ticks the error was
+above the protection level. v2 stops GPS_INPUT above the 50 m alert limit (SR-07); the algo-a branch had no such rule.
+Open: the protection level is not yet shown to bound the error in any v2 flight with a real fault; the v2 reference runs show zero
+violations on nominal flights only.
+

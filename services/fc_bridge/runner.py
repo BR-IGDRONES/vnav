@@ -9,6 +9,7 @@ The link is injected: a MavLink wrapper in production (see make_mavlink_link), a
 """
 from __future__ import annotations
 
+import math
 import os
 import time
 
@@ -17,6 +18,8 @@ from services.common.service import Service
 from services.fc_bridge.core import gps_week_and_ms
 
 FC_STATE_PERIOD_S = 0.1
+# the parameters the pre-flight BIT reads back from the autopilot (D-025, D-027)
+PARAMS_REQUIRED = ("SIM_GPS1_ENABLE", "GPS1_TYPE", "GPS1_DELAY_MS", "EK3_SRC1_POSZ", "EK3_SRC1_VELZ", "EK3_SRC1_VELXY")
 
 
 class FcBridgeBody(Service):
@@ -34,12 +37,31 @@ class FcBridgeBody(Service):
         self.last_fc_pub = -1e9
         self.sent = 0
         self.suppressed = 0
-        self.fc = {"armed": False, "mode": None, "landed": None, "agl_m": None, "t_boot_s": None}
+        self.fc = {"armed": False, "mode": None, "landed": None, "agl_m": None, "t_boot_s": None,
+                   "hb_age_s": None, "signed_ack": None, "params": {}, "sent_fix_type": None, "sent_sats": None}
+        self.hb_last = None
+        self.last_timesync = -1e9
+        self.timesync_pending: dict = {}
+        self.last_ping = -1e9
+        self.last_param_req = -1e9
+        self.velocity = os.environ.get("VNAV_GPS_VELOCITY", "on") != "off"   # position-only configuration (D-027 plan)
+        self.stop_flag = os.environ.get("VNAV_GPS_STOP_FLAG")   # SITL failsafe runs only: the GPS stream stops when it exists
+        self.gps_enabled = True
+        self.params_wanted = list(PARAMS_REQUIRED)
 
     def _pump_fc(self, now: float) -> None:
         for kind, msg in self.link.pump():
             if kind == "HEARTBEAT":
                 self.fc["armed"], self.fc["mode"] = msg["armed"], msg["mode"]
+                self.hb_last = now
+            elif kind == "COMMAND_ACK" and msg["command"] == 520:
+                self.fc["signed_ack"] = bool(msg["result"] == 0)      # the autopilot accepted our signed command
+            elif kind == "PARAM_VALUE":
+                self.fc["params"][msg["name"]] = msg["value"]
+            elif kind == "TIMESYNC" and msg["ts1"] in self.timesync_pending:
+                # round trip of our TIMESYNC request (the BIT check fc_time_sync; the clock offset is not measured, D-028)
+                sent_ns = self.timesync_pending.pop(msg["ts1"])
+                self.fc["timesync_rtt_ms"] = round((time.time_ns() - sent_ns) / 1e6, 3)
             elif kind == "EXTENDED_SYS_STATE":
                 self.fc["landed"] = msg["landed"]
             elif kind == "GPS_RAW_INT":
@@ -49,7 +71,28 @@ class FcBridgeBody(Service):
             elif kind == "GLOBAL_POSITION_INT":
                 self.fc["t_boot_s"] = msg["t_boot_s"]
                 self.fc["agl_m"] = msg["agl_m"]
-        if self.fc["t_boot_s"] is not None and now - self.last_fc_pub >= FC_STATE_PERIOD_S:
+                self.fc["horiz_speed_mps"] = msg.get("horiz_speed_mps")  # the FC's horizontal velocity (SR-41); None if absent
+        # signed command probe (REQUEST_AUTOPILOT_CAPABILITIES, 520) and parameter read-back, repeated until answered
+        if now - self.last_timesync >= 2.0:
+            ts1 = time.time_ns()
+            self.timesync_pending = {ts1: ts1}
+            self.link.timesync_request(ts1)
+            self.last_timesync = now
+        if now - self.last_ping >= 5.0 and self.fc["signed_ack"] is not True:
+            self.link.signed_ping()
+            self.last_ping = now
+        if now - self.last_param_req >= 5.0 and any(n not in self.fc["params"] for n in PARAMS_REQUIRED):
+            for n in PARAMS_REQUIRED:
+                if n not in self.fc["params"]:
+                    self.link.request_param(n)
+            self.last_param_req = now
+        if self.hb_last is not None:
+            self.fc["hb_age_s"] = round(now - self.hb_last, 3)
+        if self.stop_flag and os.path.exists(self.stop_flag) and self.gps_enabled:
+            self.gps_enabled = False                               # SITL failsafe run: the GPS stream stops here
+        # published every period, even with no FC data yet: the BIT must see a negative probe result (KEY_MISMATCH), not
+        # silence (NO_INPUT). Fields the FC has not provided stay None.
+        if now - self.last_fc_pub >= FC_STATE_PERIOD_S:
             self.last_fc_pub = now
             self.publish("FcState", dict(self.fc, t_s=self.fc["t_boot_s"], gps_sent=self.sent,
                                          gps_suppressed=self.suppressed))
@@ -64,8 +107,8 @@ class FcBridgeBody(Service):
             if m.get("type") == "FusedState":
                 self.latest = m
                 self.latest_rx = now
-        if self.latest is None or now - self.latest_rx > self.stale_s:
-            return                                   # no fresh estimate: send nothing
+        if self.latest is None or now - self.latest_rx > self.stale_s or not self.gps_enabled:
+            return                                   # no fresh estimate (or stream stopped): send nothing
         if now - self.last_send < self.period:
             return
         self.last_send = now
@@ -74,11 +117,18 @@ class FcBridgeBody(Service):
             self.suppressed += 1
             return
         d = dict(gps)
+        if not self.velocity:                         # position-only configuration (VNAV_GPS_VELOCITY=off)
+            d["ve"] = d["vn"] = 0.0
+            d["ignore_flags"] = int(d.get("ignore_flags", 0)) | 8     # VEL_HORIZ: the autopilot ignores horizontal velocity
         week, ms = gps_week_and_ms(time.time())
         d["time_week"], d["time_week_ms"] = week, ms
         d["time_usec"] = int(time.time() * 1e6)     # GPS_INPUT time is UNIX epoch (MAVLink spec); week/ms from the same clock
         self.link.gps_input_send(**d)
         self.sent += 1
+        src_ns = self.latest.get("header", {}).get("t_publish_ns")
+        if src_ns is not None:
+            self.publish("GpsSent", {"seq": self.sent, "src_ns": int(src_ns), "send_ns": time.monotonic_ns()})
+        self.fc["sent_fix_type"], self.fc["sent_sats"] = d.get("fix_type"), d.get("satellites_visible")
 
     def assess(self):
         if self.fc["t_boot_s"] is None:
@@ -86,6 +136,26 @@ class FcBridgeBody(Service):
         if self.latest is None or time.monotonic() - (self.latest_rx or 0) > self.stale_s:
             return Health.DEGRADED, "NO_INPUT"
         return Health.OK, "NONE"
+
+
+def signing_probe(url: str, key: bytes, timeout_s: float = 20.0) -> bool:
+    """True if the autopilot acknowledges a command signed with our key on this link. Use a NON-ZERO channel: channel 0
+    accepts bad signatures in 4.7.3, so an ack there proves nothing about the key."""
+    from services.common.identity import PROBE
+    link = MavLinkFc(url, key, identity=PROBE)
+    end = time.time() + timeout_s
+    last = -1e9
+    try:
+        while time.time() < end:
+            if time.time() - last >= 2.0:
+                link.signed_ping()
+                last = time.time()
+            for kind, msg in link.pump(0.05):
+                if kind == "COMMAND_ACK" and msg["command"] == 520:
+                    return msg["result"] == 0
+        return False
+    finally:
+        link.m.close()
 
 
 class MavLinkFc:
@@ -130,11 +200,12 @@ class MavLinkFc:
             self._request()
         end = time.time() + timeout
         while True:
-            msg = self.m.recv_match(blocking=False)
+            # short blocking reads: a non-blocking read missed the rare replies (COMMAND_ACK, PARAM_VALUE, TIMESYNC) on the
+            # flight link (measured on SITL 4.7.3, 28 Nov 2026)
+            msg = self.m.recv_match(blocking=True, timeout=0.002)
             if msg is None:
                 if time.time() >= end:
                     break
-                time.sleep(0.001)
                 continue
             t = msg.get_type()
             if t == "HEARTBEAT":
@@ -149,8 +220,29 @@ class MavLinkFc:
             elif t == "GLOBAL_POSITION_INT":
                 self._seen.add(33)
                 out.append(("GLOBAL_POSITION_INT", {"t_boot_s": msg.time_boot_ms / 1000.0,
-                                                    "agl_m": msg.relative_alt / 1000.0}))
+                                                    "agl_m": msg.relative_alt / 1000.0,
+                                                    "horiz_speed_mps": math.hypot(msg.vx, msg.vy) / 100.0}))
+            elif t == "COMMAND_ACK":
+                out.append(("COMMAND_ACK", {"command": msg.command, "result": msg.result}))
+            elif t == "PARAM_VALUE":
+                out.append(("PARAM_VALUE", {"name": msg.param_id.rstrip("\x00"), "value": msg.param_value}))
+            elif t == "TIMESYNC" and msg.tc1 != 0:
+                # the autopilot's answer to our request carries its own time in tc1 and echoes our ts1
+                out.append(("TIMESYNC", {"ts1": msg.ts1, "tc1": msg.tc1}))
         return out
 
     def gps_input_send(self, **fields):
         self.m.mav.gps_input_send(**fields)
+
+    def signed_ping(self):
+        """A signed command the autopilot must acknowledge if it holds the expected key (BIT: signing_key). On channel 0 the
+        autopilot also accepts bad signatures (4.7.3 accept_unsigned_callback): on the aircraft the check runs on a
+        non-zero channel. Recorded in docs/system_design_v2.md (security)."""
+        self.m.mav.command_long_send(self.m.target_system, self.m.target_component, 520, 0, 1, 0, 0, 0, 0, 0, 0)
+
+    def timesync_request(self, ts1_ns: int):
+        """TIMESYNC request: tc1 = 0 asks the autopilot to answer with its own time, echoing ts1."""
+        self.m.mav.timesync_send(0, ts1_ns)
+
+    def request_param(self, name: str):
+        self.m.mav.param_request_read_send(self.m.target_system, self.m.target_component, name.encode(), -1)

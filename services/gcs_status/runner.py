@@ -30,6 +30,12 @@ class GcsStatusBody(Service):
             m = self.receive(0)
             if m is None:
                 break
+            if m.get("type") == "BitState":
+                if not m.get("go"):
+                    first = (m.get("failed") or [{"reason": "BIT_FAIL"}])[0]
+                    self.sink(statustext("bit", "NO-GO", first.get("reason", "BIT_FAIL")))
+                    self.sent += 1
+                continue
             if m.get("type") != "Heartbeat" or not m.get("service"):
                 continue
             key = m["service"]

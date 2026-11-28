@@ -3,6 +3,7 @@ GLOBAL_POSITION_INT (time base only) and publishes SimTruth {t_s, e, n, agl} on 
 flight bus. SITL only; never a flight controller."""
 from __future__ import annotations
 
+import json
 import os
 import time
 import sys
@@ -26,6 +27,7 @@ class SimBridgeBody(Service):
         self.home_alt = home[2]
         self.t_boot = None
         self.truth_count = 0
+        self._truth_f = None
 
     def step(self, now_ns: int) -> None:
         for kind, f in self.link.pump():
@@ -36,6 +38,8 @@ class SimBridgeBody(Service):
                 agl = f["alt"] - self.home_alt
                 self.truth_count += 1
                 self.publish("SimTruth", {"t_s": self.t_boot, "e": e, "n": n, "agl": agl})
+                if self._truth_f is not None:      # truth for the truth-based criteria (SIMULATION ONLY; not on any bus)
+                    self._truth_f.write(json.dumps({"t_s": self.t_boot, "e": e, "n": n, "agl": agl}) + "\n")
 
     def assess(self):
         if self.truth_count == 0:
@@ -97,6 +101,8 @@ def main() -> int:
     key = load_signing_key(os.environ["VNAV_KEY_FILE"], repo_root=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
     body = SimBridgeBody(MavSimLink(os.environ.get("VNAV_SIM_URL", "tcp:127.0.0.1:5762"), key))
     body.attach(SplitTransport(os.environ["VNAV_SIM_BUS_DIR"], "sim", []))
+    if os.environ.get("VNAV_TRUTH_FILE"):
+        body._truth_f = open(os.environ["VNAV_TRUTH_FILE"], "w", buffering=1)
     return body.run()
 
 

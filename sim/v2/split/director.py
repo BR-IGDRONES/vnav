@@ -18,7 +18,21 @@ SPEED = 5.0
 MSG_GLOBAL_POSITION_INT = 33
 
 
-def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, key: bytes | None = None) -> dict:
+def climb_timeout_s(cruise_agl: float, explicit: float | None = None, scaled: bool = False) -> float:
+    """Wall-clock limit for the climb to 90 % of cruise. Default 90 s (the reference runs, unchanged). An explicit value
+    wins. scaled=True: 90 s plus 0.5 s per metre of cruise above 100 m (higher scenarios do not depend on climb speed)."""
+    if explicit is not None:
+        if explicit <= 0:
+            raise ValueError("climb timeout must be positive")
+        return float(explicit)
+    if scaled:
+        return 90.0 + 0.5 * max(0.0, float(cruise_agl) - 100.0)
+    return 90.0
+
+
+def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, key: bytes | None = None,
+        gps_stop_flag: str | None = None, stop_after_s: float | None = None, climb_timeout: float | None = None,
+        climb_scaled: bool = False) -> dict:
     os.environ.setdefault("MAVLINK20", "1")
     os.environ.setdefault("MAVLINK_DIALECT", "ardupilotmega")
     from pymavlink import mavutil
@@ -105,7 +119,7 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     max_agl = 0.0
     last_to = 0.0
     t0 = time.time()
-    while time.time() - t0 < 90 and max_agl < 0.9 * cruise_agl:
+    while time.time() - t0 < climb_timeout_s(cruise_agl, climb_timeout, climb_scaled) and max_agl < 0.9 * cruise_agl:
         if time.time() - last_to >= 3.0:
             m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,
                                     0, 0, 0, 0, 0, 0, 0, cruise_agl)
@@ -126,8 +140,14 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     t_disarm = None
     last_target = -1e9
     t0 = time.time()
+    stream_stopped = False
+    t_fc_land = None                              # the autopilot's own switch to LAND (custom mode 9) after the stop
     while time.time() - t0 < timeout_s:
         elapsed = state["t_boot"] - t_route0
+        if gps_stop_flag and stop_after_s is not None and not stream_stopped and elapsed >= stop_after_s:
+            open(gps_stop_flag, "w").close()           # the fc_bridge stops the GPS stream when this exists (failsafe gate)
+            stream_stopped = True
+            res["stream_stop_s"] = round(state["t_boot"], 2)
         if t_land is None:
             if state["t_boot"] - last_target >= 5.0 or last_target < 0:
                 idx = 0
@@ -144,6 +164,9 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
                 t_land = state["t_boot"]
                 res["land_commanded_s"] = round(t_land, 2)
         pump()
+        if stream_stopped and t_fc_land is None and state["mode"] == 9:
+            t_fc_land = state["t_boot"]
+            res["fc_land_mode_s"] = round(t_fc_land, 2)
         if t_disarm is None and not state["armed"] and max_agl > 0.5 * cruise_agl:
             t_disarm = state["t_boot"]
         if t_land is not None and t_disarm is not None:
@@ -153,8 +176,28 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     res["max_agl_m"] = round(max_agl, 2)
     res["ekf_failsafe_messages"] = sum(1 for _t, x in texts if "EKF Failsafe" in x and "Cleared" not in x)
     res["statustext"] = texts[-40:]
-    res["passed"] = bool(t_land is not None and t_disarm is not None and t_disarm > t_land
-                         and max_agl >= 0.9 * cruise_agl and res["ekf_failsafe_messages"] == 0)
+    # truth-based criteria (Session 2's finding): estimate vs simulator truth, route deviation, protection-level bound.
+    # Failsafe runs: up to the injected stream stop. A missing truth file or recording counts as a FAIL (never a pass).
+    stop_s = res.get("stream_stop_s") if (gps_stop_flag and stop_after_s is not None) else None
+    try:
+        from sim.v2.truth_criteria import evaluate, rows_from_split
+        rows = [r for r in rows_from_split(os.path.dirname(os.path.abspath(out))) if stop_s is None or r["t_s"] < stop_s]
+        res["truth"] = evaluate(rows)
+    except Exception as ex:  # noqa: BLE001
+        res["truth"] = {"truth_passed": False, "error": repr(ex)}
+    if gps_stop_flag and stop_after_s is not None:
+        # failsafe gate (same strict rule as the reference): LAND within ~8 s of the stream stop, disarm after landing on
+        # the ground; the EKF failsafe message is expected in this mode, so it is not a failure here
+        land_latency = None if (t_fc_land is None or "stream_stop_s" not in res) else round(t_fc_land - res["stream_stop_s"], 2)
+        res["land_latency_after_stop_s"] = land_latency
+        # disarm after touchdown: after the AUTOPILOT's LAND (the failsafe event), not after the director's route-end command
+        res["passed"] = bool(land_latency is not None and 0 < land_latency <= 8.5 and t_disarm is not None
+                             and t_fc_land is not None and t_disarm > t_fc_land and max_agl >= 0.9 * cruise_agl
+                             and res["truth"].get("truth_passed") is True)
+    else:
+        res["passed"] = bool(t_land is not None and t_disarm is not None and t_disarm > t_land
+                             and max_agl >= 0.9 * cruise_agl and res["ekf_failsafe_messages"] == 0
+                             and res["truth"].get("truth_passed") is True)
     return res
 
 
@@ -165,12 +208,18 @@ def main() -> int:
     ap.add_argument("--cruise-agl", type=float, default=40.0)
     ap.add_argument("--key-file", required=True)
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
+    ap.add_argument("--gps-stop-flag", default=None)
+    ap.add_argument("--climb-timeout-s", type=float, default=None)
+    ap.add_argument("--climb-timeout-scaled", action="store_true")
+    ap.add_argument("--stop-after", type=float, default=None)
     a = ap.parse_args()
     from services.fc_bridge.core import load_signing_key
     key = load_signing_key(a.key_file, repo_root=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     try:
-        res = run(a.url, a.out, a.cruise_agl, ROUTE_S2 if a.route == "s2" else ROUTE_S1, key=key)
+        res = run(a.url, a.out, a.cruise_agl, ROUTE_S2 if a.route == "s2" else ROUTE_S1, key=key,
+                  gps_stop_flag=a.gps_stop_flag, stop_after_s=a.stop_after, climb_timeout=a.climb_timeout_s,
+                  climb_scaled=a.climb_timeout_scaled)
     except Exception as ex:  # noqa: BLE001
         res = {"passed": False, "error": repr(ex)}
     with open(a.out, "w") as f:

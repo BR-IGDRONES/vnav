@@ -27,7 +27,7 @@ Labels: no number here is a flight result. All test references are SITL, synthet
 | fc_bridge | GPS_INPUT stops or is wrong, time sync error | FC loses or misuses position | GPS_INPUT stream check, time sync check | FC dead reckoning (L4); signed link | S2 | L2 | A after SITL test | FR-05, PR-04, SE-01 |
 | flight_memory | wrong keyframe, bad loop closure | position jump | loop-closure verification (same as VPS) | reject closure; only verified fixes | S2 | L2 | R until tested | FR-09, FR-10 |
 | recorder | disk full, write error | log loss; no flight effect | disk check, write error | stop recording; navigation continues | S4 | L3 | A | FR-07, SR-13 |
-| supervisor | watchdog failure, RTA monitor fault | failsafe not triggered | watchdog on the supervisor itself; ArduPilot failsafes independent | ArduPilot EKF and dead-reckoning failsafes stay on | S1 | L1 | A (ArduPilot independent) | SR-02, SR-12 |
+| supervisor | watchdog failure, RTA monitor fault | failsafe not triggered | watchdog on the supervisor itself; ArduPilot failsafes independent | ArduPilot EKF and dead-reckoning failsafes stay on | S1 | L1 | A (ArduPilot independent) | SR-02, SR-41 |
 | gcs_status | link or message failure | operator not informed | heartbeat to GCS | none to the aircraft; operator relies on FC failsafes | S3 | L3 | A | OR-08 |
 | web_view | exposed port, unauthorised access | information disclosure | bind and token check | localhost only unless enabled; token | S4 | L2 | A | SE-02, SE-03 |
 
@@ -59,6 +59,9 @@ Each row: cause, effect, detection, our action, FC action (as in the failure mat
 | F20 | Low battery during recovery | no time to recover | battery telemetry | prefer return or land | ArduPilot battery failsafe | S2 | L2 | A | T-SR-34 |
 | F21 | Geofence breach | aircraft leaves area | geofence | none | ArduPilot geofence | S2 | L2 | A (ArduPilot) | T-SR-35 |
 | F22 | Disk full | log loss | disk check | stop recording; navigate | none | S4 | L3 | A | T-SR-36 |
+| F23 | Camera frozen (repeated content, sequence and time still advance) | VIO reads repeated frames as zero motion; estimate stops while the vehicle moves | repeated-content check (5 consecutive frames with mean grey difference at most 1.0) while the FC reports horizontal motion above 1 m/s | frame unusable with reason CAMERA_FROZEN; VIO not OK; BIT camera_frozen no-go; VPS off during freeze | GPS_INPUT coasts, then dead reckoning after FS_DR_TIMEOUT | S3 | L3 | A | T-SR-41 |
+| F25 | Protection level does not bound the error (self-consistent wrong position; Session 2 A+B flight, 28 Nov) | estimate 1,119 m from truth; EKF sees no innovation failure because GPS_INPUT agrees with the estimate | truth criteria in the harness and split director (SR-42, simulation only); in flight: no truth, so only the protection level and consistency checks | PL above the 50 m alert limit stops GPS_INPUT (SR-07, v2 only; not on the algo-a branch); VPS consistency gate (F2) | EKF follows GPS_INPUT; no failsafe | S4 | L3 | A2 OPEN (see Gate Update 14) | T-SR-42, T-SR-43 |
+| F24 | Map georeference offset (map shifted against the true ground) | every VPS fix is wrong by the offset; a fix can look consistent | take-off check on the first in-band fix (SR-37); continuous GNSS comparison (SR-38, open) | refuse fixes after MAP_OFFSET; protection level over alert limit stops GPS_INPUT (SR-07) | EKF coasts; GPS_INPUT stops; FC LAND after the EKF timeout | S4 | L2 | A (measured in split flights) | T-SR-37, T-SR-38 |
 
 ## 3. Summary of residual risk
 
@@ -78,3 +81,10 @@ Each row: cause, effect, detection, our action, FC action (as in the failure mat
 - Effect: companion and ground station lose the signed link; GPS_INPUT rejected; the pre-flight BIT must refuse arming.
 - Mitigations: controlled ground-only key procedure; BIT key-fingerprint check; alarm on key-change STATUSTEXT; separate
   identities (D-027). Status: procedure to be written in the operator manual (Stage E); lane guard and identity separation done.
+
+## H-SIGN addendum (28 Nov 2026): channel 0 and USB
+- Hazard: a link on channel 0 (USB on the Cube) is accepted unsigned and with bad signatures (4.7.3). A USB cable connected
+  in flight would give an unauthenticated writer to the autopilot.
+- Mitigations: the companion uses a non-zero channel (TELEM2); the BIT refuses arming on channel 0 (CHANNEL_ZERO); USB must not
+  be connected in flight (operator procedure); the signing check runs on a non-zero channel (KEY_MISMATCH).
+- Measured evidence: SITL 28 Nov 2026 (channel 0 acknowledged a command signed with a wrong key; channel 2 did not).

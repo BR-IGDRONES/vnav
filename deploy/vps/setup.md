@@ -139,3 +139,24 @@ Appended by Session 2 (algorithms A). Nothing above this line was edited.
 - Added (28 Nov 2026, owner approved): libboost-thread-dev 1.83.0.1ubuntu2; libboost-date-time-dev 1.83.0.1ubuntu2 (both needed by the pinned OpenVINS CMake). Configure then succeeds: `cmake .. -DCMAKE_BUILD_TYPE=Release -DENABLE_ROS=OFF -DENABLE_ARUCO_TAGS=OFF` in `/srv/victim/OpenVINS/ov_msckf/build`.
 - Build (ov_msckf_lib, nice -n 10, make -j2): started 28 Nov 2026; log `/srv/victim/OpenVINS/build_lib.log`. Earlier status (superseded): cmake configure in `/srv/victim/OpenVINS/ov_msckf/build` (flags as above) FAILS: `find_package(Boost COMPONENTS system filesystem thread date_time)` needs the Boost `thread` and `date_time` components, which are not among the nine approved packages (`libboost-thread-dev`, `libboost-date-time-dev`). Waiting for owner approval to install these two; nothing else installed. Make not started.
 
+## 9. Learned matchers (Session 3, algo-b, 28 Nov 2026)
+
+Runtime (VPS) venv `/srv/victim/venvs/vnav2` is unchanged: ONNX Runtime 1.20.1 (MIT, verified from installed metadata),
+OpenCV 4.8.1, numpy 1.26.4. The learned matcher runs on it without torch.
+
+Export venv (torch, lightglue, ONNX export tools), used ONLY to export graphs, never at run time:
+```bash
+python3 -m venv --system-site-packages /srv/victim/venvs/algo-b-export
+/srv/victim/venvs/algo-b-export/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchvision==0.20.1
+/srv/victim/venvs/algo-b-export/bin/pip install onnx==1.17.0 onnxruntime==1.20.1 kornia==0.7.4
+/srv/victim/venvs/algo-b-export/bin/pip install "git+https://github.com/cvg/LightGlue.git"   # resolved to 5a650c44 (committed 25 Oct 2026)
+/srv/victim/venvs/algo-b-export/bin/pip install onnxscript          # needed by the dynamo exporter (LightGlue graph)
+/srv/victim/venvs/algo-b-export/bin/pip install "numpy==1.26.4"     # pulled to 2.x by the lines above; pinned back
+```
+Notes from the install: the resolver pulled `opencv-python` 5.x via kornia/lightglue into the export venv, and numpy
+2.x via onnxscript; both are inside the export venv only. `onnxscript` upgrades numpy again (dependency conflict warning
+with scipy 1.11 in the system site packages); that does not affect the runtime venv.
+
+Model files: `python3 tools/matchers/fetch_models.py` (sha256 pinned in the script). Exports:
+`/srv/victim/venvs/algo-b-export/bin/python -I tools/matchers/aliked_onnx/export_aliked.py` then `verify_onnx.py` (parity).
+Model directory `/srv/victim/models/vnav-matchers`, outside git.

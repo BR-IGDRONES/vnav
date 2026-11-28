@@ -10,7 +10,6 @@ Written, NOT tested (no model file, no Jetson): OnnxBackend (ALIKED+LightGlue, X
 from __future__ import annotations
 
 import math
-import os
 from dataclasses import dataclass
 
 import cv2
@@ -55,26 +54,29 @@ class SiftBackend:
 
 
 class OnnxBackend:
-    """ALIKED+LightGlue / XFeat+LighterGlue / LoFTR outdoor through ONNX Runtime (VPS CPU). UNTESTED here:
-    no model file in the repository (weights are not committed; licence status in docs/licences.md)."""
+    """ALIKED + LightGlue on ONNX Runtime (VPS CPU), implemented in services/vps/onnx_aliked.py (A3).
+    Parity with the torch model is checked in tools/matchers/aliked_onnx/verify_onnx.py. Model files are not in git."""
     name = "onnx"
 
-    def __init__(self, model_path: str):
-        if not os.path.isfile(model_path):
-            raise BackendUnavailable(f"model not found: {model_path}")
-        import onnxruntime as ort
-        self.sess = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+    def __init__(self, model_dir: str):
+        from services.vps.onnx_aliked import AlikedLightGlueOnnx
+        self.impl = AlikedLightGlueOnnx(model_dir)
 
     def match(self, query, window):
-        raise NotImplementedError("ONNX matcher I/O is written in A3 with the model's real input names")
+        return self.impl.match(query, window)
 
 
 class TensorRTBackend:
-    """Same ONNX models built on the Jetson (FP16). UNTESTED: runs only on the Jetson (handoff)."""
+    """ALIKED + LightGlue on TensorRT FP16 engines (Jetson). UNTESTED: implemented in services/vps/trt_aliked.py;
+    raises BackendUnavailable on the VPS (no tensorrt / cuda-python there)."""
     name = "tensorrt"
 
-    def __init__(self, engine_path: str):
-        raise BackendUnavailable("TensorRT backend is built and tested on the Jetson only")
+    def __init__(self, engine_dir: str):
+        from services.vps.trt_aliked import AlikedLightGlueTrt
+        self.impl = AlikedLightGlueTrt(engine_dir)
+
+    def match(self, query, window):
+        return self.impl.match(query, window)
 
 
 def pick_backend(preferred: list[str], model_dir: str | None = None):
@@ -83,8 +85,10 @@ def pick_backend(preferred: list[str], model_dir: str | None = None):
         try:
             if name == "sift":
                 return SiftBackend()
+            if name == "tensorrt" and model_dir:
+                return TensorRTBackend(model_dir)
             if name == "onnx" and model_dir:
-                return OnnxBackend(os.path.join(model_dir, "matcher.onnx"))
+                return OnnxBackend(model_dir)
         except (BackendUnavailable, ImportError):
             continue
     return SiftBackend()

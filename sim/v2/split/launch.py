@@ -7,6 +7,7 @@ stops every unit by name. Nothing is killed by PID or pattern. SITL only; never 
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
 import subprocess
@@ -23,13 +24,19 @@ KEY_FILE = "/srv/victim/keys/sitl_test.key"
 
 # stage -> ordered process list: (unit suffix, module)
 STAGES = {
-    "s2": [("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
+    "s3": [("recorder", "services.recorder"), ("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
+           ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
+           ("simimu", "sim.v2.split.sim_imu"), ("map", "services.map"), ("capture", "services.capture"),
+           ("vio", "services.vio"), ("vps", "services.vps"), ("fusion", "services.fusion"),
+           ("flight_memory", "services.flight_memory"), ("imu", "services.imu"), ("supervisor", "services.supervisor"),
+           ("gcs", "services.gcs_status"), ("web", "services.web_view")],
+    "s2": [("recorder", "services.recorder"), ("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
            ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
            ("map", "services.map"), ("capture", "services.capture"), ("vps", "services.vps"),
-           ("fusion", "services.fusion"), ("recorder", "services.recorder")],
-    "s1": [("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
+           ("fusion", "services.fusion")],
+    "s1": [("recorder", "services.recorder"), ("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
            ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
-           ("fusion", "services.fusion"), ("recorder", "services.recorder")],
+           ("fusion", "services.fusion")],
 }
 
 
@@ -49,7 +56,20 @@ def _port_heartbeat(url: str, timeout: float) -> bool:
     return False
 
 
+UNITS_FILE = "units.json"
+_RECORD = {"path": None}
+
+
 def systemd_run(unit: str, cmd: list, env: dict, cwd: str) -> None:
+    """Start a named unit and record its command, environment and cwd (fault.py restarts it from this record)."""
+    if _RECORD["path"]:
+        rec = {}
+        if os.path.exists(_RECORD["path"]):
+            with open(_RECORD["path"]) as f:
+                rec = json.load(f)
+        rec[unit] = {"cmd": cmd, "env": env, "cwd": cwd}
+        with open(_RECORD["path"], "w") as f:
+            json.dump(rec, f, indent=1)
     args = ["systemd-run", "--user", f"--unit={unit}", "--collect", f"--working-directory={cwd}"]
     for k, v in env.items():
         args.append(f"--setenv={k}={v}")
@@ -101,8 +121,19 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--cruise-agl", type=float, default=40.0)
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
+    ap.add_argument("--stop-after", type=float, default=None, help="failsafe gate: GPS stream stops after this route time")
+    ap.add_argument("--map-dir", default="/srv/victim/sitl_work/mappkg-s2",
+                    help="signed map package (a shifted package is the map-georeference fault injection)")
+    ap.add_argument("--bit-only", type=float, default=0.0, help="ground BIT check: run this many seconds, no flight")
+    ap.add_argument("--freeze-from-s", type=float, default=200.0, help="freeze fault: simulated time the camera freezes")
+    ap.add_argument("--freeze-until-s", type=float, default=260.0, help="freeze fault: simulated time it recovers")
+    ap.add_argument("--fault", default="none", choices=["none", "freeze", "camera", "imu", "map_route", "param", "no_fc", "service",
+                                                        "signing", "client", "gps"],
+                    help="one injected BIT fault (ground run)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    os.makedirs(os.path.join(a.out, "flights"), exist_ok=True)
+    _RECORD["path"] = os.path.join(a.out, UNITS_FILE)
     uid = os.getuid()
     base = f"/run/user/{uid}/vnav-{a.tag}"
     fb, sb = os.path.join(base, "fb"), os.path.join(base, "sb")
@@ -110,11 +141,32 @@ def main() -> int:
         os.makedirs(d, exist_ok=True)
     env = {"VNAV_RUN_ID": a.tag, "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
-           "VNAV_FC_URL": "tcp:127.0.0.1:5760", "VNAV_SIM_URL": "tcp:127.0.0.1:5762",
+           # SITL wiring (mirrors the aircraft): serial 0 = simulator (clock), serial 1 = companion (channel 1, TELEM2 on the
+           # aircraft), serial 2 = ground station and signing probe. Channel 0 is never the companion (BIT CHANNEL_ZERO).
+           "VNAV_FC_URL": "tcp:127.0.0.1:5762", "VNAV_FC_CHANNEL": "1", "VNAV_SIGN_PROBE_URL": "tcp:127.0.0.1:5763",
+           "VNAV_SIM_URL": "tcp:127.0.0.1:5760",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
-           "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2", "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
-           "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
+           "VNAV_MAP_DIR": a.map_dir,
+           "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": "5762", "VNAV_WEB_PORT": "5790",
+           "VNAV_GPS_STOP_FLAG": os.path.join(a.out, "gps_stop.flag"), "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
+           "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "VNAV_WAIT_RECORDER": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
     sitl_unit = f"vnav-{a.tag}-sitl"
+    defaults = f"{DEFAULTS},{VNAV_PARM}"
+    if a.fault == "map_route":
+        env["VNAV_ROUTE"] = "0,0;900,0;900,200"        # the planned route is outside the map: COVERAGE
+    if a.fault == "gps":
+        defaults = DEFAULTS                             # no VNAV parameter file: the u-blox receiver stays active
+    if a.fault == "param":
+        bad = os.path.join(a.out, "fault_param.parm")
+        with open(VNAV_PARM) as src, open(bad, "w") as dst:
+            dst.write(src.read() + "EK3_SRC1_POSZ 3\n")   # GPS height instead of barometer: a wrong parameter
+        defaults = f"{DEFAULTS},{bad}"
+    if a.fault == "signing":
+        wrong = os.path.join(a.out, "wrong_key.bin")
+        with open(wrong, "wb") as f:
+            f.write(os.urandom(32))
+        os.chmod(wrong, 0o600)
+        env["VNAV_KEY_FILE"] = wrong                    # the companion signs with a key the autopilot does not hold
     units = [sitl_unit]
     result = {"tag": a.tag, "stage": a.stage, "seed": a.seed, "cruise_agl_m": a.cruise_agl,
               "labels": ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "VIO ERROR MODEL",
@@ -122,7 +174,7 @@ def main() -> int:
     try:
         sitl_dir = os.path.join(a.out, "sitl")
         os.makedirs(sitl_dir, exist_ok=True)
-        from sim.v2.split.lanes import assert_lane, LANE_PORTS
+        from sim.v2.split.lanes import assert_lane
         for port in (5760, 5762, 5763):
             assert_lane(port)                             # nothing foreign on our ports before we start
         for stale in ("eeprom.bin", "terrain", "logs"):   # stored SITL state from an earlier run is never reused
@@ -133,22 +185,56 @@ def main() -> int:
             elif os.path.exists(path):
                 os.remove(path)
         systemd_run(sitl_unit, [BIN, "-S", "--model", "+", "--speedup", "1", "--home",
-                                f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", f"{DEFAULTS},{VNAV_PARM}", "-w", "-I0"],
+                                f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", defaults, "-w", "-I0"],
                     {}, sitl_dir)
-        # fc_bridge owns port 1 and stays connected: SITL opens ports 2 and 3 only after that link is up
-        # No socket probes on any SITL port: a probe connects and closes, and SITL's clock stops until a client holds port 1.
+        # Key provisioning (ground step): the autopilot must hold the expected key BEFORE any signed traffic. The correct key is
+        # always provisioned; the signing fault gives the companion a wrong key, so the probe must refuse it.
+        prov = subprocess.run([PY, "-m", "sim.v2.split.provision", "--url", "tcp:127.0.0.1:5760", "--key-file", KEY_FILE],
+                              cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])},
+                              capture_output=True, text=True, timeout=200)
+        result["provisioned"] = prov.returncode == 0
+        if prov.returncode != 0:
+            raise RuntimeError("key provisioning failed: " + prov.stderr[-300:])
+        # SITL serial 0 (the simulator) connects next; the companion on serial 1 starts after it
         order = sorted(STAGES[a.stage], key=lambda sm: 0 if sm[0] == "fcbridge" else 1)
         for suffix, module in order:
             unit = f"vnav-{a.tag}-{suffix}"
             units.append(unit)
-            systemd_run(unit, [PY, "-m", module], env, ROOT)
+            # the signing fault affects the companion only: the simulator and the ground station keep the correct key
+            unit_env = dict(env) if suffix == "fcbridge" else {**env, "VNAV_KEY_FILE": KEY_FILE}
+            if suffix == "simbridge":                          # truth for the truth-based criteria (simulation only)
+                unit_env["VNAV_TRUTH_FILE"] = os.path.join(a.out, "truth.jsonl")
+            if a.fault == "freeze" and suffix == "simcam":     # CAMERA_FROZEN fault: the camera repeats its content
+                unit_env.update({"VNAV_CAM_FREEZE_FROM_S": str(a.freeze_from_s), "VNAV_CAM_FREEZE_UNTIL_S": str(a.freeze_until_s)})
+            systemd_run(unit, [PY, "-m", module], unit_env, ROOT)
             time.sleep(4.0)                              # fc_bridge connects and must stay connected
             if suffix == "fcbridge" and "active" != unit_state(unit).lower():
-                raise RuntimeError("fc_bridge did not stay connected to SITL port 5760")
+                raise RuntimeError("fc_bridge did not stay connected to SITL port 5762")
+        if a.fault in ("camera", "imu", "no_fc", "service"):
+            victim = {"camera": "simcam", "imu": "simimu", "no_fc": "fcbridge", "service": "vps"}[a.fault]
+            subprocess.run(["systemctl", "--user", "stop", f"vnav-{a.tag}-{victim}"], capture_output=True, text=True)
+        if a.fault == "client":
+            extra = f"vnav-{a.tag}-extra"
+            units.append(extra)
+            systemd_run(extra, [PY, "-c", "import time,os;os.environ['MAVLINK20']='1';from pymavlink import mavutil;"
+                        "m=mavutil.mavlink_connection('tcp:127.0.0.1:5762',source_system=77,source_component=190);"
+                        f"time.sleep({max(a.bit_only, 30.0) + 30.0})"], env, ROOT)
+        if a.bit_only > 0:
+            time.sleep(a.bit_only)
+            bits = []
+            for path in glob.glob(os.path.join(a.out, "flights", "*", "part*.jsonl")):
+                with open(path) as f:
+                    bits += [json.loads(x) for x in f if '"BitState"' in x]
+            last = bits[-1] if bits else None
+            result["bit"] = {"fault": a.fault, "messages": len(bits), "go": last["go"] if last else None,
+                             "failed": [(x["name"], x["reason"], x["detail"][:90]) for x in (last or {}).get("failed", [])]}
+            raise SystemExit(0)
         time.sleep(8)                                    # subscriptions connect before the flight
         d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", "tcp:127.0.0.1:5763",
                             "--out", os.path.join(a.out, "director.json"), "--cruise-agl", str(a.cruise_agl),
-                            "--key-file", KEY_FILE, "--route", a.route],
+                            "--key-file", KEY_FILE, "--route", a.route]
+                           + (["--gps-stop-flag", os.path.join(a.out, "gps_stop.flag"), "--stop-after", str(a.stop_after)]
+                              if a.stop_after is not None else []),
                            cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
                            timeout=1500)
         result["director_rc"] = d.returncode

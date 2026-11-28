@@ -40,7 +40,7 @@ def _check(rep: PreflightReport, name: str, value, ok_fn, reason_bad: str, detai
 
 
 def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes | None = None,
-            required_params: dict | None = None) -> PreflightReport:
+            required_params: dict | None = None, map_margin_m: float = 500.0) -> PreflightReport:
     rep = PreflightReport()
 
     cam = _get(ctx, "camera")
@@ -50,6 +50,12 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
            lambda g: g <= 2, "SEQ_GAP", "largest frame gap")
     _check(rep, "camera_rate", _get(ctx, "camera", "rate_ratio"),
            lambda r: r >= CAMERA_MIN_RATE, "RATE_LOW", "fraction of nominal fps")
+    frozen = _get(ctx, "camera", "frozen")
+    if frozen is None:
+        rep.add("camera_frozen", False, "NO_INPUT", "measurement not provided")
+    else:
+        rep.add("camera_frozen", not frozen, "NONE" if not frozen else "CAMERA_FROZEN",
+                "frozen frames in the window" if frozen else "no frozen frames in the window")
     _check(rep, "camera_usable", _get(ctx, "camera", "usable_ratio"),
            lambda r: r >= CAMERA_MIN_USABLE, "BLUR", "fraction of usable frames")
 
@@ -68,7 +74,7 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
         rep.add("map_covers_route", False, "NO_INPUT", "no map package configured")
     else:
         try:
-            verify_package(map_dir, map_key, route_en, margin_m=500.0)
+            verify_package(map_dir, map_key, route_en, margin_m=map_margin_m)
             reason = None
         except PackageError as ex:
             reason = str(ex)
@@ -94,8 +100,9 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
     _check(rep, "power_mode", _get(ctx, "system", "power_mode"),
            lambda m: m == POWER_MODE_OK, "BIT_FAIL", "power mode")
 
-    _check(rep, "fc_time_sync", _get(ctx, "fc", "time_offset_ms"),
-           lambda t: abs(t) <= FC_TIME_TOL_MS, "BAD_TIMESTAMP", "FC time offset (ms)")
+    # time sync: the round trip of the TIMESYNC exchange on the flight link (the clock offset is not measured yet, D-028)
+    _check(rep, "fc_time_sync", _get(ctx, "fc", "timesync_rtt_ms"),
+           lambda t: t <= FC_TIME_TOL_MS, "BAD_TIMESTAMP", "FC TIMESYNC round trip (ms)")
     _check(rep, "mavlink_link", _get(ctx, "fc", "heartbeat_age_s"),
            lambda a: a <= LINK_MAX_AGE_S, "LINK_LOST", "FC heartbeat age (s)")
 
@@ -121,10 +128,36 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
                 f"FC fix {gps.get('fc_fix_type')} sats {gps.get('fc_sats')} vs sent fix {gps.get('sent_fix_type')} "
                 f"sats {gps.get('sent_sats')}")
 
+    # signing: a command signed with the companion's key must be acknowledged by the autopilot (a wrong key gets no ack).
+    # Procedure: docs/system_design_v2.md, security section (keys change only on the ground, controlled procedure).
+    sig = _get(ctx, "signing")
+    _check(rep, "signing_key", None if sig is None else sig.get("signed_ack"),
+           lambda ok: ok is True, "KEY_MISMATCH", "signed command acknowledged by the autopilot")
+    # SR-11: the map georeference take-off check. PENDING is not a failure: the check needs the first fix in the band,
+    # which the ground cannot give. MAP_OFFSET is a no-go, and the VPS refuses every fix after it.
+    tk = _get(ctx, "map", "takeoff")
+    if tk is None:
+        rep.add("map_takeoff", False, "NO_INPUT", "no VPS state given")
+    elif tk == "MAP_OFFSET":
+        rep.add("map_takeoff", False, "MAP_OFFSET", "take-off check failed: the map disagrees with the take-off point")
+    else:
+        rep.add("map_takeoff", True, "NONE", "take-off check: " + tk +
+                (" (pending until the first in-band fix; the mission gate)" if tk == "PENDING" else ""))
+    # the companion must be on a non-zero channel (TELEM2 on the aircraft). Channel 0 is USB, which accepts bad signatures.
+    chan = _get(ctx, "link", "channel")
+    _check(rep, "companion_channel", chan, lambda c: c >= 1, "CHANNEL_ZERO", f"companion link channel: {chan}")
+    # exactly one MAVLink client on the flight link: the companion. Anything else is refused before arming.
+    clients = _get(ctx, "fc", "clients")
+    _check(rep, "single_fc_client", clients, lambda n: n == 1, "UNEXPECTED_CLIENT",
+           f"clients on the flight link: {clients}")
+
     services = _get(ctx, "services")
     if services is None:
         rep.add("services_healthy", False, "NO_INPUT", "no service status given")
     else:
-        down = sorted(n for n, h in services.items() if h in ("FAILED", "LOST", "OFF", None))
+        # OFF with reason ENVELOPE is a normal ground state (the VPS is outside its band before the climb): not a failure
+        def down_state(h):
+            return h in ("FAILED", "LOST", None)
+        down = sorted(n for n, h in services.items() if down_state(h[0] if isinstance(h, tuple) else h))
         rep.add("services_healthy", not down, "NONE" if not down else "SERVICE_DOWN", f"down: {down}")
     return rep

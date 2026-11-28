@@ -1,0 +1,78 @@
+[
+  {
+    "run_dir": "/srv/victim/sitl_work/b_base_model_s7",
+    "code_commit": "d2e367d",
+    "code_path": "reference harness sim/v2/live.py, unmodified, launched by tools/bench/run_live_b.py (lane 5840)",
+    "mode": "nominal",
+    "vio_mode": "model",
+    "seed": 7,
+    "boresight_deg_in_render": 1.5,
+    "boresight_mode": "calibrated",
+    "passed": true,
+    "disarm_sim_s": 428.042,
+    "flight_ticks": 6887,
+    "error_median_m": 0.7503961703398334,
+    "error_p95_m": 1.7092137342365872,
+    "error_max_m": 2.0769167029799513,
+    "coverage_gps_input": 1.0,
+    "vps_accepted_fixes": 201,
+    "vps_attempts": 201,
+    "vps_accepted_error_median_m": 1.091360435052095,
+    "vps_accepted_error_max_m": 1.333924927549192,
+    "wrong_fixes_gt_5m": 0,
+    "protection_level_violations": 0,
+    "ladder_transitions": 5,
+    "ladder_levels_seen": [
+      "L0",
+      "L1",
+      "L2",
+      "L3"
+    ],
+    "ekf_failsafe_messages": 0,
+    "gps_gap_ms_max": 209.7,
+    "labels": [
+      "SITL 4.7.3",
+      "SYNTHETIC world",
+      "HONEST SIMULATION",
+      "not a flight result"
+    ]
+  },
+  {
+    "run_dir": "/srv/victim/sitl_work/b_base_image_s7",
+    "code_commit": "d2e367d",
+    "code_path": "reference harness sim/v2/live.py, unmodified, launched by tools/bench/run_live_b.py (lane 5840)",
+    "mode": "nominal",
+    "vio_mode": "image",
+    "seed": 7,
+    "boresight_deg_in_render": 1.5,
+    "boresight_mode": "calibrated",
+    "passed": true,
+    "disarm_sim_s": 430.042,
+    "flight_ticks": 5942,
+    "error_median_m": 1.1584463496652093,
+    "error_p95_m": 6.121552366372821,
+    "error_max_m": 6.409222599363136,
+    "coverage_gps_input": 1.0,
+    "vps_accepted_fixes": 201,
+    "vps_attempts": 201,
+    "vps_accepted_error_median_m": 1.0915614293792826,
+    "vps_accepted_error_max_m": 1.334525777557356,
+    "wrong_fixes_gt_5m": 0,
+    "protection_level_violations": 0,
+    "ladder_transitions": 5,
+    "ladder_levels_seen": [
+      "L0",
+      "L1",
+      "L2",
+      "L3"
+    ],
+    "ekf_failsafe_messages": 0,
+    "gps_gap_ms_max": 206.7,
+    "labels": [
+      "SITL 4.7.3",
+      "SYNTHETIC world",
+      "HONEST SIMULATION",
+      "not a flight result"
+    ]
+  }
+]

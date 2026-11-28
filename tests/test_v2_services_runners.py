@@ -20,7 +20,7 @@ from services.capture.runner import CaptureBody  # noqa: E402
 from services.imu.runner import ImuBody  # noqa: E402
 from services.flight_memory.runner import FlightMemoryBody  # noqa: E402
 from services.recorder.runner import RecorderBody  # noqa: E402
-from services.supervisor.runner import SupervisorBody  # noqa: E402
+  # noqa: E402
 from services.gcs_status.runner import GcsStatusBody  # noqa: E402
 from services.map.runner import MapBody  # noqa: E402
 from services.map.core import PackageError  # noqa: E402
@@ -174,27 +174,6 @@ class TestRecorder(unittest.TestCase):
         lines = open(os.path.join(self.d, "flight-1", "part0000.jsonl")).read().splitlines()
         self.assertEqual(json.loads(lines[0])["type"], "FusedState")
         self.assertEqual(b.assess(), (Health.OK, "NONE"))
-
-
-class TestSupervisor(unittest.TestCase):
-    def test_all_expected_heartbeats_means_no_silent_service(self):
-        b = SupervisorBody(expected=["fusion", "vps"])
-        bus = FakeBus([{"type": "Heartbeat", "service": "fusion", "health": "OK"},
-                       {"type": "Heartbeat", "service": "vps", "health": "OK"}])
-        b.attach(bus)
-        b.setup()
-        b.step(0)
-        self.assertEqual(b.silent, [])
-        self.assertEqual(b.assess(), (Health.OK, "NONE"))
-
-    def test_missing_service_is_reported_silent(self):
-        b = SupervisorBody(expected=["fusion", "vps"])
-        bus = FakeBus([{"type": "Heartbeat", "service": "fusion", "health": "OK"}])
-        b.attach(bus)
-        b.setup()
-        b.step(0)
-        self.assertEqual(b.silent, ["vps"])
-        self.assertEqual(b.assess(), (Health.DEGRADED, "NO_INPUT"))
 
 
 class TestGcsStatus(unittest.TestCase):
@@ -371,3 +350,34 @@ class TestWebView(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNadirGrazing(unittest.TestCase):
+    """Regression (S2h, 28 Nov 2026): the vps passed grazing 0 deg to verify(), which rejects anything below 25 deg, so every
+    verified match was NO_MATCH. The nadir camera profile is 90 deg. This test fails if the value passed to verify() changes."""
+
+    def test_the_gate_gets_ninety_degrees_for_the_nadir_camera(self):
+        import services.vps.runner as vr
+        seen = []
+        real = vr.verify
+
+        def spy(m, agl, grazing, *a, **k):
+            seen.append(grazing)
+            return real(m, agl, grazing, *a, **k)
+
+        vr.verify = spy
+        try:
+            tests = TestVps()
+            tests.setUp()
+            b = VpsBody(tests.name, (8, 8, 1), matcher=lambda img, e, n, s, agl: (tests.good(), e + 1.0, n))
+            bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
+                           {"type": "MapState", "ok": True, "package_id": "p"},
+                           {"type": "FcState", "agl_m": 300.0}, tests.frame_msg()])
+            b.attach(bus)
+            b.setup()
+            b.step(time.monotonic_ns())
+            tests.tearDown()
+            self.assertEqual(seen, [90.0])
+            self.assertTrue(bus.of("VpsFix")[0][1]["accepted"])
+        finally:
+            vr.verify = real

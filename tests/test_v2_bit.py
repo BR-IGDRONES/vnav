@@ -28,15 +28,18 @@ def make_package(d, bounds=(-1000.0, 2000.0, -1000.0, 2000.0)):
 
 def healthy():
     return {
-        "camera": {"age_s": 0.05, "gap_max": 0, "rate_ratio": 0.99, "usable_ratio": 1.0},
+        "camera": {"age_s": 0.05, "gap_max": 0, "rate_ratio": 0.99, "usable_ratio": 1.0, "frozen": False},
         "imu": {"rate_ratio": 0.99, "clock_ok": True},
         "calibration": {"boresight_unc_deg": 0.2},
         "dem": {"present": True},
         "route": {"matchable_fraction": 0.98},
         "disk": {"free_gb": 40.0},
         "system": {"temp_c": 55.0, "power_mode": "MAXN"},
-        "fc": {"time_offset_ms": 3.0, "heartbeat_age_s": 0.2, "params": dict(PARAMS)},
+        "fc": {"timesync_rtt_ms": 4.0, "heartbeat_age_s": 0.2, "params": dict(PARAMS), "clients": 1},
         "gps": {"fc_fix_type": 3, "fc_sats": 10, "sent_fix_type": 3, "sent_sats": 10},
+        "link": {"channel": 1},
+        "map": {"takeoff": "PENDING"},
+        "signing": {"signed_ack": True},
         "services": {n: "OK" for n in ("capture", "imu", "vio", "vps", "fusion", "fc_bridge", "map")},
     }
 
@@ -115,6 +118,29 @@ class TestPreflightBit(unittest.TestCase):
         ctx["gps"] = {"fc_fix_type": 1, "fc_sats": 3, "sent_fix_type": 3, "sent_sats": 10}   # u-blox still active
         self.assertEqual(self.failed(self.run_with(ctx)), {"gps_driver_active": "GPS_DRIVER_WRONG"})
 
+    def test_wrong_signing_key_is_no_go(self):
+        ctx = healthy()
+        ctx["signing"] = {"signed_ack": False}
+        self.assertEqual(self.failed(self.run_with(ctx)), {"signing_key": "KEY_MISMATCH"})
+
+    def test_unexpected_client_is_no_go(self):
+        ctx = healthy()
+        ctx["fc"]["clients"] = 2
+        self.assertEqual(self.failed(self.run_with(ctx)), {"single_fc_client": "UNEXPECTED_CLIENT"})
+
+    def test_companion_on_channel_zero_is_no_go(self):
+        ctx = healthy()
+        ctx["link"] = {"channel": 0}
+        self.assertEqual(self.failed(self.run_with(ctx)), {"companion_channel": "CHANNEL_ZERO"})
+
+    def test_map_offset_at_takeoff_is_no_go(self):
+        ctx = healthy()
+        ctx["map"] = {"takeoff": "MAP_OFFSET"}
+        self.assertEqual(self.failed(self.run_with(ctx)), {"map_takeoff": "MAP_OFFSET"})
+
+    def test_pending_takeoff_check_is_not_a_failure(self):
+        self.assertTrue(self.run_with(healthy()).go)
+
     def test_missing_gps_comparison_is_no_input(self):
         ctx = healthy()
         del ctx["gps"]
@@ -134,3 +160,32 @@ class TestPreflightBit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCameraFrozenBit(unittest.TestCase):
+    """SR-41: a frozen camera is a named no-go, and a missing measurement is NO_INPUT (never a pass)."""
+
+    def _ctx(self, frozen):
+        from services.supervisor.bit import run_bit  # noqa: F401
+        return {"camera": {"age_s": 0.05, "gap_max": 0, "rate_ratio": 0.99, "usable_ratio": 1.0, "frozen": frozen}}
+
+    def test_frozen_camera_is_a_named_no_go(self):
+        from services.supervisor.bit import run_bit
+        rep = run_bit(self._ctx(True))
+        row = [c for c in rep.checks if c.name == "camera_frozen"][0]
+        self.assertFalse(row.ok)
+        self.assertEqual(row.reason, "CAMERA_FROZEN")
+
+    def test_clear_camera_passes_the_frozen_check(self):
+        from services.supervisor.bit import run_bit
+        rep = run_bit(self._ctx(False))
+        row = [c for c in rep.checks if c.name == "camera_frozen"][0]
+        self.assertTrue(row.ok)
+
+    def test_missing_frozen_measurement_is_no_input_not_a_pass(self):
+        from services.supervisor.bit import run_bit
+        ctx = {"camera": {"age_s": 0.05, "gap_max": 0, "rate_ratio": 0.99, "usable_ratio": 1.0}}
+        rep = run_bit(ctx)
+        row = [c for c in rep.checks if c.name == "camera_frozen"][0]
+        self.assertFalse(row.ok)
+        self.assertEqual(row.reason, "NO_INPUT")

@@ -1,0 +1,40 @@
+{
+  "labels": [
+    "SYNTHETIC world",
+    "HONEST SIMULATION",
+    "VPS machine (CPU)",
+    "retrieval + re-rank, not a flight result"
+  ],
+  "code_commit": "16d8dd7",
+  "seed": 7,
+  "n_per_scenario": 20,
+  "top_n": 10,
+  "db_tiles": 663,
+  "db_build_s": 54.56406614399748,
+  "scenarios": {
+    "lost_start": {
+      "agl_m": 300.0,
+      "queries": 20,
+      "top1_recall": 0.5,
+      "top10_recall": 0.8,
+      "accepted": 20,
+      "accept_rate": 1.0,
+      "error_median_m": 0.30153362575030374,
+      "error_p95_m": 0.30756609038116706,
+      "wrong_fixes": 0,
+      "median_ms_per_query": 2226.1311974725686
+    },
+    "recovery_agl400": {
+      "agl_m": 400.0,
+      "queries": 20,
+      "top1_recall": 0.4,
+      "top10_recall": 0.9,
+      "accepted": 20,
+      "accept_rate": 1.0,
+      "error_median_m": 0.1818003916732861,
+      "error_p95_m": 0.18627514365009293,
+      "wrong_fixes": 0,
+      "median_ms_per_query": 3822.8598105197307
+    }
+  }
+}

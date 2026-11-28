@@ -22,6 +22,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--key-file", required=True)
+    ap.add_argument("--shift-e", type=float, default=0.0,
+                    help="FAULT INJECTION: offset the georeference of the whole map by this many metres east (re-signed)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     key = open(a.key_file, "rb").read().strip()
@@ -30,7 +32,7 @@ def main() -> int:
     np.save(os.path.join(a.out, "map.npy"), world.raster)
     h, w = world.raster.shape
     meta = {"format": "2.0", "label": "SYNTHETIC world (SITL). Not a real place.", "m_per_px": world.r,
-            "bounds": {"e_min": world.E0, "e_max": world.E0 + w * world.r,
+            "bounds": {"e_min": world.E0 + a.shift_e, "e_max": world.E0 + w * world.r + a.shift_e,
                        "n_min": world.N_top - h * world.r, "n_max": world.N_top},
             "files": file_checksums(a.out)}
     write_metadata(a.out, meta, key)

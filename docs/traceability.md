@@ -33,7 +33,7 @@ Requirement -> design section -> test ID -> status. Source: `docs/requirements.m
 | SR-09 | system_design §3 | T-SR-15 to T-SR-36 (one per failure row) | DESIGNED |  |
 | SR-10 | production_readiness P2 | T-SR-10 | DESIGNED |  |
 | SR-11 | production_readiness P4 | T-SR-11 | DESIGNED |  |
-| SR-12 | architecture §12 | T-SR-12 | DESIGNED |  |
+| SR-41 | architecture §12 | T-SR-41 | DESIGNED |  |
 | SR-13 | system_design §3 (F14) | T-SR-13 | DESIGNED |  |
 | SR-14 | architecture §3, master guide Module H | T-SR-14 | DESIGNED |  |
 | IR-01 | architecture §10 | T-IR-01 | DESIGNED |  |

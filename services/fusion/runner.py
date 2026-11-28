@@ -17,7 +17,7 @@ BORESIGHT_UNC_DEG = 0.2       # calibrated residual (D-015); the reference uses 
 
 class FusionBody(Service):
     name = "fusion"
-    subscribes: list = ["vio", "vps", "fc_bridge"]
+    subscribes: list = ["vio_model", "vps", "fc_bridge"]
 
     def __init__(self, seed: int = 11, n_particles: int = 500, boresight_unc_deg: float = BORESIGHT_UNC_DEG):
         super().__init__()

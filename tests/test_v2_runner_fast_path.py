@@ -24,6 +24,15 @@ class FakeLink:
         out, self.fc_msgs = self.fc_msgs, []
         return out
 
+    def signed_ping(self):
+        self.pings = getattr(self, "pings", 0) + 1
+
+    def timesync_request(self, ts1_ns):
+        self.timesyncs = getattr(self, "timesyncs", 0) + 1
+
+    def request_param(self, name):
+        self.requested = getattr(self, "requested", []) + [name]
+
 
 class Feed:
     """Drives a body directly: messages go into its inbox, and its published messages are recorded."""

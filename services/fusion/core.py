@@ -246,6 +246,7 @@ class Fusion:
         self.vio_ok = True
         self.t_last_vio_ok = 0.0
         self.last_fix_reason = "NONE"
+        self.held_reason = "NONE"          # the reason that set the currently held ladder level (see step)
         # online VIO heading-bias estimate (D-020)
         self.heading_bias_rad = 0.0
         self._vio_sum = (0.0, 0.0)          # raw VIO displacement since the last accepted fix
@@ -335,6 +336,20 @@ class Fusion:
         if hpl_over and self.ladder.level < 3:
             self.ladder._set(3, now)   # integrity drop is immediate, never waits for confirmation
             name = self.ladder.name
+            reason = "WRONG_FIX_RISK"
+        # the reported reason must describe the level that is reported. While the ladder is held worse than the evidence
+        # (dwell or confirmation before a step up), the reason is the one that set the held level; it returns to NONE only
+        # at L0. (Found 28 Nov 2026: L2/L3 were reported with reason NONE during recovery.)
+        level = self.ladder.level
+        if level == 0:
+            self.held_reason = "NONE"
+            reason_out = "NONE"
+        elif target >= level and reason != "NONE":
+            self.held_reason = reason
+            reason_out = reason
+        else:
+            reason_out = self.held_reason if self.held_reason != "NONE" else reason
+            self.held_reason = reason_out
         e, n = (float(m[0]), float(m[1])) if not self.pf.nonfinite else (float("nan"), float("nan"))
         remaining = 0.0
         if math.isfinite(e) and math.isfinite(n):
@@ -347,4 +362,4 @@ class Fusion:
                 sig = math.hypot(sig, remaining)
                 pl = max(pl, self.p.hpl_k * sig)
         return Estimate(e, n, sig, tuple(float(x) for x in cov.ravel()), self.pf.neff(), pl, name,
-                        reason if name != "L0" else "NONE")
+                        reason_out)

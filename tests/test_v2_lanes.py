@@ -7,6 +7,11 @@ from sim.v2.split.lanes import assert_lane  # noqa: E402
 
 
 class TestLaneGuard(unittest.TestCase):
+    def test_owner_is_the_unit_not_the_user_manager(self):
+        from sim.v2.split.lanes import unit_from_cgroup
+        body = "0::/user.slice/user-1001.slice/user@1001.service/app.slice/vnav-s1x-sitl.service\n"
+        self.assertEqual(unit_from_cgroup(body), "vnav-s1x-sitl.service")
+
     def test_port_outside_the_lane_is_refused(self):
         with self.assertRaises(PermissionError):
             assert_lane(5800)                          # Session 2's lane

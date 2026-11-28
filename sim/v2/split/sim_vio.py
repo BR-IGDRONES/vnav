@@ -14,7 +14,7 @@ LANDED_ON_GROUND = 1  # MAV_LANDED_STATE_ON_GROUND
 
 
 class SimVioBody(Service):
-    name = "vio"
+    name = "vio_model"          # the gated VIO source (error model); the real vio service runs in shadow as 'vio' (S3)
     subscribes: list = ["sim", "fc_bridge"]
 
     def __init__(self, seed: int = 7):
@@ -50,7 +50,7 @@ class SimVioBody(Service):
 def main() -> int:
     from sim.v2.split.transport import SplitTransport
     body = SimVioBody(seed=int(os.environ.get("VNAV_SEED", "7")))
-    body.attach(SplitTransport(os.environ["VNAV_BUS_DIR"], "vio",
+    body.attach(SplitTransport(os.environ["VNAV_BUS_DIR"], "vio_model",
                                [(os.environ["VNAV_SIM_BUS_DIR"], ["sim"]), (os.environ["VNAV_BUS_DIR"], ["fc_bridge"])]))
     return body.run()
 

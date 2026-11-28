@@ -25,7 +25,11 @@ def _addr(bus_dir: str, name: str) -> str:
 
 
 class Publisher:
-    def __init__(self, bus_dir: str, name: str, ctx: zmq.Context | None = None):
+    def __init__(self, bus_dir: str, name: str, ctx: zmq.Context | None = None, wait_subscribers: int | None = None,
+                 wait_timeout_s: float = 10.0):
+        # in launched runs (VNAV_WAIT_RECORDER=1) every publisher except the recorder waits for the recorder first
+        if wait_subscribers is None:
+            wait_subscribers = 1 if (name != "recorder" and os.environ.get("VNAV_WAIT_RECORDER") == "1") else 0
         os.makedirs(bus_dir, exist_ok=True)
         self.name = name
         self.ctx = ctx or zmq.Context.instance()
@@ -35,8 +39,36 @@ class Publisher:
         path = os.path.join(bus_dir, name + ".sock")
         if os.path.exists(path):
             os.remove(path)
+        # the monitor is attached BEFORE the bind, so no subscriber connection can be missed
+        self._mon = self.sock.get_monitor_socket(zmq.EVENT_ACCEPTED) if wait_subscribers > 0 else None
         self.sock.bind(f"ipc://{path}")
         self.seq = 0
+        self.waited = None
+        if wait_subscribers > 0:
+            self.waited = self.wait_for_subscribers(wait_subscribers, wait_timeout_s)
+
+    def wait_for_subscribers(self, n: int, timeout_s: float) -> bool:
+        """Hold the first message until n subscribers have connected to this publisher (ZeroMQ accept event), then allow
+        a short settle for their subscriptions to arrive. Without this, PUB drops messages sent before a subscriber is
+        connected (the keyframe-0 loss measured 28 Nov 2026). Returns False on timeout (the caller logs it)."""
+        from zmq.utils.monitor import recv_monitor_message
+        mon = self._mon
+        accepted = 0
+        end = time.monotonic() + timeout_s
+        try:
+            while accepted < n and time.monotonic() < end:
+                if mon.poll(timeout=100):
+                    ev = recv_monitor_message(mon)
+                    if ev.get("event") == zmq.EVENT_ACCEPTED:
+                        accepted += 1
+        finally:
+            self.sock.disable_monitor()
+            mon.close(linger=0)
+            self._mon = None
+        if accepted >= n:
+            time.sleep(0.05)                       # subscriptions travel after the accept event
+            return True
+        return False
 
     def send(self, msg_type: str, body: dict, health: str = "OK", reason: str = "NONE") -> int:
         self.seq += 1

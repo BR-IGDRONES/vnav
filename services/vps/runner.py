@@ -24,6 +24,8 @@ class VpsBody(Service):
         # the camera is nadir: the grazing angle at the image centre is 90 deg (reference rule). The 0 deg default that
         # was here rejected every verified match (verify() needs >= 25 deg): found on the dumped flight query, S2h.
         self.grazing_deg = grazing_deg
+        from services.vps.georef import GeorefCheck
+        self.georef = GeorefCheck()           # SR-11: the take-off check of the map georeference
         # boresight: the pipeline corrects each accepted fix by the calibrated estimate and reports the residual
         # uncertainty (same rule as the validated harness, D-013/D-015). min_interval_s: one attempt per second (reference).
         self.bore_est_deg, self.bore_unc_deg, self.min_interval_s = bore_est_deg, bore_unc_deg, min_interval_s
@@ -91,6 +93,11 @@ class VpsBody(Service):
             _np.savez(f"{self.dump_dir}/query_{self.dumps}.npz", image=image, prior_e=pe, prior_n=pn, prior_sigma=ps,
                       agl=agl, t_s=t_frame if t_frame is not None else -1.0)
             self.dumps += 1
+        if self.georef.state == "MAP_OFFSET":
+            self.rejected += 1
+            self.last_reason = "MAP_OFFSET"
+            self.publish("VpsFix", {"accepted": False, "reason": "MAP_OFFSET"}, health="DEGRADED", reason="MAP_OFFSET")
+            return
         res = self.matcher(image, pe, pn, ps, agl)
         if res is None:
             self.rejected += 1
@@ -100,11 +107,17 @@ class VpsBody(Service):
         m, fe, fn = res
         v = verify(m, agl, self.grazing_deg, pe, pn, ps, fe, fn, self.p)
         if v.accepted:
-            self.accepted += 1
-            self.last_reason = "NONE"
             fe = fe - agl * math.tan(math.radians(self.bore_est_deg))      # boresight correction (calibrated)
             sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
             m.sigma_m = sigma
+            if self.georef.takeoff(fe, fn) == "MAP_OFFSET":               # SR-11: the first fix disagrees with take-off
+                self.rejected += 1
+                self.last_reason = "MAP_OFFSET"
+                self.publish("VpsFix", {"accepted": False, "reason": "MAP_OFFSET", "east_m": fe, "north_m": fn},
+                             health="DEGRADED", reason="MAP_OFFSET")
+                return
+            self.accepted += 1
+            self.last_reason = "NONE"
         else:
             self.rejected += 1
             self.last_reason = v.reason

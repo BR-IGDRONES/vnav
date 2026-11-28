@@ -318,6 +318,11 @@ Not KEPT. Open items: (a) availability cost of the calibrated protection level (
 - Decision (time-box for OpenVINS exhausted, 15 minutes for this check): OpenVINS is PARKED as an open item. Validation is deferred to recorded Jetson data (downward camera and IMU), where the real sensor and its images can be checked. The build and its own simulator are sound.
 - Deferred: GTSAM (A6) is deferred until the VIO is validated on real recorded data, because the factor graph only helps once the VIO inputs are trustworthy. Reason recorded here.
 
+## A7 flight memory (28 Nov 2026): offline evidence and the flight (time-box 3 h, started this session)
+Design: keyframes on the climb (every 35 m of estimated travel, only while the estimate is good: sigma below 5 m, AGL above 60 m), each with its camera frame and FC attitude. Below the VPS band (145.8 m AGL) the current frame is matched to the nearest keyframe (within 80 m): relative displacement by rectifying both frames to the nadir plane with their own attitudes, scaling to a common ground resolution, SIFT and a RANSAC homography. A candidate fix (keyframe position plus displacement) is applied only if it has at least 40 inliers and lies within max(30 m, 3 sigma) of the current estimate; its sigma is 2 m plus 1 % of the displacement. Every decision is logged with the truth (memory_log.jsonl).
+Offline (tests/test_algo_a_flight_memory.py, passing): the relative displacement matches the known offset within 0.06 m for five cases (altitudes 80 to 160 m, attitudes up to 8 deg). A frame from an unrelated world gives no verified match.
+Flight: see below.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

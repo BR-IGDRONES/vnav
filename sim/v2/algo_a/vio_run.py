@@ -31,6 +31,7 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 import functools  # noqa: E402
 import math  # noqa: E402
+from services.flight_memory.image_memory import VPS_BAND_MIN_AGL_M as VPS_BAND_LOW  # noqa: E402
 
 import run_live_a  # noqa: E402,F401  (MUST stay: it moves the SITL launch to instance 4 and the link to port 5800)
 from sim.v2 import live  # noqa: E402  (validated harness, not modified)
@@ -123,7 +124,8 @@ VELOCITY_MODE = "legacy"       # legacy: send VIO velocity; none: position-only 
 BOOT_POS_ONLY = False          # True: boot with EK3_SRC1_VELXY NONE (A5 option B, boot parameter file)
 HOLD = HeadingHold()
 OV_DRIVER = {"ov": None, "align_t": None}
-HPL_K = None                   # A2 protection-level multiplier (None = fusion default 6)   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
+HPL_K = None                   # A2 protection-level multiplier (None = fusion default 6)
+MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": []}   # A7 flight memory   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
 _pending_heading = {"psi": None, "t": None}
 _frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
 _pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
@@ -189,6 +191,8 @@ def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighti
         R_v = _fc_R(t)
         _att_stats["fc_frames" if R_v is not None else "no_fc_frames"] += 1
     _state["R_vps"] = R_v
+    MEM["last_view"] = view
+    MEM["last_R"] = _fc_R(t)
     _frame_t.append(t)
     _frame_R.append(R)
     _frame_pose.append({"t": t, "e": e, "n": n, "agl": agl_m,
@@ -345,6 +349,45 @@ def _match_rectified(self, q, win):
     return hom
 
 
+_orig_tick_mem = None
+
+
+def _tick_with_memory(self, x):
+    """A7: keyframes on the climb (estimate good, every 35 m), and below the VPS band a memory fix from the nearest
+    keyframe, verified by the match (inliers) and a consistency gate. Every decision is logged with the truth."""
+    import dataclasses
+    from services.flight_memory.image_memory import make_keyframe, relative_displacement
+    est = MEM["last_out"]
+    img, R = MEM["last_view"], MEM["last_R"]
+    t = x.t_s
+    if MEM["on"] and est is not None and img is not None and R is not None and x.agl_m is not None and x.fix is None:
+        if x.agl_m >= 60.0 and est.sigma_h_m < 5.0:
+            last = MEM["kfs"][-1] if MEM["kfs"] else None
+            if last is None or math.hypot(est.east_m - last.e, est.north_m - last.n) >= 35.0:
+                MEM["kfs"].append(make_keyframe(len(MEM["kfs"]), t, est.east_m, est.north_m, x.agl_m, live.F_PX, img, R))
+        if x.agl_m < VPS_BAND_LOW and MEM["kfs"]:
+            kf = min(MEM["kfs"], key=lambda k: math.hypot(k.e - est.east_m, k.n - est.north_m))
+            if math.hypot(kf.e - est.east_m, kf.n - est.north_m) < 80.0:
+                res, inl = relative_displacement(kf, img, R, x.agl_m, live.F_PX)
+                if res is not None and inl >= 40:
+                    cand = (kf.e + res[0], kf.n + res[1])
+                    d = math.hypot(cand[0] - est.east_m, cand[1] - est.north_m)
+                    gate = max(30.0, 3.0 * est.sigma_h_m)
+                    accepted = d <= gate
+                    tl = _link_ref["link"].truth if _link_ref["link"] is not None else None
+                    terr = None if tl is None else math.hypot(cand[0] - tl[0], cand[1] - tl[1])
+                    MEM["log"].append({"t_s": t, "kf": kf.idx, "inliers": inl, "cand_e": cand[0], "cand_n": cand[1],
+                                       "est_e": est.east_m, "est_n": est.north_m, "jump_m": d, "gate_m": gate,
+                                       "accepted": accepted, "cand_err_truth_m": terr,
+                                       "truth_e": None if tl is None else tl[0], "truth_n": None if tl is None else tl[1]})
+                    if accepted:
+                        fix = (cand[0], cand[1], 2.0 + 0.01 * math.hypot(res[0], res[1]))
+                        x = dataclasses.replace(x, fix=fix)
+    out = _orig_tick_mem(self, x)
+    MEM["last_out"] = out
+    return out
+
+
 def main():
     global VARIANT, _orig_match, VPS_ATT, ROT_SRC, HPL_K
     global RECT_ATT, RECT_MODE
@@ -404,6 +447,13 @@ def main():
     global _orig_match
     _orig_match = SiftBackend.match
     SiftBackend.match = _match_rectified                   # VPS sees the rectified (nadir) view
+    if "--memory" in sys.argv:
+        MEM["on"] = True
+        sys.argv.remove("--memory")
+        from sim.v2.pipeline import Pipeline as _PLM
+        global _orig_tick_mem
+        _orig_tick_mem = _PLM.tick
+        _PLM.tick = _tick_with_memory
     if VARIANT == "ov":
         from ov_driver import OvDriver
         out_dir = sys.argv[sys.argv.index("--out") + 1]
@@ -496,6 +546,12 @@ def main():
             r["rect_mode"] = RECT_MODE
             r["coast_model"] = COAST_MODEL
             r["heading_mode"] = HEADING_MODE
+            if MEM["on"]:
+                r["memory"] = {"keyframes": len(MEM["kfs"]), "decisions": len(MEM["log"]),
+                               "accepted": sum(1 for m in MEM["log"] if m["accepted"])}
+                with open(os.path.join(out, "memory_log.jsonl"), "w") as fh:
+                    for m in MEM["log"]:
+                        fh.write(json.dumps(m) + "\n")
             if VARIANT == "ov":
                 r["vio_variant"] = "ov (OpenVINS 6948812 image VIO, static init, fixed ENU alignment at init; SYNTHETIC)"
                 r["labels"] = ["SITL 4.7.3", "SYNTHETIC world", "HONEST SIMULATION", "OpenVINS (GPLv3, internal)", "not a flight result"]

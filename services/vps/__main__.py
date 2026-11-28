@@ -37,6 +37,9 @@ def build_body(env=None):
     shape = tuple(int(x) for x in raw.split(","))
     matcher = SiftTileMatcher(tiles, float(f_px))
     body = VpsBody(env.get("VNAV_FRAME_RING", default_name("frames")), shape, matcher)
+    if env.get("VNAV_VPS_DUMP_DIR"):
+        body.dump_dir = env["VNAV_VPS_DUMP_DIR"]
+        os.makedirs(body.dump_dir, exist_ok=True)
     return body
 
 

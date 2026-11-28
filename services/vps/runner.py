@@ -35,6 +35,8 @@ class VpsBody(Service):
         self.pending = None                    # image of the newest usable frame, matched once then cleared
         self.accepted = 0
         self.rejected = 0
+        self.dump_dir = None                   # diagnostics: save the first query images (set by the entry point)
+        self.dumps = 0
         self.last_reason = "NO_INPUT"
         self.off = False
 
@@ -81,6 +83,11 @@ class VpsBody(Service):
             return
         self.off = False
         pe, pn, ps = self.prior
+        if self.dump_dir and self.dumps < 3:
+            import numpy as _np
+            _np.savez(f"{self.dump_dir}/query_{self.dumps}.npz", image=image, prior_e=pe, prior_n=pn, prior_sigma=ps,
+                      agl=agl, t_s=t_frame if t_frame is not None else -1.0)
+            self.dumps += 1
         res = self.matcher(image, pe, pn, ps, agl)
         if res is None:
             self.rejected += 1

@@ -112,7 +112,7 @@ def main() -> int:
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
            "VNAV_FC_URL": "tcp:127.0.0.1:5760", "VNAV_SIM_URL": "tcp:127.0.0.1:5762",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
-           "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2", "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
+           "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2", "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
            "MAVLINK_DIALECT": "ardupilotmega", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
     sitl_unit = f"vnav-{a.tag}-sitl"
     units = [sitl_unit]

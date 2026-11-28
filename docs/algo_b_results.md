@@ -365,3 +365,31 @@ Setup: `--world raster`, camera = S2C_43RGM_20251224_0_L2A (24 Dec 2025, cloud 0
 **Why no fix reached the estimate (inferred from the record, not logged directly):** the take-off check (SR-11, `services/vps/georef.py`) compares the first accepted fix with the take-off point within 10 m. At 3300 m, on a 10 m/px map with a boresight residual, the first accepted fix is tens of metres from the take-off point, so the check sets MAP_OFFSET and refuses every later fix. The matcher was accepting; the system refused. The 10 m limit is a TARGET that sits below the map resolution at this altitude. This is a finding for Session 1 (the limit, or the check's reference, needs a decision at high altitude), and I have not changed the limit.
 
 Not done: confirming the MAP_OFFSET state directly (the check's outcome is not logged in the record). The 6 km case is next.
+
+## 6 km real-world run (judged from its records; stopped as instructed)
+
+Same setup as 3,300 m, cruise 6000 m, merged `origin/v2` harness (`--window-footprint` is the only wrapper override; the boresight order is the harness's own). The flight reached LAND (mode 9) and ran to the 4103 s limit with AGL 286 m still armed (landed state 4); it was not disarmed. Metrics (`docs/evidence/algo_b_alt6km_merged.json`): VPS verdicts 1 908 accepted of 1 933 (25 NO_MATCH); **0 fixes reached the estimate** (the take-off check, as at 3,300 m); GPS_INPUT coverage 0.11; error max vs truth 14.5 m; **true route deviation max 478.6 m**; PL violations 0; wrong fixes 0; ladder L3 throughout; one EKF failsafe. FAIL, same mechanism as 3,300 m.
+
+## 3,300 m real-world result (recorded exactly)
+
+Matcher: 218 of 238 attempts accepted (merged harness, window override only). **None reached the estimate:** the take-off georeference check (SR-11, `services/vps/georef.py`, fixed 10 m limit) refused the first high-altitude fix and then every later fix (MAP_OFFSET, inferred from the record). Truth readings: error max 8.1 m, route deviation max 165.8 m, coverage 0.13, PL violations 0, wrong fixes 0, ladder L3 throughout. Session 1 is changing the check. Both fixes that made the matcher accept (the footprint window and the boresight order) are described above.
+
+## AR0234 profiles (calculated, NOT flown; 3.0 um pixel pitch unverified)
+
+Formula from `docs/architecture_v2.md` section 3: footprint width = h x W_px x pitch / f; lower band = footprint 200 m, so h_min = 200 f_mm / (W_px x pitch); upper band h_max = r x f_px (r = 10 m/px map). **Assumptions, all labelled UNVERIFIED in this repo:** AR0234 width W_px = 1920 and pitch 3.0 um (`live.py` PROFILES use 3.0 um; the architecture doc says the datasheet value is not verified here).
+
+| Lens | f_px | h_min (m) | h_max (m, 10 m/px) |
+|---|---|---|---|
+| 6 mm | 2000 | 208 | 20 000 |
+| 12 mm | 4000 | 417 | 40 000 |
+| 25 mm | 8333 | 868 | 83 330 |
+| (2.8 mm, OV9281, same rule) | 933 | 97 | 9 333 |
+
+Discrepancy to resolve: the same rule gives about 97 m as the lower band for the 2.8 mm lens, while the operator's figure is 3 km. The 3 km figure needs a different rule (not the 200 m footprint). Until that rule is given, AR0234 bands are not used for any flight claim.
+
+## Not done in this turn
+
+- **A9** (auto-calibration): not started. It needs an estimator design and simulated runs with wrong intrinsics; not credible in the time left, so it is open.
+- **AR0234 flights:** not flown (see above).
+- **Re-evaluation** of all results under Session 1's truth-based criteria and the take-off check change: waits for Session 1's change on v2.
+- **Camera-stall row** rerun: waits for Session 1's CAMERA_FROZEN check.

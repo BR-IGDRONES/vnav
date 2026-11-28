@@ -22,6 +22,25 @@ class TestFrozenDetector(unittest.TestCase):
         self.assertFalse(flags[0])
         self.assertTrue(flags[-1])
 
+    def test_identical_frames_while_still_are_not_a_camera_fault(self):
+        """SR-41 as specified: frozen content counts only while the FC reports horizontal motion above the threshold."""
+        d = FrozenDetector()
+        img = noisy(np.random.default_rng(5))
+        flags = [d.feed(img, speed_mps=0.0) for _ in range(FROZEN_WINDOW + 5)]
+        self.assertFalse(any(flags))
+
+    def test_identical_frames_while_moving_are_a_camera_fault(self):
+        d = FrozenDetector()
+        img = noisy(np.random.default_rng(6))
+        flags = [d.feed(img, speed_mps=5.0) for _ in range(FROZEN_WINDOW + 5)]
+        self.assertTrue(flags[-1])
+
+    def test_unknown_speed_counts_as_moving(self):
+        d = FrozenDetector()
+        img = noisy(np.random.default_rng(7))
+        flags = [d.feed(img, speed_mps=None) for _ in range(FROZEN_WINDOW + 5)]
+        self.assertTrue(flags[-1])
+
     def test_moving_noisy_frames_are_never_frozen(self):
         rng = np.random.default_rng(2)
         d = FrozenDetector()

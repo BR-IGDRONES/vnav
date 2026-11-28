@@ -181,7 +181,7 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     stop_s = res.get("stream_stop_s") if (gps_stop_flag and stop_after_s is not None) else None
     try:
         from sim.v2.truth_criteria import evaluate, rows_from_split
-        rows = [r for r in rows_from_split(out) if stop_s is None or r["t_s"] < stop_s]
+        rows = [r for r in rows_from_split(os.path.dirname(os.path.abspath(out))) if stop_s is None or r["t_s"] < stop_s]
         res["truth"] = evaluate(rows)
     except Exception as ex:  # noqa: BLE001
         res["truth"] = {"truth_passed": False, "error": repr(ex)}

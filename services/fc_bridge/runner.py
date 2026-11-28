@@ -9,6 +9,7 @@ The link is injected: a MavLink wrapper in production (see make_mavlink_link), a
 """
 from __future__ import annotations
 
+import math
 import os
 import time
 
@@ -70,6 +71,7 @@ class FcBridgeBody(Service):
             elif kind == "GLOBAL_POSITION_INT":
                 self.fc["t_boot_s"] = msg["t_boot_s"]
                 self.fc["agl_m"] = msg["agl_m"]
+                self.fc["horiz_speed_mps"] = msg.get("horiz_speed_mps")  # the FC's horizontal velocity (SR-41); None if absent
         # signed command probe (REQUEST_AUTOPILOT_CAPABILITIES, 520) and parameter read-back, repeated until answered
         if now - self.last_timesync >= 2.0:
             ts1 = time.time_ns()
@@ -218,7 +220,8 @@ class MavLinkFc:
             elif t == "GLOBAL_POSITION_INT":
                 self._seen.add(33)
                 out.append(("GLOBAL_POSITION_INT", {"t_boot_s": msg.time_boot_ms / 1000.0,
-                                                    "agl_m": msg.relative_alt / 1000.0}))
+                                                    "agl_m": msg.relative_alt / 1000.0,
+                                                    "horiz_speed_mps": math.hypot(msg.vx, msg.vy) / 100.0}))
             elif t == "COMMAND_ACK":
                 out.append(("COMMAND_ACK", {"command": msg.command, "result": msg.result}))
             elif t == "PARAM_VALUE":

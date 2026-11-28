@@ -125,7 +125,7 @@ BOOT_POS_ONLY = False          # True: boot with EK3_SRC1_VELXY NONE (A5 option 
 HOLD = HeadingHold()
 OV_DRIVER = {"ov": None, "align_t": None}
 HPL_K = None                   # A2 protection-level multiplier (None = fusion default 6)
-BORE = {"on": False, "n": 0, "sum": (0.0, 0.0), "c": None, "hist": []}   # A1 online boresight (offset form)
+BORE = {"on": False, "obs": [], "slope": None, "hist": [], "out_dir": None}   # A1 online boresight (offset form)
 MEM = {"on": False, "kfs": [], "last_view": None, "last_R": None, "last_out": None, "log": [],
        "schedule": False, "reach": 80.0}   # A7 flight memory
 RENDER_ATT = True              # False: error-model chain, untilted camera (the baseline render); no attitude in the VPS or memory   # OpenVINS bridge (variant ov), SYNTHETIC simulation only
@@ -352,6 +352,35 @@ def _match_rectified(self, q, win):
     return hom
 
 
+def _bore_update(x, est):
+    """A1 online boresight by regression (calibration climb). For each accepted VPS fix the offset fix - estimate is
+    observed at its AGL. Fit offset = slope * AGL + intercept (east and north). The slope is tan(boresight) (the render
+    shifts the view east by AGL * tan(boresight)); the intercept is a position bias and is NOT used as a correction.
+    The history is written to disk after every update (out/boresight_history.jsonl) so a stopped flight keeps it."""
+    import dataclasses
+    if not (BORE["on"] and x.fix is not None and est is not None and x.agl_m is not None):
+        return x
+    if BORE["slope"] is not None:
+        x = dataclasses.replace(x, fix=(x.fix[0] - BORE["slope"] * x.agl_m, x.fix[1], x.fix[2]))
+    BORE["obs"].append((x.agl_m, x.fix[0] - est.east_m, x.fix[1] - est.north_m))
+    n = len(BORE["obs"])
+    if n >= 20:
+        a = np.array([o[0] for o in BORE["obs"]])
+        if a.max() - a.min() >= 100.0:
+            ye = np.array([o[1] for o in BORE["obs"]])
+            A = np.column_stack([a, np.ones_like(a)])
+            (slope, icpt), *_ = np.linalg.lstsq(A, ye, rcond=None)
+            BORE["slope"] = float(slope)
+            rec = {"t_s": x.t_s, "n_fixes": n, "agl_span_m": float(a.max() - a.min()),
+                   "boresight_deg": math.degrees(math.atan(slope)), "intercept_m": float(icpt)}
+            BORE["hist"].append(rec)
+            outd = BORE.get("out_dir")
+            if outd:
+                with open(os.path.join(outd, "boresight_history.jsonl"), "a") as fh:
+                    fh.write(json.dumps(rec) + "\n")
+    return x
+
+
 _orig_tick_mem = None
 
 
@@ -375,7 +404,10 @@ def _tick_with_memory(self, x):
             kf = min(MEM["kfs"], key=lambda k: math.hypot(k.e - est.east_m, k.n - est.north_m))
             if math.hypot(kf.e - est.east_m, kf.n - est.north_m) < MEM["reach"]:
                 res, inl = relative_displacement(kf, img, R, x.agl_m, live.F_PX)
-                if res is not None and inl >= 40:
+                last_t = MEM.setdefault("last_fix", {}).get(kf.idx)
+                if res is not None and inl >= 40 and (last_t is None or t - last_t >= 5.0):
+                    # one memory fix per keyframe per 5 s: repeated matches share the keyframe's error (correlated)
+                    MEM["last_fix"][kf.idx] = t
                     cand = (kf.e + res[0], kf.n + res[1])
                     d = math.hypot(cand[0] - est.east_m, cand[1] - est.north_m)
                     gate = max(30.0, 3.0 * est.sigma_h_m)
@@ -390,18 +422,7 @@ def _tick_with_memory(self, x):
                         # the memory fix is never more certain than its keyframe: sigma = hypot(keyframe sigma, match sigma)
                         fix = (cand[0], cand[1], math.hypot(kf.sigma, 2.0 + 0.01 * math.hypot(res[0], res[1])))
                         x = dataclasses.replace(x, fix=fix)
-    if BORE["on"] and x.fix is not None and est is not None and x.agl_m is not None:
-        # A1 online boresight (offset form): the VPS fix minus the estimate is the boresight shift at this AGL.
-        # The mean over accepted fixes is the shift c; the boresight is atan(c / AGL). Applied to later fixes.
-        if BORE["c"] is not None:
-            x = dataclasses.replace(x, fix=(x.fix[0] - BORE["c"][0], x.fix[1] - BORE["c"][1], x.fix[2]))
-        BORE["n"] += 1
-        BORE["sum"] = (BORE["sum"][0] + (x.fix[0] - est.east_m), BORE["sum"][1] + (x.fix[1] - est.north_m))
-        if BORE["n"] >= 3:
-            c = (BORE["sum"][0] / BORE["n"], BORE["sum"][1] / BORE["n"])
-            BORE["c"] = c
-            BORE["hist"].append({"t_s": t, "n_fixes": BORE["n"], "agl": x.agl_m,
-                                 "bore_deg": math.degrees(math.atan2(c[0], x.agl_m)), "c_e": c[0], "c_n": c[1]})
+    x = _bore_update(x, est)
     out = _orig_tick_mem(self, x)
     MEM["last_out"] = out
     return out
@@ -409,18 +430,8 @@ def _tick_with_memory(self, x):
 
 def _tick_boresight_only(self, x):
     """Pipeline tick with only the A1 boresight estimator (memory off)."""
-    import dataclasses
     est = MEM["last_out"]
-    if BORE["on"] and x.fix is not None and est is not None and x.agl_m is not None:
-        if BORE["c"] is not None:
-            x = dataclasses.replace(x, fix=(x.fix[0] - BORE["c"][0], x.fix[1] - BORE["c"][1], x.fix[2]))
-        BORE["n"] += 1
-        BORE["sum"] = (BORE["sum"][0] + (x.fix[0] - est.east_m), BORE["sum"][1] + (x.fix[1] - est.north_m))
-        if BORE["n"] >= 3:
-            c = (BORE["sum"][0] / BORE["n"], BORE["sum"][1] / BORE["n"])
-            BORE["c"] = c
-            BORE["hist"].append({"t_s": x.t_s, "n_fixes": BORE["n"], "agl": x.agl_m,
-                                 "bore_deg": math.degrees(math.atan2(c[0], x.agl_m)), "c_e": c[0], "c_n": c[1]})
+    x = _bore_update(x, est)
     out = _orig_tick_mem(self, x)
     MEM["last_out"] = out
     return out
@@ -498,6 +509,7 @@ def main():
         del sys.argv[k:k + 2]
     if "--boresight-online" in sys.argv:
         BORE["on"] = True
+        BORE["out_dir"] = sys.argv[sys.argv.index("--out") + 1]
         sys.argv.remove("--boresight-online")
         from sim.v2.pipeline import Pipeline as _PLB
         if _orig_tick_mem is None:
@@ -605,7 +617,7 @@ def main():
             r["boresight_online"] = BORE["on"]
             if BORE["on"]:
                 r["boresight_hist"] = BORE["hist"]
-                r["boresight_final_deg"] = BORE["hist"][-1]["bore_deg"] if BORE["hist"] else None
+                r["boresight_final_deg"] = BORE["hist"][-1]["boresight_deg"] if BORE["hist"] else None
             if MEM["on"]:
                 r["memory"] = {"keyframes": len(MEM["kfs"]), "decisions": len(MEM["log"]),
                                "accepted": sum(1 for m in MEM["log"] if m["accepted"])}

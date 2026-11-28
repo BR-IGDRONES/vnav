@@ -441,3 +441,17 @@ f_px = focal length / pixel pitch. The AR0234 pitch of 3.0 um is UNVERIFIED in t
 | 25 mm (AR0234, UNVERIFIED) | 8333 | ~150 - 4 167 (inferred rule) | ~3 000 - 83 333 (inferred rule) |
 
 The AR0234 rows use the inferred lower-bound rule and the unverified pitch. Neither is a flight claim. The live.py PROFILES use the same pitch, so its AR0234 bands must not be used until the datasheet value is verified.
+
+## FINAL 3,300 m run on the shared footprint window (`b_alt3300_shared_window_s7`, merged `origin/v2` f91245c)
+
+Setup: Sentinel-2 real satellite imagery world, simulated flight; cruise 3300 m; VPS band 3000-9300 m; error-model VIO; seed 7. The window is now the shared footprint function in `sim/v2/live.py` (`map_window_half_m`, no 400 m cap; grep confirms). Overrides: climb rate only (`WP_SPD_UP` 500). The verdict log is observation only. Labels: real satellite imagery world, simulated flight; SITL 4.7.3; not a flight result. Raw: `docs/evidence/algo_b_alt3300_shared_window.json`.
+
+**Do VPS fixes now reach the estimate? Yes.** 346 of 383 attempts were accepted and entered the estimate (verdicts: 346 NONE, 37 NO_MATCH).
+
+Truth-based readings: harness passed False (no disarm within the limit); **error max vs truth 21.8 m**; **accepted-fix error median 20.1 m (range 14.4-23.4 m)**; true route deviation max 68.5 m; **346 of 346 accepted fixes more than 5 m from truth** (wrong at 5 m, about two-thirds of the way to the 20 m two-pixel threshold); GPS_INPUT coverage 0.77; ladder L0-L3; one EKF failsafe.
+
+**Integrity readings:**
+- The alert rule works: 0 of 7 245 ticks with protection level above the 50 m alert limit sent GPS_INPUT.
+- **The protection level under-states the error:** on 7 089 of 24 009 GPS-sent ticks (30 %) the true error exceeded the protection level (median PL 6.2 m while GPS was sent; error about 20 m). The ~20 m systematic offset in the accepted fixes is not in the protection level. That is the finding for Session 1 and the integrity work: the PL has to include the systematic fix error (boresight and map-resolution residual at 3.3 km on a 10 m/px map), not only the matcher's scatter.
+
+**Summary:** the chain now works end to end (fixes accepted, entered, GPS sent with integrity gating), and the estimate stays within 22 m of truth. The accepted fixes are not wrong by a matcher error; they carry a systematic ~20 m offset that the protection level does not cover, so the claim "protection level bounds the error" is false at this altitude.

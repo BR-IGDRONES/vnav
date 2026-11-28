@@ -196,3 +196,26 @@ Gaps (open, recorded):
 - **No wrong-place negatives for the retrieval path** yet (the re-rank could accept a look-alike tile). Needed before any claim about false accepts.
 - **DINOv2 is not exported to ONNX** yet; the descriptor runs in torch here. The runtime path needs an ONNX graph and a parity check.
 - The database is small (a 500 m by 400 m world, 221 positions). Scaling to the 6 km band needs a much larger pyramid; not tested.
+
+## Stage C (v2 baseline), runs so far
+
+Code path for every run below: **the unmodified reference harness `sim/v2/live.py`**, launched by `tools/bench/run_live_b.py` on Session 3's SITL lane (ArduPilot instance 8, TCP 5840, unit `vnav-b-sitl-<stamp>`). The lane guard (`tools/bench/lane_guard.py`) runs before every SITL launch and every connect. The boresight correction that was missing from Session 1's `services/vps` entry point is **not in this path**: live.py renders and matches with its own code (boresight 1.5 deg in the render, calibrated mode as in the reference). Metrics: `tools/bench/stagec_metrics.py`. Commit for all runs: `d2e367d` (code identical to `2edf9c9`; the later commit is docs only). Labels: SITL 4.7.3, SYNTHETIC world (500 x 400 m), HONEST SIMULATION, not a flight result.
+
+| Run | VIO mode | Result | Error median / p95 / max (m) | Coverage | VPS accepted (of attempts) | Wrong fixes > 5 m | PL violations | Ladder levels | EKF failsafes | Evidence |
+|---|---|---|---|---|---|---|---|---|---|---|
+| nominal, 160 m cruise, seed 7 | error model | pass | 0.75 / 1.71 / 2.08 | 1.00 | 201 (201) | 0 | 0 | L0-L3 | 0 | `algo_b_stagec_baseline_nominal.json` |
+| nominal, 160 m cruise, seed 7 | **image VIO** | pass | 1.16 / **6.12 / 6.41** | 1.00 | 201 (201) | 0 | 0 | L0-L3 | 0 | same file |
+| failsafe: GPS_INPUT stops at 164 s (60 s into the route) | error model | pass | 0.56 / 0.86 / 1.10 (whole flight) | 1.00 before stop | 79 (79) | 0 | 0 | L0-L3 | 1 | `algo_b_stagec_failsafe_model.json` |
+| nominal, haze (0.6 contrast, level 200) | image VIO | pass | 1.18 / 6.22 / 6.54 | 1.00 | 201 (201) | 0 | 0 | L0-L3 | 0 | `algo_b_stagec_haze_image.json` |
+| nominal, **250 m cruise** | error model | **FAILED** (no pass): takeoff did not reach cruise, max AGL 214 m; SITL answered NAV_TAKEOFF with result 4 (FAILED) five times | n/a | n/a | n/a | n/a | n/a | n/a | n/a | `sitl_work/b_cruise250_model_s7` (not diagnosed; criterion not relaxed) |
+
+Notes on these numbers:
+- **Image-VIO tail:** the image-VIO baseline is worse in the tail (p95 6.1 m) than the error model (1.7 m). Haze does not move it (6.2 m). The image path, not haze, is the limit here.
+- **Failsafe:** the stream stop at 164.2 s was followed by the EKF failsafe LAND at 172.2 s (8.0 s later). The ladder reached L3 during the outage. The descent from 160 m took about 128 s, so the disarm came at 301 s, right after touchdown. The failsafe error figures include the outage, so they are not a pre-stop accuracy.
+- **250 m band:** the failure is recorded as is. SITL did not accept NAV_TAKEOFF at 250 m (result FAILED), and the cause is not diagnosed. Per the time-box it is a diagnosed-problem item, not a relaxed pass.
+
+**Not run (each needs work before it can be run honestly):**
+- **Look-alike map (N-2), short-loss recovery (N-3), outbound with GPS then return without (C2):** `live.py` has no option for these. They need the world or the route logic to change, which is in the reference harness and cannot be edited here.
+- **Altitude bands 1 km, 3 km, 6 km (C1):** the synthetic world is 500 x 400 m and the 2.8 mm VPS band is 146-467 m. A 1-6 km flight needs a larger world with matching texture scale. Not built.
+- **F1-F22 fault injection (C3):** only the GPS_INPUT stop (failsafe mode) is covered, which is one row (the EKF-failsafe LAND path). The other rows need fault injection that the reference harness does not expose.
+- **A9 (auto-calibration from wrong intrinsics):** not started.

@@ -110,4 +110,6 @@ class VpsBody(Service):
             return Health.OFF, self.last_reason
         if self.map_id is None or self.prior is None or self.last_reason == "NO_INPUT":
             return Health.DEGRADED, "NO_INPUT"
-        return Health.OK, "NONE" if self.last_reason == "NONE" else self.last_reason
+        if self.last_reason == "NONE":
+            return Health.OK, "NONE"
+        return Health.DEGRADED, self.last_reason       # OK never carries a reason (health.Status)

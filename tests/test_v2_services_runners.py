@@ -313,6 +313,20 @@ class TestVps(unittest.TestCase):
         self.assertEqual(b.assess(), (Health.DEGRADED, "NO_INPUT"))
         b.teardown()
 
+    def test_a_rejected_fix_is_degraded_with_its_reason_never_ok(self):
+        from services.common.health import Status
+        b = VpsBody(self.name, (8, 8, 1), matcher=lambda img, e, n, s, agl: None)
+        bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
+                       {"type": "SimState", "agl_m": 300.0, "grazing_deg": 60.0},
+                       {"type": "MapState", "ok": True, "package_id": "p"}, self.frame_msg()])
+        b.attach(bus)
+        b.setup()
+        b.step(time.monotonic_ns())
+        health, reason = b.assess()
+        self.assertEqual((health, reason), (Health.DEGRADED, "NO_MATCH"))
+        Status("vps", health, reason)                  # must construct: OK with a reason would raise
+        b.teardown()
+
     def test_outside_band_is_off_and_no_frame_is_matched(self):
         calls = []
         b = VpsBody(self.name, (8, 8, 1), matcher=lambda *a: calls.append(a))

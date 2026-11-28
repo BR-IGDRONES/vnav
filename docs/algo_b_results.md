@@ -149,3 +149,27 @@ The choice waits for the real-imagery test (A3.5) and the Jetson TensorRT FP16 t
 - Weights: kornia's `pretrained="outdoor"` loads the original zju3dv outdoor checkpoint from the mirror `cmp.felk.cvut.cz/~mishkdmy/models/loftr_outdoor.ckpt` (44.2 MB). The licence register (Apache-2.0 code, outdoor weights covered by the repo licence per the operator rule of 27 Nov 2026, not stated in the source) applies. Weight status stays PARTIAL.
 - The model runs in torch (random input: 58 coarse matches, 1.3 s on the export venv CPU).
 - **Export: not completed.** The backbone exports to ONNX (opset 17, probe only, not kept). The coarse transformer, coarse matching and fine refinement use data-dependent selection (thresholded `nonzero`, gathers of per-match windows). A fixed-K rewrite of those steps is needed, and it is more than the 45-minute time-box. Recorded as open. Not part of the comparison; LoFTR is the low-rate backup, so this does not block the main choice.
+
+## A4. Retrieval for startup and recovery (DINOv2 + SIFT re-rank), synthetic only
+
+Code: `tools/matchers/retrieval/retrieval_eval.py` (export venv, torch for DINOv2). Raw: `docs/evidence/algo_b_a4_retrieval.json`.
+Model: DINOv2 ViT-S/14 (`dinov2_vits14`, torch hub), **Apache-2.0 main model, VERIFIED** in docs/licences.md section 2; the CC-BY-4.0 sidebar item is not used.
+Labels: **SYNTHETIC world, HONEST SIMULATION, VPS machine (CPU)**, retrieval plus re-rank, not a flight result.
+
+Pipeline: map pyramid of 86 m tiles on a 25 m grid (221 positions) at three resolution levels (0.5, 1, 2 m/px), 663 tiles, each resized to 224 px and embedded (CLS, L2-normalised). Query: centre 86 m of the rendered view at map resolution. Top-10 candidates by cosine similarity, one per grid cell. Re-rank: SIFT against the 278 m map window around each candidate; the candidate with the most inliers that passes the VPS gate (>= 25) gives the fix.
+
+| Scenario | Query AGL | Top-1 recall (within 25 m) | Top-10 recall | Accepted after re-rank | Error median / p95 (m) | Wrong fixes | Time median per query (ms, VPS CPU) |
+|---|---|---|---|---|---|---|---|
+| lost start (no prior) | 300 m | 0.50 | 0.80 | 20/20 | 0.302 / 0.308 | 0 | 2226 |
+| recovery (band change, no prior used) | 400 m | 0.40 | 0.90 | 20/20 | 0.182 / 0.186 | 0 | 3823 |
+
+Read the recovery row with its label: retrieval does not use the prior, so the two scenarios differ only in query scale (300 and 400 m AGL). A recovery test with a wrong prior and a flight-memory fallback is not done.
+
+What this shows:
+- Retrieval alone is not enough to place the aircraft at the top-1 candidate (40-50 %). The SIFT re-rank over the top 10 recovers every query on this set, with zero wrong fixes on correct pairs.
+- The re-rank cost dominates the time: about 2-4 s per query on the VPS CPU, which is too slow for a continuous loop. It is a startup and recovery path only.
+
+Gaps (open, recorded):
+- **No wrong-place negatives for the retrieval path** yet (the re-rank could accept a look-alike tile). Needed before any claim about false accepts.
+- **DINOv2 is not exported to ONNX** yet; the descriptor runs in torch here. The runtime path needs an ONNX graph and a parity check.
+- The database is small (a 500 m by 400 m world, 221 positions). Scaling to the 6 km band needs a much larger pyramid; not tested.

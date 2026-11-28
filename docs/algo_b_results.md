@@ -501,3 +501,7 @@ Label: **budget model, before the pixel-centre fix** (Session 1's uncertainty bu
 - Truth readings: error max 20.4 m; true route deviation max 174.4 m; ladder L0-L3; one EKF failsafe; harness passed False (no disarm within the limit).
 
 Reading: the budget closes the protection-level gap (zero violations), which the integrity rule needs. It does not remove the bias, so accepted fixes remain 20 m off until the pixel-centre fix. Availability is now limited by the protection level, not by the matcher.
+
+### Correction to the decomposition (Session 1's pixel-centre probe, `docs/open_items.md` section J)
+
+The decomposition above attributed the 5 m east term to a half-pixel convention bias. Session 1's probe (`sim/v2/conv_probe.py`, known truth, zero boresight error) shows: at 3,300 m the mean error is still +3.6 m east and +2.0 m north with the harness's own match and conversion. The two candidate convention corrections cancel each other, so the matcher's index-to-metre conversion is self-consistent. **The half-pixel attribution is therefore not supported.** The residual 3-5 m east is unexplained; the simulator's render convention is the next suspect (not tested). The half-pixel term stays in the bias allowance as a conservative budget entry.

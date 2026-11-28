@@ -92,7 +92,7 @@ def check(rows, open_ids):
             problems.append(f"{r['id']}: {err}")
     fm = failure_ids(HAZ)
     req_text = open(REQ, encoding="utf-8").read()
-    for i in range(1, 25):
+    for i in range(1, 26):
         fid = f"F{i}"
         if fid not in fm:
             problems.append(f"{fid}: no FMEA row in docs/hazard_analysis.md")

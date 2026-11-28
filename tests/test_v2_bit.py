@@ -163,7 +163,7 @@ if __name__ == "__main__":
 
 
 class TestCameraFrozenBit(unittest.TestCase):
-    """SR-12: a frozen camera is a named no-go, and a missing measurement is NO_INPUT (never a pass)."""
+    """SR-41: a frozen camera is a named no-go, and a missing measurement is NO_INPUT (never a pass)."""
 
     def _ctx(self, frozen):
         from services.supervisor.bit import run_bit  # noqa: F401

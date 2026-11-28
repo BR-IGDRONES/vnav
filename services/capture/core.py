@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
-# CAMERA_FROZEN (SR-12, F23): a frozen camera repeats its content. Real sensor noise makes consecutive frames differ, so a
+# CAMERA_FROZEN (SR-41, F23): a frozen camera repeats its content. Real sensor noise makes consecutive frames differ, so a
 # run of near-identical frames is a camera fault, whatever the vehicle is doing (a hover is not a frozen image either).
 FROZEN_WINDOW = 5                 # consecutive near-identical frames before the camera is declared frozen (target)
 FROZEN_MAX_MEAN_DIFF = 1.0        # mean absolute grey difference between consecutive frames at or below this is "same" (target)

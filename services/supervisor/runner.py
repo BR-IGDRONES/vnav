@@ -1,6 +1,6 @@
 """supervisor as a service process (v2, S3). Builds the pre-flight BIT inputs from the bus and from the platform, runs the
 BIT once a second (services/supervisor/bit.py: one named check per P2 item) and publishes BitState {go, failed[]} for the
-ground station and the browser view. It never stops a service itself (SR-12): systemd restarts crashed units, and the
+ground station and the browser view. It never stops a service itself (SR-41): systemd restarts crashed units, and the
 ArduPilot failsafes are untouched.
 
 Platform profile (D-028). Values the VPS cannot measure are DECLARED in the profile and labelled as such in every report:

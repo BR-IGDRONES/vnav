@@ -1,4 +1,4 @@
-"""CAMERA_FROZEN (SR-12, F23; Session 3's camera-stall finding, 28 Nov 2026). A frozen camera repeats its content. VIO that
+"""CAMERA_FROZEN (SR-41, F23; Session 3's camera-stall finding, 28 Nov 2026). A frozen camera repeats its content. VIO that
 reads repeated frames as zero motion reports a valid stationary vehicle while the vehicle moves. A frozen frame must be
 unusable with reason CAMERA_FROZEN (so VIO reports not OK), and the BIT must name it. Real sensor noise makes frames differ."""
 import os, sys, time, unittest

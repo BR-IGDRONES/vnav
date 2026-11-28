@@ -219,3 +219,14 @@ calibrated on the Jetson camera (OV9281 and AR0234). Known limit: the check tell
 consecutive frames differ. A camera with no noise (a synthetic or processed feed) would look frozen while the vehicle hovers.
 Real sensors have noise; the simulator adds it. Calibrate the threshold on the Jetson camera.
 
+## 11. Truth-based criteria and the protection-level bound (28 Nov 2026)
+**Truth criteria (SR-42).** Pass criteria include: C1 max estimate error vs truth 25 m; C2 max route deviation 25 m; C3 zero
+protection-level violations. Labelled SIMULATION ONLY. Code: `sim/v2/truth_criteria.py`. Used by `sim/v2/live.py` and the split
+director (truth from the simulator bridge, `truth.jsonl`).
+
+**Protection level bounds the error (SR-43, F25).** Session 2's A+B flight showed a self-consistent wrong position: the estimate
+was 1,119 m from truth, the protection level was above 50 m on most breach ticks, and on 2,039 published ticks the error was
+above the protection level. v2 stops GPS_INPUT above the 50 m alert limit (SR-07); the algo-a branch had no such rule.
+Open: the protection level is not yet shown to bound the error in any v2 flight with a real fault; the v2 reference runs show zero
+violations on nominal flights only.
+

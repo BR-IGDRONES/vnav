@@ -1,6 +1,6 @@
 """Supervisor core (v2): pre-flight built-in test (P2, no-go on any failure), in-flight built-in test
 feeding the health ladder (P3), watchdog tracking, load shedding (order: VPS rate, then recording,
-never the fast path), and the Run-Time Assurance monitor (SR-12, ArduPilot failsafes untouched).
+never the fast path), and the Run-Time Assurance monitor (SR-41, ArduPilot failsafes untouched).
 Pure logic. Thresholds are TARGETS.
 """
 from __future__ import annotations

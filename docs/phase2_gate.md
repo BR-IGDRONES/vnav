@@ -328,3 +328,55 @@ Open items that keep Stage B from a full pass (recorded, not hidden):
 Merges: algo-b merged into v2 as optional components (SIFT stays the default; post-merge nominal identical). algo-a is NOT merged:
 it has not reported any algorithm as KEPT, and its pipeline change is to be reviewed at that point. Stage E: not started; it
 waits for the algorithm branches to report KEPT and for the open items above. No tag (v2.0-rc1 requires every gate to pass).
+
+## Update 14 (28 Nov 2026): truth-based pass criteria; every recorded PASS re-checked
+
+**Why.** Session 2's A+B flight (`optAB_s7`) was reported PASS by the harness: zero EKF failsafes, route index 999, landed, disarmed.
+Measured from the simulator truth, the vehicle was 724 m off route and the estimate 1,119 m wrong. The EKF followed our own
+wrong GPS_INPUT, so it raised nothing. No pass criterion compared the estimate with the truth. Every pass criterion before
+today was a flight event.
+
+**Criteria now on v2** (`sim/v2/truth_criteria.py`; used by `sim/v2/live.py` and `sim/v2/split/director.py`; simulation only):
+| Criterion | Limit | Why this value |
+|---|---|---|
+| C1 max horizontal estimate error vs truth, airborne ticks (AGL above 1 m) | 25 m | The reference runs measure 1.0 to 6.6 m. 25 m is about 5 map pixels at 5 m, and far below the 1,119 m failure. |
+| C2 max true deviation from the route (truth to route polyline), airborne ticks | 25 m | The reference runs measure 1.0 to 6.8 m; the route legs are 200 m and 300 m. The Session 2 failure was 724 m. |
+| C3 protection-level violations: published ticks where the error is larger than the protection level | 0 | The protection level must bound the error. Any violation is an integrity failure (SR-43). |
+Reported but not criteria: published ticks with error above the 50 m alert limit.
+Failsafe runs: the criteria apply up to the injected stream stop; the error after the stop (coasting by design) is reported separately.
+Split runs: the truth comes from `truth.jsonl` (written by the simulator bridge only, `VNAV_TRUTH_FILE`; not on any bus). A missing
+truth file or recording is a FAIL.
+
+**Re-evaluation of every recorded PASS** (from the saved records; `inputs_outputs.jsonl` for live runs):
+| Run | Recorded | Truth criteria (C1 / C2 / C3) | Result |
+|---|---|---|---|
+| optAB_s7 (Session 2, A+B) | PASS (harness) | 1,119 m / 724 m / 2,039 violations | **FAIL** |
+| f27 (failsafe) | PASS (old rule) | 1.3 m / 78.1 m / 0 (to stop at 161.7 s); disarm at 220 s, LAND at 301.5 s | **FAIL** (route deviation; disarm before touchdown) |
+| f36 (failsafe, stop 166.2 s) | PASS | 1.0 / 1.1 / 0 | PASS |
+| d25_f7 (failsafe, stop 166.2 s) | PASS | 1.0 / 1.0 / 0 | PASS |
+| gate_failsafe (failsafe, stop 161.9 s) | PASS | 4.0 / 7.3 / 0 | PASS |
+| baseline_nominal_s7, baseline_image_nominal_s7, b_base_image_s7, b_base_model_s7, b_camstall_image_s7, b_cruise250_wp500_model_s7, b_dup45_model_s7, b_dup60_160_model_s7, b_fs_model_s7, b_haze_image_s7, b_periodic50_model_s7, b_vpsblock40_model_s7 | PASS | all C1 2.0 to 6.6 m, C2 1.0 to 6.8 m, C3 0 | PASS |
+| d25_n7, d25_n8, n35, n37, n38, ref-defaults-s7 | PASS | 1.9 to 2.1 m / 5.1 to 5.3 m / 0 | PASS |
+| gate_nominal4, gate_nominal5 | "PASS" in the file | no route completion recorded (route index empty); early diagnostic runs (decisions.md) | **not a gate record**; the old flag is void |
+| Stage B split PASSes: gate-nominal-s7, gate-nominal-s8, gate2-nominal-s7, gate3-nominal-s7-postmerge, gate4-nominal-s7-nearground, gate-failsafe-s7, gate-fault-vps, gate-fault-flightmem, gate-fault-recorder, gate-fault-fusion, split-s1k, split-s1l, split-s1x-s2a to s2j, split-s1x-s3a, s3b | PASS (flight events) | **no truth record** (the truth file did not exist before today) | **UNVERIFIED against truth; re-run needed** |
+
+**Stage status after this check:** Stage A reference PASSes stand on the truth criteria, except f27 and optAB_s7 which FAIL. Stage B
+PASSes that rest on flight events only are downgraded to UNVERIFIED against truth until the split flights are re-run with the
+truth file. Nothing in Stage B is withdrawn as wrong; nothing is verified against truth yet either.
+
+**Item 3: why the protection-level rule did not stop the stream on Session 2's flight.**
+- The alert-limit rule (protection level above 50 m sends no GPS_INPUT, SR-07) is in v2 (`services/fc_bridge/core.py`,
+  `gps_input_fields`, added 28 Nov). Session 2's branch `algo-a` (commit ae6af06) has `gps_input_fields(f, t_usec, unix_s, hz)`
+  with no alert-limit check. The branch is not in v2's history. So the rule could not act on that flight.
+- The protection level did rise: on the 2,831 published ticks with error above 50 m, the protection level was above 50 m on
+  2,794 of them (median 1,054 m). It did not stay below 50 m.
+- But the protection level did not bound the error: on 2,039 of 4,599 published ticks the error was larger than the protection
+  level (the minimum protection level on the breach ticks was 26 m).
+- Recorded as **integrity failure for A2** (F25, SR-43): the protection level is not a bound on this branch, and the stream was
+  not stopped. The fix on v2 (the 50 m rule) is not a fix for the protection level, which is a separate open item for A2.
+
+**Measured on this machine:** `sim/v2/truth_criteria.py` reproduces Session 2's numbers exactly (max error 1,119.16 m, route
+deviation 723.73 m). `tests/test_v2_truth_criteria.py`: 9 tests, including the Session 2 flight failing with its own numbers.
+
+**Open:** rerun the Stage B split flights with the truth file (one flight at a time); the freeze flight (SR-41); the 3 km
+Sentinel-2 flight (in progress).

@@ -54,7 +54,7 @@ class CaptureBody(Service):
                              health="DEGRADED", reason=r.status)
                 continue
             if self.frozen.feed(r.image):
-                # SR-12: a frozen camera is never forwarded as usable (VIO would read the repeated frames as zero motion)
+                # SR-41: a frozen camera is never forwarded as usable (VIO would read the repeated frames as zero motion)
                 self.last_verdict = (False, "DEGRADED", "CAMERA_FROZEN")
                 self.publish("FrameReady", {"usable": False, "cam_seq": r.seq, "gap": 0},
                              health="DEGRADED", reason="CAMERA_FROZEN")

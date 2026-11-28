@@ -21,7 +21,7 @@ BORESIGHT_DEG = 1.5   # honest simulation (the reference's default)
 class SimCameraBody(Service):
     name = "camera"
     subscribes: list = ["sim"]
-    # CAMERA_FROZEN fault (SR-12): between freeze_from_s and freeze_until_s (simulated time) the camera keeps sequencing
+    # CAMERA_FROZEN fault (SR-41): between freeze_from_s and freeze_until_s (simulated time) the camera keeps sequencing
     # and time-stamping frames but repeats the last view. Only used by the freeze fault; None = never (the default).
     freeze_from_s: float | None = None
     freeze_until_s: float | None = None

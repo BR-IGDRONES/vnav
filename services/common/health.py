@@ -27,7 +27,7 @@ REASONS = {
     "ENVELOPE": "outside the camera profile envelope",
     "FEATURES_LOW": "too few tracked features",
     "BLUR": "image too blurred for matching",
-    "CAMERA_FROZEN": "camera repeats its content (frozen image); never zero motion (SR-12)",
+    "CAMERA_FROZEN": "camera repeats its content (frozen image); never zero motion (SR-41)",
     "SATURATED": "sensor value at its saturation limit",
     "RATE_LOW": "sensor rate below its minimum",
     "NO_MATCH": "no accepted match",

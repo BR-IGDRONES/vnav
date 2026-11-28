@@ -202,6 +202,8 @@ def main() -> int:
             units.append(unit)
             # the signing fault affects the companion only: the simulator and the ground station keep the correct key
             unit_env = dict(env) if suffix == "fcbridge" else {**env, "VNAV_KEY_FILE": KEY_FILE}
+            if suffix == "simbridge":                          # truth for the truth-based criteria (simulation only)
+                unit_env["VNAV_TRUTH_FILE"] = os.path.join(a.out, "truth.jsonl")
             if a.fault == "freeze" and suffix == "simcam":     # CAMERA_FROZEN fault: the camera repeats its content
                 unit_env.update({"VNAV_CAM_FREEZE_FROM_S": str(a.freeze_from_s), "VNAV_CAM_FREEZE_UNTIL_S": str(a.freeze_until_s)})
             systemd_run(unit, [PY, "-m", module], unit_env, ROOT)

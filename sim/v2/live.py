@@ -43,6 +43,7 @@ from services.vps.backends import SiftBackend, geometry_from_homography  # noqa:
 from services.vps.core import MatchResult, VpsParams, verify  # noqa: E402
 from sim.v2.pipeline import Input, Pipeline  # noqa: E402
 from sim.v2.vio_model import VioErrorModel  # noqa: E402
+from sim.v2.truth_criteria import evaluate, rows_from_live  # noqa: E402
 from sim.v2.world import World, render_view, route_points  # noqa: E402
 from vnav_core.frames import LocalENU  # noqa: E402
 
@@ -466,13 +467,24 @@ def main():
                        "gps_input_sent": sender.sent, "vps_attempts": fixes_try, "vps_accepted": fixes_ok,
                        "max_agl_m": round(max_agl, 2), "land_mode_sim_s": t_land, "disarm_sim_s": t_disarm,
                        "flight_messages": link.msgs[-60:]})
+        # truth-based criteria (Session 2's finding): the estimate is compared with the simulator's truth, and the
+        # protection level must bound the error. Failsafe runs: the criteria apply up to the injected stream stop
+        # (after it the estimate coasts by design); the error after the stop is reported separately.
+        rec.flush()
+        rows = rows_from_live(rec_path)
         if a.mode == "nominal":
+            result["truth"] = evaluate(rows)
             result["passed"] = bool(t_land is not None and t_disarm is not None and route_idx >= len(route_pts) - 1
                                     and max_agl >= 0.9 * a.cruise_agl and t_disarm > t_land
-                                    and result.get("ekf_failsafe_messages", 1) == 0)
+                                    and result.get("ekf_failsafe_messages", 1) == 0
+                                    and result["truth"]["truth_passed"])
         else:
+            pre = [r for r in rows if t_stop is None or r["t_s"] < t_stop]
+            post = [r for r in rows if t_stop is not None and r["t_s"] >= t_stop]
+            result["truth"] = evaluate(pre)
+            result["truth_after_stop_max_err_m"] = evaluate(post)["max_err_m"] if post else None
             result["passed"] = bool(t_stop is not None and t_disarm is not None and t_disarm > t_stop
-                                    and max_agl >= 0.9 * a.cruise_agl)
+                                    and max_agl >= 0.9 * a.cruise_agl and result["truth"]["truth_passed"])
     except Exception as ex:  # noqa: BLE001
         result["error"] = repr(ex)
         result["passed"] = False

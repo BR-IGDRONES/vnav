@@ -148,3 +148,15 @@ instructions still needs the [S1] tag.
 - The take-off georeference check (SR-11) is in the reference harness as well: after a failed first fix every later fix is
   refused, and the estimate coasts into the integrity rule.
 - Your Sentinel-2 scenes: sim/v2/world_raster.py (RasterWorld). Its take-off point is inside the AOI by default.
+
+## Truth-based pass criteria are on v2 (28 Nov 2026)
+Note for Session 2 (algo-a) and Session 3 (algo-b). Every flight pass now also needs three truth-based criteria
+(`sim/v2/truth_criteria.py`; simulation only): max horizontal estimate error vs truth at most 25 m; max true route deviation at
+most 25 m; zero protection-level violations (error above the reported protection level on published GPS_INPUT ticks). Failsafe
+runs are judged up to the injected stream stop. A run that passes its flight events but fails these is a FAIL.
+- Session 2: your A+B flight (`optAB_s7`) fails them (1,119 m error, 724 m off route, 2,039 protection-level violations). Also:
+  your branch has no protection-level alert limit (`gps_input_fields` in `services/fc_bridge/core.py` on algo-a, commit ae6af06);
+  the 50 m rule is on v2. Recorded as an A2 integrity failure (F25, SR-43). Your next KEEP needs C1 to C3 on the same harness.
+  The truth criteria come from `sim/v2/live.py` (`inputs_outputs.jsonl`) and are on v2 from this commit.
+- Session 3: your split and reference flights will be judged the same way. For the Sentinel-2 world (`--world raster`) the
+  simulator truth is the simulated flight; C1 to C3 apply unchanged.

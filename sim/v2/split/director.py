@@ -176,6 +176,15 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     res["max_agl_m"] = round(max_agl, 2)
     res["ekf_failsafe_messages"] = sum(1 for _t, x in texts if "EKF Failsafe" in x and "Cleared" not in x)
     res["statustext"] = texts[-40:]
+    # truth-based criteria (Session 2's finding): estimate vs simulator truth, route deviation, protection-level bound.
+    # Failsafe runs: up to the injected stream stop. A missing truth file or recording counts as a FAIL (never a pass).
+    stop_s = res.get("stream_stop_s") if (gps_stop_flag and stop_after_s is not None) else None
+    try:
+        from sim.v2.truth_criteria import evaluate, rows_from_split
+        rows = [r for r in rows_from_split(out) if stop_s is None or r["t_s"] < stop_s]
+        res["truth"] = evaluate(rows)
+    except Exception as ex:  # noqa: BLE001
+        res["truth"] = {"truth_passed": False, "error": repr(ex)}
     if gps_stop_flag and stop_after_s is not None:
         # failsafe gate (same strict rule as the reference): LAND within ~8 s of the stream stop, disarm after landing on
         # the ground; the EKF failsafe message is expected in this mode, so it is not a failure here
@@ -183,10 +192,12 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
         res["land_latency_after_stop_s"] = land_latency
         # disarm after touchdown: after the AUTOPILOT's LAND (the failsafe event), not after the director's route-end command
         res["passed"] = bool(land_latency is not None and 0 < land_latency <= 8.5 and t_disarm is not None
-                             and t_fc_land is not None and t_disarm > t_fc_land and max_agl >= 0.9 * cruise_agl)
+                             and t_fc_land is not None and t_disarm > t_fc_land and max_agl >= 0.9 * cruise_agl
+                             and res["truth"].get("truth_passed") is True)
     else:
         res["passed"] = bool(t_land is not None and t_disarm is not None and t_disarm > t_land
-                             and max_agl >= 0.9 * cruise_agl and res["ekf_failsafe_messages"] == 0)
+                             and max_agl >= 0.9 * cruise_agl and res["ekf_failsafe_messages"] == 0
+                             and res["truth"].get("truth_passed") is True)
     return res
 
 

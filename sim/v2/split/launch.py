@@ -23,19 +23,19 @@ KEY_FILE = "/srv/victim/keys/sitl_test.key"
 
 # stage -> ordered process list: (unit suffix, module)
 STAGES = {
-    "s3": [("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
+    "s3": [("recorder", "services.recorder"), ("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
            ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
            ("simimu", "sim.v2.split.sim_imu"), ("map", "services.map"), ("capture", "services.capture"),
            ("vio", "services.vio"), ("vps", "services.vps"), ("fusion", "services.fusion"),
            ("flight_memory", "services.flight_memory"), ("imu", "services.imu"), ("supervisor", "services.supervisor"),
-           ("gcs", "services.gcs_status"), ("web", "services.web_view"), ("recorder", "services.recorder")],
-    "s2": [("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
+           ("gcs", "services.gcs_status"), ("web", "services.web_view")],
+    "s2": [("recorder", "services.recorder"), ("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
            ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
            ("map", "services.map"), ("capture", "services.capture"), ("vps", "services.vps"),
-           ("fusion", "services.fusion"), ("recorder", "services.recorder")],
-    "s1": [("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
+           ("fusion", "services.fusion")],
+    "s1": [("recorder", "services.recorder"), ("simbridge", "sim.v2.split.sim_bridge"), ("fcbridge", "services.fc_bridge"),
            ("simcam", "sim.v2.split.sim_camera"), ("simvio", "sim.v2.split.sim_vio"),
-           ("fusion", "services.fusion"), ("recorder", "services.recorder")],
+           ("fusion", "services.fusion")],
 }
 
 
@@ -137,7 +137,7 @@ def main() -> int:
            "VNAV_MAP_DIR": "/srv/victim/sitl_work/mappkg-s2",
            "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": "5760", "VNAV_WEB_PORT": "5790",
            "VNAV_GPS_STOP_FLAG": os.path.join(a.out, "gps_stop.flag"), "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
-           "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
+           "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "VNAV_WAIT_RECORDER": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
     sitl_unit = f"vnav-{a.tag}-sitl"
     units = [sitl_unit]
     result = {"tag": a.tag, "stage": a.stage, "seed": a.seed, "cruise_agl_m": a.cruise_agl,

@@ -100,6 +100,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--cruise-agl", type=float, default=40.0)
+    ap.add_argument("--route", choices=["s1", "s2"], default="s1")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     uid = os.getuid()
@@ -137,7 +138,7 @@ def main() -> int:
         time.sleep(8)                                    # subscriptions connect before the flight
         d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", "tcp:127.0.0.1:5763",
                             "--out", os.path.join(a.out, "director.json"), "--cruise-agl", str(a.cruise_agl),
-                            "--key-file", KEY_FILE],
+                            "--key-file", KEY_FILE, "--route", a.route],
                            cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
                            timeout=1500)
         result["director_rc"] = d.returncode

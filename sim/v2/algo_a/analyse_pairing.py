@@ -82,5 +82,38 @@ def main(run):
     print(f"zero ticks: {len(zero)}; of which identical frames: {ident}")
 
 
+def outages(run):
+    """VIO outages in cruise: runs of consecutive ticks with a non-valid status (invalid, or the VIO returned nothing).
+    Duration from the logged tick times; cause from the logged reason of the first tick of the run."""
+    pairs = [json.loads(line) for line in open(f"{run}/pairing.jsonl")]
+    runs = []
+    cur = None
+    for p in pairs:
+        b = p.get("cur")
+        if b is None:
+            continue
+        bad = p["status"] == "invalid"
+        if bad and cur is None:
+            cur = {"t0": b["t"], "t1": b["t"], "cause": p.get("reason"), "n": 1}
+        elif bad:
+            cur["t1"] = b["t"]
+            cur["n"] += 1
+        elif cur is not None:
+            runs.append(cur)
+            cur = None
+    if cur is not None:
+        runs.append(cur)
+    dur = [r["t1"] - r["t0"] for r in runs]
+    causes = {}
+    for r in runs:
+        causes[r["cause"]] = causes.get(r["cause"], 0) + 1
+    print(f"outages in logged ticks: {len(runs)}; duration median {np.median(dur) if dur else 0:.2f} s, "
+          f"max {max(dur) if dur else 0:.2f} s; over 2 s: {sum(d > 2 for d in dur)}, over 4 s: {sum(d > 4 for d in dur)}")
+    print(f"  causes (per outage, first tick): {causes}")
+    return runs
+
+
 if __name__ == "__main__":
     main(sys.argv[1])
+    print("outage analysis:")
+    outages(sys.argv[1])

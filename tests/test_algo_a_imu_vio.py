@@ -226,3 +226,46 @@ def test_chained_reference_cancels_absolute_error_and_frame_fc_noise():
         res = flow_displacement(p, c, AGL, F, 0.0, VioParams(min_features=20))
         assert res.ok, res.reason
         assert abs(res.de_m - dE) < 0.02 and abs(res.dn_m - dN) < 0.02, (res.de_m, res.dn_m)
+
+
+def _pair_frames(tilt_pitch, heading, dE, dN, big):
+    from attitude_render import render_attitude_crop
+    from services.vio.imu_aided import rodrigues
+    Rp = _rot(0.0, tilt_pitch, heading)
+    dR = rodrigues(np.radians([0.0, 0.0, 0.2]) * 0.1)
+    Rc = Rp @ dR
+    prev = render_attitude_crop(big, Rp, F, (400, 640))
+    cur = render_attitude_crop(_shift(big, -dE / M_PER_PX, dN / M_PER_PX), Rc, F, (400, 640))
+    return Rp, dR, prev, cur
+
+
+def test_point_chained_matches_image_chained_at_15_deg_with_noise():
+    """Point-based chained rectification must match the image-based one (and the truth) within 0.02 m at 15 deg tilt,
+    66 deg heading, with the chained FC noise case (absolute 1 deg, frame noise 0.5 deg, gyro exact)."""
+    from services.vio.imu_aided import flow_points_chained, rectify_pair_chained, rodrigues
+    big = _texture(seed=11, h=800, w=1280)
+    rng = np.random.default_rng(7)
+    Rp, dR, prev, cur = _pair_frames(15.0, 66.0, 0.3, -0.2, big)
+    E = rodrigues(np.radians(1.0) * np.array([0.6, 0.8, 0.0]))
+    N = rodrigues(np.radians(0.5) * rng.normal(size=3) / np.sqrt(3))
+    R_prev_fc = Rp @ E @ N
+    pts = flow_points_chained(prev, cur, R_prev_fc, dR, AGL, F, VioParams(min_features=20))
+    assert pts.ok, pts.reason
+    assert abs(pts.de_m - 0.3) < 0.02 and abs(pts.dn_m + 0.2) < 0.02, (pts.de_m, pts.dn_m)
+    a, b = rectify_pair_chained(prev, R_prev_fc, cur, dR, F)
+    img = flow_displacement(a, b, AGL, F, 0.0, VioParams(min_features=20))
+    assert img.ok
+    assert abs(pts.de_m - img.de_m) < 0.02 and abs(pts.dn_m - img.dn_m) < 0.02
+
+
+def test_point_chained_stays_valid_where_the_image_crop_is_lost():
+    """At a steep tilt the image-rectified common crop is lost (NO_VALID_CROP in the flight); the point-based version
+    tracks on the raw frame and must stay valid with the correct displacement."""
+    from services.vio.imu_aided import flow_points_chained, rectify_pair_chained
+    big = _texture(seed=11, h=800, w=1280)
+    Rp, dR, prev, cur = _pair_frames(25.0, 66.0, 0.3, -0.2, big)
+    a, b = rectify_pair_chained(prev, Rp, cur, dR, F)
+    pts = flow_points_chained(prev, cur, Rp, dR, AGL, F, VioParams(min_features=20))
+    assert pts.ok, pts.reason
+    assert abs(pts.de_m - 0.3) < 0.02 and abs(pts.dn_m + 0.2) < 0.02, (pts.de_m, pts.dn_m)
+    assert a is None                      # the image version must lose its crop here (the case under test)

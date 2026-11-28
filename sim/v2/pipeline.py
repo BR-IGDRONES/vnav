@@ -45,7 +45,11 @@ HOLD_S = 2.0          # VIO outage: hold the last valid displacement and velocit
 class Pipeline:
     def __init__(self, params: FusionParams, init_en=(0.0, 0.0), t0: float = 0.0,
                  unix_t0: float = 1.7e9, lat0: float = -35.363261, lon0: float = 149.165230,
-                 boresight_unc_deg: float = 2.0):
+                 boresight_unc_deg: float = 2.0, outage_pause_s: float = 0.0):
+        # outage_pause_s: during a VIO outage no GPS_INPUT is sent for up to this long (the FC dead-reckons on its own
+        # IMU); 0 keeps the legacy behaviour (fixes keep being sent). Longer outages follow the ladder as designed.
+        self.outage_pause_s = float(outage_pause_s)
+        self._lost_since = None
         self.f = Fusion(params, init_en=init_en)
         self.f.t0 = t0
         self.unix_t0 = unix_t0
@@ -101,7 +105,12 @@ class Pipeline:
         return max(-20.0, min(20.0, ve)), max(-20.0, min(20.0, vn))
 
     def tick(self, x: Input) -> Output:
-        if x.vio is not None and x.vio[2]:
+        vio_good = x.vio is not None and x.vio[2]
+        if vio_good:
+            self._lost_since = None
+        elif self._lost_since is None:
+            self._lost_since = x.t_s
+        if vio_good:
             still = x.vio[0] == 0.0 and x.vio[1] == 0.0
             self.f.predict(x.vio[0], x.vio[1], vio_ok=True, stationary=still)
             if not still:
@@ -130,6 +139,10 @@ class Pipeline:
             # horizontal accuracy reported to the autopilot, always (D-013)
             import math as _m
             sigma_out = _m.hypot(e.sigma_major_m, x.agl_m * _m.tan(_m.radians(self.boresight_unc_deg)))
+        paused = (self._lost_since is not None and self.outage_pause_s > 0
+                  and x.t_s - self._lost_since <= self.outage_pause_s)
+        if paused:
+            fields = None                  # outage policy: send nothing rather than a frozen or extrapolated position
         if fields is not None:
             fields["horiz_accuracy"] = max(fields["horiz_accuracy"], sigma_out)
             fields["speed_accuracy"] = VEL_SPEED_ACC_MPS

@@ -121,6 +121,44 @@ def rectify_pair_chained(prev_img, R_prev_fc, cur_img, dR_gyro, f_px: float, min
     return rectify_pair_crop(prev_img, R_prev_fc, cur_img, R_cur_ref, f_px, min_px)
 
 
+def flow_points_chained(prev_raw: np.ndarray, cur_raw: np.ndarray, R_prev_fc: np.ndarray, dR_gyro: np.ndarray,
+                        agl_m: float, f_px: float, p: VioParams):
+    """Point-based chained rectification (no image crop). Features are tracked on the RAW frames, which are always
+    fully valid, then each point is mapped to the north-up nadir plane with its frame's reference: frame k-1 with
+    R_prev_fc, frame k with R_prev_fc @ dR_gyro (chained, as rectify_pair_chained). A raw point x maps to y = H^-1 x,
+    the inverse of the rectification homography. The displacement is the median of y_cur - y_prev, in metres via AGL/f.
+    Returns VioOut (yaw 0: rectified coordinates are north-up)."""
+    h, w = prev_raw.shape[:2]
+    pts = cv2.goodFeaturesToTrack(prev_raw, maxCorners=p.max_points, qualityLevel=0.01, minDistance=7)
+    if pts is None or len(pts) < p.min_features:
+        return VioOut(False, "DEGRADED", "FEATURES_LOW", 0.0, 0.0, 0 if pts is None else len(pts))
+    lk = dict(winSize=(31, 31), maxLevel=5)
+    nxt, st, _ = cv2.calcOpticalFlowPyrLK(prev_raw, cur_raw, pts, None, **lk)
+    back, st2, _ = cv2.calcOpticalFlowPyrLK(cur_raw, prev_raw, nxt, None, **lk)
+    ok = (st.reshape(-1) == 1) & (st2.reshape(-1) == 1)
+    fb = np.linalg.norm((pts - back).reshape(-1, 2), axis=1)
+    ok &= fb < p.max_fb_err_px
+    p0 = pts.reshape(-1, 2)[ok]
+    p1 = nxt.reshape(-1, 2)[ok]
+    n = int(len(p0))
+    if n < p.min_features:
+        return VioOut(False, "DEGRADED", "FEATURES_LOW", 0.0, 0.0, n)
+    H_prev = rotation_homography(R_prev_fc, f_px, w, h)
+    H_cur = rotation_homography(R_prev_fc @ dR_gyro, f_px, w, h)
+    y0 = _apply(np.linalg.inv(H_prev), p0)
+    y1 = _apply(np.linalg.inv(H_cur), p1)
+    flow = np.median(y1 - y0, axis=0)
+    if not np.all(np.isfinite(flow)) or np.linalg.norm(flow) > p.max_flow_px:
+        return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, n)
+    m_per_px = agl_m / f_px
+    return VioOut(True, "OK", "NONE", -float(flow[0]) * m_per_px, float(flow[1]) * m_per_px, n)
+
+
+def _apply(H, pts):
+    ph = np.hstack([pts, np.ones((len(pts), 1))]) @ H.T
+    return ph[:, :2] / ph[:, 2:3]
+
+
 class GyroBias:
     """Running mean of the gyro while static. Frozen as soon as the vehicle is airborne."""
 

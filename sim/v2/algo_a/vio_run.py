@@ -36,7 +36,7 @@ import run_live_a  # noqa: E402,F401  (MUST stay: it moves the SITL launch to in
 from sim.v2 import live  # noqa: E402  (validated harness, not modified)
 from services.vio.imu_aided import GyroBias, delta_rotation, flow_displacement_imu  # noqa: E402
 from attitude_render import quat_to_R, render_attitude_crop  # noqa: E402
-from services.vio.imu_aided import rectify_pair_crop, rectify_pair_chained  # noqa: E402
+from services.vio.imu_aided import rectify_pair_crop, rectify_pair_chained, flow_points_chained  # noqa: E402
 from imu_sim import RATE_HZ, SimIMU, TruthSample  # noqa: E402
 
 VARIANT = "interim"
@@ -113,6 +113,7 @@ _frame_Rtruth: list = []       # truth attitude per frame (ORACLE rectification 
 RECT_ATT = "fc"                # fc: FC attitude (default); truth: ORACLE diagnostic only
 COAST_MODEL = "legacy"         # legacy: as before; image: recalibrated for image VIO (coast_corr_frac 0.15, unknown 0.5 m)
 VPS_GATE = "legacy"            # legacy: gate on the estimate sigma; combined: gate on estimate + fix covariance
+OUTAGE_PAUSE = 0.0             # GPS_INPUT paused during a VIO outage for up to this long (0 = legacy)
 RECT_MODE = "perframe"         # perframe: each frame with its own FC sample (old); chained: k-1 FC, k = k-1 FC x gyro
 _frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
 _pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
@@ -212,6 +213,24 @@ def _flow(prev, cur, agl, f_px, yaw, p):
             entry.update(status="invalid", reason="NO_FC_ATTITUDE")
             _pair_log.append(entry)
             return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
+        if RECT_MODE == "points":
+            # point-based chained rectification: features on the raw frames, mapped through the chained references
+            dR = _gyro_increment(_frame_t[-2], _frame_t[-1])
+            if dR is None:
+                entry.update(status="invalid", reason="NO_IMU")
+                _pair_log.append(entry)
+                return VioOut(False, "DEGRADED", "NO_INPUT", 0.0, 0.0, 0)
+            r = flow_points_chained(prev, cur, _frame_Rfc[-2], dR, agl, f_px, p)
+            entry["crop_hw"] = [int(prev.shape[0]), int(prev.shape[1])]
+            entry["features"] = int(r.features)
+            if not r.ok:
+                entry.update(status="invalid", reason=r.reason)
+            elif abs(r.de_m) < 1e-12 and abs(r.dn_m) < 1e-12:
+                entry.update(status="zero", reason="NONE", de_m=0.0, dn_m=0.0)
+            else:
+                entry.update(status="valid", reason="NONE", de_m=float(r.de_m), dn_m=float(r.dn_m))
+            _pair_log.append(entry)
+            return r
         if RECT_MODE == "chained":
             dR = _gyro_increment(_frame_t[-2], _frame_t[-1])
             if dR is None:
@@ -292,8 +311,13 @@ def main():
         k = sys.argv.index("--rect-mode")
         RECT_MODE = sys.argv[k + 1]
         del sys.argv[k:k + 2]
-    if RECT_MODE not in ("perframe", "chained"):
-        raise SystemExit("--rect-mode must be perframe or chained")
+    if RECT_MODE not in ("perframe", "chained", "points"):
+        raise SystemExit("--rect-mode must be perframe, chained or points")
+    global OUTAGE_PAUSE
+    if "--outage-pause" in sys.argv:
+        k = sys.argv.index("--outage-pause")
+        OUTAGE_PAUSE = float(sys.argv[k + 1])
+        del sys.argv[k:k + 2]
     if "--rect-attitude" in sys.argv:
         k = sys.argv.index("--rect-attitude")
         RECT_ATT = sys.argv[k + 1]
@@ -339,6 +363,9 @@ def main():
     global _orig_match
     _orig_match = SiftBackend.match
     SiftBackend.match = _match_rectified                   # VPS sees the rectified (nadir) view
+    if OUTAGE_PAUSE > 0:
+        from sim.v2.pipeline import Pipeline as _P
+        live.Pipeline = functools.partial(_P, outage_pause_s=OUTAGE_PAUSE)
     if COAST_MODEL == "image":
         from services.fusion.core import FusionParams
         live.FusionParams = functools.partial(FusionParams, coast_corr_frac=0.15, coast_unknown_sd_m=0.5)
@@ -382,6 +409,7 @@ def main():
             r["rect_attitude"] = RECT_ATT
             r["rect_mode"] = RECT_MODE
             r["coast_model"] = COAST_MODEL
+            r["outage_pause_s"] = OUTAGE_PAUSE
             r["vps_gate"] = VPS_GATE
             if RECT_ATT == "truth":
                 r["rect_attitude_note"] = "ORACLE DIAGNOSTIC: fcrect rectification with TRUE attitude; not an honest result"

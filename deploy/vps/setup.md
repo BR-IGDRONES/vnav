@@ -123,3 +123,10 @@ Test notes from the first run: the EKF check failed in the first attempt because
 ## 8. Shell environment (27 Nov 2026)
 
 ArduPilot's prerequisites script appended `source /srv/victim/venv-ardupilot/bin/activate` to `/srv/victim/.profile`, so every login shell activated that venv. The operator asked for it to be removed. The line was removed (backup kept as `/srv/victim/.profile.bak-before-ardupilot-activate-removal`). Nothing depends on it: all project commands call their venv by full path (`/srv/victim/venvs/vnav2/bin/python`, `/srv/victim/venvs/ardupilot-build/bin`).
+
+## Session 2 (algo-a) additions (28 Nov 2026)
+
+Appended by Session 2 (algorithms A). Nothing above this line was edited.
+
+- **gtsam 4.2.2** installed into the VPS venv `/srv/victim/venvs/vnav2` with `pip install "gtsam==4.2.2"`. Verified: `import gtsam` works (`gtsam/__init__.py` under `venvs/vnav2/lib/python3.12/site-packages`). Used by the A6 factor-graph work. Not in `requirements-lock.txt` yet: add it there when A6 is adopted.
+- **OpenVINS**: no checkout found on this VPS (`/srv/victim/OpenVINS` absent). Build not attempted yet; see docs/algo_a_results.md for the 30-minute time-box decision.

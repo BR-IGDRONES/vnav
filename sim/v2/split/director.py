@@ -168,8 +168,9 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
         # the ground; the EKF failsafe message is expected in this mode, so it is not a failure here
         land_latency = None if (t_fc_land is None or "stream_stop_s" not in res) else round(t_fc_land - res["stream_stop_s"], 2)
         res["land_latency_after_stop_s"] = land_latency
+        # disarm after touchdown: after the AUTOPILOT's LAND (the failsafe event), not after the director's route-end command
         res["passed"] = bool(land_latency is not None and 0 < land_latency <= 8.5 and t_disarm is not None
-                             and t_disarm > t_land and max_agl >= 0.9 * cruise_agl)
+                             and t_fc_land is not None and t_disarm > t_fc_land and max_agl >= 0.9 * cruise_agl)
     else:
         res["passed"] = bool(t_land is not None and t_disarm is not None and t_disarm > t_land
                              and max_agl >= 0.9 * cruise_agl and res["ekf_failsafe_messages"] == 0)

@@ -1,5 +1,15 @@
 # Session 3 (ALGORITHMS B + BENCHMARK) results
 
+## UPDATE (last round, merged `origin/v2` at 76f4296; branch `algo-b`)
+
+- **Item 1 (3,300 m, budget model BEFORE the pixel-centre fix):** 354 of 383 accepted fixes reach the estimate; protection-level violations 0; all fixes about 20 m biased (wrong at 5 m); GPS coverage 0.51; route deviation 174 m; not passed. The 6 km rerun waits for the pixel-centre fix on v2. Not on v2 yet (Session 1's probe in `docs/open_items.md` J says no convention bug; the bias stays in the allowance).
+- **Decomposition correction:** the half-pixel convention attribution is not supported by Session 1's probe; the east residual of 3-5 m is unexplained (render convention is the next suspect).
+- **Item 2 (retrieval):** DINOv2 ViT-S/14 exported to ONNX, parity PASS (8e-5). Retrieval on ONNX: top-1 0.50 / 0.40, top-10 0.80 / 0.90, wrong fixes 0; wrong-place negatives 0 of 20 accepted.
+- **Item 3 (Jetson bench kit, `tools/jetson_bench/`):** camera check, TensorRT build and graph timing, 30-minute thermal soak, end-to-end latency, README with run order. All UNTESTED until run on the Jetson.
+- **Item 4 (matcher decision table):** in this file. No main matcher chosen. The decision waits on the Jetson measurements and the licence answers listed there.
+- **Item 5:** `docs/task_queue.md` does not exist on `origin/v2` (checked at 76f4296), so there was no queue task to take.
+- **Open:** the 6 km rerun and the item-1 3,300 m rerun after the pixel-centre fix; the camera-stall rerun (CAMERA_FROZEN); A9 (not started); AR0234 flights (not run).
+
 ## FINAL SUMMARY (for Session 1 to merge; branch `algo-b`, last commit at the time of writing `bab2be8`)
 
 **Passed (with evidence in this file):**

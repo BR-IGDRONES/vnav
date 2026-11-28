@@ -128,6 +128,7 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     last_target = -1e9
     t0 = time.time()
     stream_stopped = False
+    t_fc_land = None                              # the autopilot's own switch to LAND (custom mode 9) after the stop
     while time.time() - t0 < timeout_s:
         elapsed = state["t_boot"] - t_route0
         if gps_stop_flag and stop_after_s is not None and not stream_stopped and elapsed >= stop_after_s:
@@ -150,6 +151,9 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
                 t_land = state["t_boot"]
                 res["land_commanded_s"] = round(t_land, 2)
         pump()
+        if stream_stopped and t_fc_land is None and state["mode"] == 9:
+            t_fc_land = state["t_boot"]
+            res["fc_land_mode_s"] = round(t_fc_land, 2)
         if t_disarm is None and not state["armed"] and max_agl > 0.5 * cruise_agl:
             t_disarm = state["t_boot"]
         if t_land is not None and t_disarm is not None:
@@ -162,7 +166,7 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     if gps_stop_flag and stop_after_s is not None:
         # failsafe gate (same strict rule as the reference): LAND within ~8 s of the stream stop, disarm after landing on
         # the ground; the EKF failsafe message is expected in this mode, so it is not a failure here
-        land_latency = None if (t_land is None or "stream_stop_s" not in res) else round(t_land - res["stream_stop_s"], 2)
+        land_latency = None if (t_fc_land is None or "stream_stop_s" not in res) else round(t_fc_land - res["stream_stop_s"], 2)
         res["land_latency_after_stop_s"] = land_latency
         res["passed"] = bool(land_latency is not None and 0 < land_latency <= 8.5 and t_disarm is not None
                              and t_disarm > t_land and max_agl >= 0.9 * cruise_agl)

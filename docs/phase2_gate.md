@@ -503,3 +503,22 @@ Dataflash comparison, failing bisect2 against passing ref-defaults-s7 (`sitl/log
 - Events after LAND: the reference records LAND_COMPLETE_MAYBE (17) at 122.5 s and LAND_COMPLETE (18) at 123.3 s, then disarms. The failing run records no events at all.
 So the two runs are the same until touchdown. The difference is at touchdown: the land detector's conditions there are not identified.
 **Decision.** Time-box reached (four runs, two of them long). Open item A1 stays OPEN with this evidence. The live reference path is not a valid baseline until A1 is fixed. The split flights with noise land and disarm normally (gate9-hover-freeze), so the split path is not affected. The disarm criterion is not relaxed.
+
+**Landing: the four-run variant bisect (Update 20, 28 Nov 2026). Recorded as a reference-harness defect.**
+160 m short mission (hover 30 s, LAND), seed 7, camera noise off, quiet machine, HEAD:
+| Variant | Result (LAND, disarm) | Note |
+|---|---|---|
+| (base) VPS on, GPS_INPUT on | FAIL: LAND 136 s, no disarm to 1,306 s | bisect2 |
+| (a) VPS band forced off (no fixes), GPS on | PASS: LAND 134 s, disarm 259 s, 0 EKF failsafes | bisect3 |
+| (b) VPS on, GPS_INPUT stopped at LAND | lands and disarms (LAND 134 s, disarm 259 s); the harness marks it FAIL only because of 1 expected EKF failsafe message | bisect4 |
+| (c) near-ground threshold 10 m | not run (time-box: four runs) | |
+Earlier: a 40 m short mission (no VPS, lands), the long route at 160 m with the same code (fails), and the same long route at
+commit 4d729ce (passes, disarm 430 s).
+Conclusions: (1) concurrent load is refuted (quiet machine). (2) Scheduler timing (PM MaxT 3,332 us in both) and the throttle
+input after LAND (0.36 in both) are the same in the failing and the passing run. (3) The EKF vertical velocity in the descent
+is the same to 0.01 m/s. (4) The landing completes when the VPS is off, and when GPS_INPUT stops at LAND. The failure needs VPS
+fixes and GPS_INPUT together during the landing. The mechanism is not identified (the land-complete events 17 and 18 are missing
+in the failing runs, and present in the passing run).
+Status: a defect of the live reference harness (the simulator and harness path with the VPS and GPS_INPUT during touchdown). The
+split product path (every gate flight, including `merge-b-final3-nominal-s7` and `gate9-hover-freeze`) lands and disarms. Not
+fixed. The live reference is not a valid baseline for new numbers until this is fixed. The disarm criterion is not relaxed.

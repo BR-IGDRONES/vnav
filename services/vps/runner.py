@@ -25,7 +25,8 @@ class VpsBody(Service):
         # was here rejected every verified match (verify() needs >= 25 deg): found on the dumped flight query, S2h.
         self.grazing_deg = grazing_deg
         from services.vps.georef import GeorefCheck
-        self.georef = GeorefCheck()           # SR-11: the take-off check of the map georeference
+        self.georef = GeorefCheck()           # SR-37: the take-off check of the map georeference
+        self.pending_takeoff = False
         # boresight: the pipeline corrects each accepted fix by the calibrated estimate and reports the residual
         # uncertainty (same rule as the validated harness, D-013/D-015). min_interval_s: one attempt per second (reference).
         self.bore_est_deg, self.bore_unc_deg, self.min_interval_s = bore_est_deg, bore_unc_deg, min_interval_s
@@ -118,16 +119,14 @@ class VpsBody(Service):
                 self.publish("VpsFix", {"accepted": False, "reason": "MAP_OFFSET", "east_m": fe, "north_m": fn},
                              health="DEGRADED", reason="MAP_OFFSET")
                 return
-            if st == "PENDING":
-                self.rejected += 1
-                self.last_reason = "PENDING"
-                self.publish("VpsFix", {"accepted": False, "reason": "PENDING", "east_m": fe, "north_m": fn},
-                             health="OK", reason="NONE")
-                return
+            # PENDING: the fix is used (the verification gate already passed; status only). Withholding the first fixes made
+            # the estimate drift on VIO alone, the later fixes followed the drift, and the check refused a correct map
+            # (flight merge-b-final2-nominal-s7, 28 Nov 2026). After a MAP_OFFSET no later fix is used.
+            self.pending_takeoff = st == "PENDING"
             sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
             m.sigma_m = sigma
             self.accepted += 1
-            self.last_reason = "NONE"
+            self.last_reason = "PENDING" if self.pending_takeoff else "NONE"
         else:
             self.rejected += 1
             self.last_reason = v.reason

@@ -1,5 +1,28 @@
 # Session 3 (ALGORITHMS B + BENCHMARK) results
 
+## FINAL SUMMARY (for Session 1 to merge; branch `algo-b`, last commit at the time of writing `bab2be8`)
+
+**Passed (with evidence in this file):**
+- **A3 matchers, synthetic:** ALIKED+LightGlue and XFeat+LighterGlue on ONNX Runtime behind the VPS interface, parity-checked. Zero wrong fixes in every synthetic condition; zero false accepts on wrong-place pairs. ALIKED fails at 0-180 deg raw rotation (robustness note only; the operator's residual rotation row is 100 % for both learned matchers).
+- **A3 real imagery (two dates, simulated viewpoint, Sentinel-2 Dec 2025 vs May 2026, 3 km):** SIFT 55 % accepted, ALIKED+LightGlue 100 %, XFeat+LighterGlue 95 %. Zero wrong fixes at 20 m (two map pixels); at 5 m, 4 fixes over the line for SIFT and ALIKED. Same-scene control 0.1-0.15 m.
+- **A4 retrieval (synthetic):** DINOv2 + SIFT re-rank accepted all queries with zero wrong fixes (top-1 recall 40-50 %, so re-rank does the work).
+- **Stage C, reference harness (commit `d2e367d`, plus later docs-only commits):** nominal error-model and image VIO; haze; 250 m cruise with a climb-speed override; the VPS-outage row (40 attempts); the true look-alike with a 60 m and a 160 m duplicate (no trap); the periodic synthetic field (no trap). The outbound/return case (GPS stop after the first leg) passes under the fault-safety reading.
+- **Safety finding, pre-rule:** a 30 m global map georeferencing shift produced 30 549 protection-level violations and 91 wrong fixes (291 m error). **Re-run on merged v2 with the integrity rule:** zero PL violations; GPS_INPUT stopped; EKF-failsafe LAND; still 24 wrong fixes accepted before the cut (the take-off check is the defence for that, see below).
+
+**Open (not passed):**
+- **High-altitude (3,300 m and 6 km) on the real Sentinel-2 world:** the matcher accepts (218/238 at 3,300 m; 1,908/1,933 at 6 km) but **no fix reaches the estimate**, because the take-off georeference check (SR-11, fixed 10 m limit) refuses the first high-altitude fix and then every later fix. Truth-based result: FAIL at both altitudes (route deviation 166 m and 479 m). Session 1 is changing that check. The two fixes that made the matcher accept were: the footprint-sized VPS window (wrapper override; the reference still has the 400 m cap) and the boresight correction before `verify()` (now in the merged harness).
+- **Camera stall (F4):** injected; not detected. The reference VIO reports a frozen camera as valid zero motion (unsafe). Rerun waits for Session 1's CAMERA_FROZEN check on v2.
+- **Re-evaluation of all results** under Session 1's truth-based criteria and the take-off change: waits for those on v2.
+- **AR0234 profiles:** calculated bands only (table below this summary), not flown; the 3.0 um pixel pitch and the 1920-px width are unverified in the repo. The band rule gives about 97 m for the 2.8 mm lens, while the operator's figure is 3 km; the rule needs resolving.
+- **A9 (auto-calibration):** not started.
+- **Look-alike trap with repeating structure:** the periodic field did not trap the matcher in one configuration; a harder trap (wrong prior by a period) is not run.
+
+**Matcher decision: NOT MADE.** The evidence above does not choose a main matcher. Waiting on: (1) the Jetson TensorRT FP16 timing (the TensorRT code is written and marked UNTESTED); (2) the high-altitude result after Session 1's take-off check change, since the learned matchers and SIFT have not been compared at 3-6 km on equal terms through the full system; (3) the ALIKED and XFeat weight licences (open product decision, `docs/licences.md` section 9). The real-imagery acceptance (SIFT 55 %, learned 95-100 % at 3 km) is the only real-data evidence and is one tile and one date pair.
+
+**Overrides still in the wrapper (`tools/bench/run_live_b.py`), each recorded in `run_meta.json`:** `--window-footprint` (needed until the harness uses a footprint window), `--wp-spd-up` (climb speed), `--map-shift`, `--duplicate`, `--periodic-map`, `--vps-block`, `--cam-stall`, `--haze`, `--log-vps-verdicts` (diagnostic). `--verify-after-boresight` is no longer needed on the merged harness and should not be passed.
+
+**Lane:** the wrapper takes a `flock` lane lock and refuses a second launch. A collision earlier this session (two harness processes attached to one SITL) is recorded in `CONTAMINATED_collision_*` run folders, which are not used for any result.
+
 ## Operating rules recorded for this session
 
 - **Tag rule (from the operator, 28 Nov 2026):** every message meant for this session starts with `[S3-ALGO-B]`. A message without that tag is not acted on; the reply is only "Not for S3-ALGO-B".
@@ -349,3 +372,47 @@ Setup: `--world raster` with the Sentinel-2 AOI (camera = S2C_43RGM_20251224_0_L
 - Readings (truth-based): error max vs truth 9.0 m (median 5.9 m, so the estimate itself was mostly close); **true route deviation max 99.5 m (median 23.3 m)**; PL violations 0; GPS_INPUT coverage 0.12; **VPS: 15 attempts, 0 accepted**; ladder L3 for the whole flight (0 transitions); 1 EKF failsafe message.
 
 Reading: at 3 km the VPS made no accepted fix, so the estimate was carried by VIO model drift alone and the vehicle followed a route 99 m off at worst. The EKF failsafe fired, but the flight never landed within the wall-clock limit. **Why the VPS accepted nothing at 3 km is not diagnosed.** It is the first thing to check (the query scale at 3 km with a 10 m map, the window cap of 400 m, and the prior at this height). Per the time-box, this is recorded as an open item. The 6 km band is not run.
+
+## Key high-altitude result: 3,300 m AGL on the real Sentinel-2 world (real satellite imagery world, simulated flight)
+
+Setup: `--world raster`, camera = S2C_43RGM_20251224_0_L2A (24 Dec 2025, cloud 0.06 %), map = S2A_43RGM_20260515_1_L2A (15 May 2026, cloud 0.03 %), 10 m/px map, profile ov9281-2p8 (2.8 mm, f 933.3 px), cruise 3300 m, VPS band 3000-9300 m (the operator's figure for a 10 m/px map), error-model VIO, seed 7, `--climb-timeout-scaled`. Labels: real satellite imagery world, simulated flight; SITL 4.7.3; not a flight result.
+
+**Two fixes were needed to get any high-altitude VPS acceptance, and both are named:**
+1. **VPS window sized to the footprint** (`--window-footprint`, wrapper override). The reference caps the window at 400 m (about 40 px on a 10 m/px map) while the 3 km footprint is about 2 km (206 x 129 px after scaling). The window covered about 4 % of the query, so no match was possible. The override sets the window to footprint half-width plus 6 sigma (+20 m), capped at 2600 m. Session 1 has the footprint window in `services/vps/matcher.py`, but the reference harness `live.py` still has the 400 m cap, so the override stays until that changes.
+2. **Boresight correction before `verify()`** (merged on `origin/v2`, now in `live.py` line 370). The reference applied the 1.5 deg boresight (78 m at 3 km) after the prior check, so every fix failed the 44 m prior gate with WRONG_FIX_RISK (218 of 230 verdicts in the diagnostic run). Fixed in the merged harness; the wrapper's copy of this fix was removed from the command line.
+
+**Matcher-level result (verify verdicts, `vps_verdicts.jsonl`):** 218 accepted of 238 attempts (merged harness, no boresight override); 20 NO_MATCH. (The earlier diagnostic with both fixes applied as overrides: 214 of 230.)
+
+**System-level result (truth-based readings, `stagec_metrics.py`):** FAIL. Harness passed False; **0 fixes reached the estimate**; GPS_INPUT coverage 0.13; the ladder stayed at L3 for the whole flight; error max vs truth 8.1 m, true route deviation max 165.8 m; protection-level violations 0; wrong fixes 0; one EKF failsafe; no disarm within the 2056 s limit.
+
+**Why no fix reached the estimate (inferred from the record, not logged directly):** the take-off check (SR-11, `services/vps/georef.py`) compares the first accepted fix with the take-off point within 10 m. At 3300 m, on a 10 m/px map with a boresight residual, the first accepted fix is tens of metres from the take-off point, so the check sets MAP_OFFSET and refuses every later fix. The matcher was accepting; the system refused. The 10 m limit is a TARGET that sits below the map resolution at this altitude. This is a finding for Session 1 (the limit, or the check's reference, needs a decision at high altitude), and I have not changed the limit.
+
+Not done: confirming the MAP_OFFSET state directly (the check's outcome is not logged in the record). The 6 km case is next.
+
+## 6 km real-world run (judged from its records; stopped as instructed)
+
+Same setup as 3,300 m, cruise 6000 m, merged `origin/v2` harness (`--window-footprint` is the only wrapper override; the boresight order is the harness's own). The flight reached LAND (mode 9) and ran to the 4103 s limit with AGL 286 m still armed (landed state 4); it was not disarmed. Metrics (`docs/evidence/algo_b_alt6km_merged.json`): VPS verdicts 1 908 accepted of 1 933 (25 NO_MATCH); **0 fixes reached the estimate** (the take-off check, as at 3,300 m); GPS_INPUT coverage 0.11; error max vs truth 14.5 m; **true route deviation max 478.6 m**; PL violations 0; wrong fixes 0; ladder L3 throughout; one EKF failsafe. FAIL, same mechanism as 3,300 m.
+
+## 3,300 m real-world result (recorded exactly)
+
+Matcher: 218 of 238 attempts accepted (merged harness, window override only). **None reached the estimate:** the take-off georeference check (SR-11, `services/vps/georef.py`, fixed 10 m limit) refused the first high-altitude fix and then every later fix (MAP_OFFSET, inferred from the record). Truth readings: error max 8.1 m, route deviation max 165.8 m, coverage 0.13, PL violations 0, wrong fixes 0, ladder L3 throughout. Session 1 is changing the check. Both fixes that made the matcher accept (the footprint window and the boresight order) are described above.
+
+## AR0234 profiles (calculated, NOT flown; 3.0 um pixel pitch unverified)
+
+Formula from `docs/architecture_v2.md` section 3: footprint width = h x W_px x pitch / f; lower band = footprint 200 m, so h_min = 200 f_mm / (W_px x pitch); upper band h_max = r x f_px (r = 10 m/px map). **Assumptions, all labelled UNVERIFIED in this repo:** AR0234 width W_px = 1920 and pitch 3.0 um (`live.py` PROFILES use 3.0 um; the architecture doc says the datasheet value is not verified here).
+
+| Lens | f_px | h_min (m) | h_max (m, 10 m/px) |
+|---|---|---|---|
+| 6 mm | 2000 | 208 | 20 000 |
+| 12 mm | 4000 | 417 | 40 000 |
+| 25 mm | 8333 | 868 | 83 330 |
+| (2.8 mm, OV9281, same rule) | 933 | 97 | 9 333 |
+
+Discrepancy to resolve: the same rule gives about 97 m as the lower band for the 2.8 mm lens, while the operator's figure is 3 km. The 3 km figure needs a different rule (not the 200 m footprint). Until that rule is given, AR0234 bands are not used for any flight claim.
+
+## Not done in this turn
+
+- **A9** (auto-calibration): not started. It needs an estimator design and simulated runs with wrong intrinsics; not credible in the time left, so it is open.
+- **AR0234 flights:** not flown (see above).
+- **Re-evaluation** of all results under Session 1's truth-based criteria and the take-off check change: waits for Session 1's change on v2.
+- **Camera-stall row** rerun: waits for Session 1's CAMERA_FROZEN check.

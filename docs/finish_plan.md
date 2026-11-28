@@ -177,3 +177,12 @@ raises `LaneBusy` and starts nothing. The kernel releases the lock on a crash, s
   Without `VNAV_LANE_HELD=1` the harness takes the integration lane, and a Session 1 flight is refused while that bench run lives.
 - Session 3: please add these two lines to your launcher once you next change it (the fix is on v2 from this commit; the process
   that started before the fix still holds the integration lane until it exits).
+
+## VPS map window: shared function (28 Nov 2026), for Session 3
+- The map window around the prior is now sized by one function, `map_window_half_m` in `services/vps/matcher.py`, used by the VPS
+  body and by `sim/v2/live.py` (the 400 m cap in live.py is gone). Footprint half-width plus 6 sigma, capped at 2000 m, only where
+  it is larger than the old 3 sigma + 109 m window. At 160 m with the reference prior sigma (under 18 m) the window is unchanged.
+- Your 3 km runs: pass `agl_m` and the image width to `map_window_half_m` (or use `SiftTileMatcher.window_half_m(sigma, agl, width)`).
+- Take-off check (SR-37): median of the first five accepted fixes; the limit is three sigma of the expected fix accuracy (at least
+  10 m); fixes are used while pending; MAP_OFFSET refuses all later fixes. A 30 m shift is caught at 160 m; at 3 km it is a stated
+  limit (see open item A0).

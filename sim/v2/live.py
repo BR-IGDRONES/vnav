@@ -41,6 +41,7 @@ from services.fusion.core import FusionParams  # noqa: E402
 from services.vio.core import VioParams, flow_displacement  # noqa: E402
 from services.vps.backends import SiftBackend, geometry_from_homography  # noqa: E402
 from services.vps.core import MatchResult, VpsParams, boresight_corrected, verify  # noqa: E402
+from services.vps.matcher import map_window_half_m  # noqa: E402
 from sim.v2.pipeline import Input, Pipeline  # noqa: E402
 from sim.v2.vio_model import VioErrorModel  # noqa: E402
 from sim.v2.truth_criteria import evaluate, rows_from_live  # noqa: E402
@@ -357,7 +358,8 @@ def main():
                 # read the estimate from the last output; calling pipe.f.step() here would advance the ladder and
                 # smoother a second time and the replay could not reproduce the live run (fixed after run 22)
                 est = last_est
-                half = int(min(400.0, max(60.0, vps_p.gate_sigma * max(est.sigma_h_m, 1.0) + 109.0)))
+                # the footprint-sized window (Session 3, 28 Nov 2026): the same function as the VPS body; 160 m is unchanged
+                half = int(map_window_half_m(est.sigma_h_m, agl, CAM[1], f_px, vps_p.gate_sigma))
                 win, c_map = world.map_window(est.east_m, est.north_m, half)
                 cx, cy = world.px_of(est.east_m, est.north_m)
                 origin = (cx - c_map[0], cy - c_map[1])

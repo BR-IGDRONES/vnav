@@ -48,3 +48,16 @@ class TestWindowSizing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSharedWindowFunction(unittest.TestCase):
+    """The reference harness and the VPS body use one function. At 160 m with the reference prior sigma it is the old window."""
+
+    def test_shared_function_matches_the_old_window_at_160_m(self):
+        from services.vps.matcher import map_window_half_m
+        for sigma in (0.88, 1.0, 2.27, 10.0):
+            self.assertEqual(map_window_half_m(sigma, 160.0, 640, 933.3), _old(sigma), sigma)
+
+    def test_shared_function_covers_the_footprint_at_3_km(self):
+        from services.vps.matcher import map_window_half_m
+        self.assertGreaterEqual(map_window_half_m(3.0, 3000.0, 640, 933.3), 3000.0 * 320 / 933.3 + 18.0)

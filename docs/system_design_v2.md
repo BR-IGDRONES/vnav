@@ -145,3 +145,14 @@ RC, GCS and battery failsafes, and the geofence, stay on. ArduPilot failsafes ar
 - The failure matrix has no passing tests yet.
 - Entry and exit thresholds for the ladder are not yet chosen.
 - The MAVLink signing parameter names are not yet confirmed (§4).
+
+## ArduPilot configuration plan (v2, updated 28 Nov 2026)
+- Source parameters: EK3_SRC1_POSXY/POSZ/VELXY/VELZ, GPS1_TYPE (MAVLink = 14 for GPS_INPUT), GPS1_DELAY_MS (85 ms, D-025
+  era), SIM_GPS1_ENABLE (SITL only, 0). Values in deploy/sitl/vnav_s1.parm for SITL; the same values on the aircraft.
+- Apply at BOOT only: these parameters take effect after a flight-controller reboot. The operator procedure sets them, then
+  reboots, then waits for the link.
+- Pre-flight BIT check gps_driver_active: the active GPS driver must be MAVLink, shown by GPS_RAW_INT fix type and satellite
+  count matching the GPS_INPUT fc_bridge is sending. Otherwise: no-go, GPS_DRIVER_WRONG.
+- MAVLink identities (D-027): companion computer sysid 1 comp 191 signing link 1; ground station 255/190 link 2; simulator
+  253/200 link 3 (SITL only). Each client signs with its own link ID.
+

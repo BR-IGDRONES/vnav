@@ -96,3 +96,20 @@ E6. Tag v2.0-rc1 ONLY if every gate passed. Otherwise push and list exactly what
 - Edge-case table complete.
 - Handoff written.
 Anything that needs real hardware is listed, not claimed.
+
+## Parallel sessions on this VPS (recorded 28 Nov 2026)
+Three Claude Code sessions work in parallel on this machine, each in its own git worktree, never on another's branch:
+- Session 1 (INTEGRATION): branch `v2` (this repo, `~/vnav2`). SITL ports 5760-5799. Systemd unit names `vnav-s1x-*`.
+  Owns the merge of `algo-a` and `algo-b` into `v2` and Stage E.
+- Session 2 (algorithms A): branch `algo-a`. SITL ports 5800-5839. Unit names `vnav-a-*`.
+- Session 3 (algorithms B): branch `algo-b`. SITL ports 5840-5879. Unit names `vnav-b-*`.
+Rules: never touch another session's branch, ports or units. At most ONE SITL flight at a time in this session. A session
+merges into `v2` only through Session 1, after the nominal gate reruns green. Results from another session are used only
+after they are merged and gated here.
+
+## Flight-controller configuration rule (decided 28 Nov 2026, evidence: docs/phase2_gate.md Update 7)
+- GPS1_TYPE and the other source parameters (SIM_GPS1_ENABLE, GPS1_DELAY_MS, EK3_SRC1_POSZ, EK3_SRC1_VELZ) take effect only
+  after a reboot of the flight controller. Setting them at run time does not re-initialise the GPS driver.
+- Operator procedure (aircraft and SITL): set the parameters, then reboot the flight controller, then wait for the link.
+- Pre-flight BIT must confirm the ACTIVE GPS driver is the MAVLink one (GPS_RAW_INT fix type and satellite count match what
+  fc_bridge is sending) before arming is allowed. A mismatch is a named no-go (GPS_DRIVER_WRONG).

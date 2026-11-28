@@ -285,3 +285,46 @@ A5 gate is not passed; algo-b is in Stage C). Stage E: not started, because the 
 Note on the failsafe criterion (measurement fix, not relaxed): the first failsafe evaluation compared the disarm with the
 director's route-end LAND command. The vehicle landed at the autopilot's LAND (214.9 s), so the check now uses the autopilot's
 LAND event, as the criterion intends. The run was re-evaluated with the same numbers.
+
+## Update 13 (28 Nov 2026): Stage B record, final for this session
+
+Corrections made in this update (each with its test or evidence):
+- Companion on a non-zero channel in SITL (serial 1, port 5762); the simulator on serial 0 (5760, keeps the clock); the ground
+  station and the signing probe on serial 2 (5763). The SITL build has three TCP serial ports; no serial 3 exists.
+- Key provisioning is a separate ground step (sim/v2/split/provision.py). The companion never sends SETUP_SIGNING at normal start.
+  Earlier signing results that depended on the companion setting the key are void: the check compared the key with itself.
+- The signing check runs on a non-zero channel (a probe on 5763 with its own signing link ID). Measured: channel 2 acknowledges
+  the correct key and not a wrong one; channel 0 acknowledges a wrong key (4.7.3 accept_unsigned_callback). The BIT now reads
+  KEY_MISMATCH for a wrong key.
+- BIT check CHANNEL_ZERO: the companion on channel 0 is no-go (USB on the aircraft).
+- The companion publishes its state every period, so a negative probe result reaches the BIT (it was NO_INPUT before).
+- The signing-fault injector affected the simulator as well (it broke truth, camera and IMU); it now affects the companion only.
+- Stale FC data is no input (supervisor), with a regression test.
+- Publishers wait for the recorder before their first message (launched runs); the recorder starts first in every stage;
+  test: the recorder captures the first message of every service.
+
+Stage B criteria, final (all runs on the merged tree of 28 Nov 2026 unless noted; SITL 4.7.3, SYNTHETIC world, HONEST SIMULATION,
+VIO ERROR MODEL for the gated source, VPS MACHINE for the latency):
+
+| Criterion | Result |
+|---|---|
+| Nominal seeds 7 and 8, all services separate | PASSED (seed 7 gate-nominal-s7; seed 8 gate-nominal-s8; post-merge seed 7 gate3-nominal-s7-postmerge and confirmation gate2-nominal-s7: identical criteria) |
+| Failsafe gate | PASSED (gate-failsafe-s7, autopilot LAND 7.9 s after the stop, criterion 8 s; 1 EKF failsafe message, expected) |
+| Fast-path latency, fused-state publish to GPS_INPUT send | median 49.9 to 52.2 ms, p99 100.4 to 101.6 ms (VPS machine; the Jetson must confirm) |
+| Fault: vps, flight_memory, recorder kill and restart | PASSED (GPS continuity, no EKF failsafe, ladder correct, recovery) |
+| Fault: fusion kill | PASSED (GPS stop 1.0 s after the kill, FC EKF failsafe and LAND 8.9 s after the kill, disarm after landing, GPS resumes after restart) |
+| BIT against SITL: healthy GO | PASSED (none) |
+| BIT faults: camera, imu, map coverage, parameter, FC link, service, GPS driver, second client | PASSED (each gives its named no-go; see Update 12 and the bit3/bit4 runs) |
+| BIT fault: signing key wrong | PASSED after the redesign: KEY_MISMATCH (bit4-signing); the earlier GO was blind on channel 0 and is void |
+| Coverage >= 85 % (vnav_core, fusion) | PASSED: vnav_core 95 %; fusion package 92.7 % (branch coverage, merged tree) |
+| Installer re-run on the final tree | lifecycle PASSED (dry-run, install, second release, rollback, status, guarded uninstall; installer tests). The pip install from the lock is NOT run |
+
+Open items that keep Stage B from a full pass (recorded, not hidden):
+1. The keyframe-0 publish is fixed in the code (publisher waits for the recorder; test passes), but no flight has re-run the
+   flight-memory fault since the fix.
+2. The pip install from deploy/lock is not run on this VPS in this update (the lifecycle is).
+3. The signing check is verified in SITL on channel 2; the aircraft check on TELEM2 must be verified on hardware.
+
+Merges: algo-b merged into v2 as optional components (SIFT stays the default; post-merge nominal identical). algo-a is NOT merged:
+it has not reported any algorithm as KEPT, and its pipeline change is to be reviewed at that point. Stage E: not started; it
+waits for the algorithm branches to report KEPT and for the open items above. No tag (v2.0-rc1 requires every gate to pass).

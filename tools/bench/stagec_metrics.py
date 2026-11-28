@@ -18,6 +18,18 @@ import os
 import statistics
 
 WRONG_M = 5.0
+ROUTE = [(0.0, 0.0), (300.0, 0.0), (300.0, 200.0), (0.0, 200.0), (0.0, 0.0)]   # reference route (m, from home/take-off)
+
+
+def dist_to_route(x: float, y: float) -> float:
+    """Distance from a point to the nominal route polyline (truth-based route deviation)."""
+    best = float("inf")
+    for (ax, ay), (bx, by) in zip(ROUTE, ROUTE[1:]):
+        dx, dy = bx - ax, by - ay
+        L2 = dx * dx + dy * dy
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / L2)) if L2 else 0.0
+        best = min(best, math.hypot(x - (ax + t * dx), y - (ay + t * dy)))
+    return best
 
 
 def summarise(run_dir: str) -> dict:
@@ -28,6 +40,7 @@ def summarise(run_dir: str) -> dict:
     cov = sum(1 for r in fl if r.get("gps_input")) / max(1, len(fl))
     acc = [r for r in fl if r.get("fix") is not None]
     acc_err = [math.hypot(r["fix"][0] - r["truth_e"], r["fix"][1] - r["truth_n"]) for r in acc]
+    dev = [dist_to_route(r["truth_e"], r["truth_n"]) for r in fl if r.get("gps_input") or True]
     pl_viol = sum(1 for r in fl if r.get("gps_input") and math.hypot(r["east_m"] - r["truth_e"], r["north_m"] - r["truth_n"]) > r["pl_m"])
     ladder = [r["ladder"] for r in fl]
     transitions = sum(1 for a, b in zip(ladder, ladder[1:]) if a != b)
@@ -42,6 +55,8 @@ def summarise(run_dir: str) -> dict:
         "error_median_m": statistics.median(errs) if errs else None,
         "error_p95_m": sorted(errs)[int(0.95 * (len(errs) - 1))] if errs else None,
         "error_max_m": max(errs) if errs else None,
+        "truth_route_deviation_max_m": max(dev) if dev else None,
+        "truth_route_deviation_median_m": statistics.median(dev) if dev else None,
         "coverage_gps_input": cov,
         "vps_accepted_fixes": len(acc),
         "vps_attempts": res.get("vps_attempts"),

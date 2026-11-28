@@ -306,6 +306,11 @@ Not KEPT. Open items: (a) availability cost of the calibrated protection level (
 - Open: the tracker returns no features on our static simulated frames. The check that is still open is an isolated run of OpenVINS's TrackKLT on one static frame pair, and validation on recorded Jetson data (downward camera and IMU), which the sim does not reproduce.
 - Status: OpenVINS does not initialise on our simulated feed. No OpenVINS gate result. Not adopted.
 
+## A7 flight memory: status at start (28 Nov 2026)
+- Existing (services/flight_memory/core.py, Session 1's groundwork, pure logic): keyframes every 35 m with the take-off point as keyframe 0; GPS-tagged keyframes; a loop closure accepted only through the VPS-style verification (close_loop); a teach-and-repeat return path (return_path, takeoff).
+- NOT yet done (the A7 brief): (1) store the keyframe IMAGES on the climb, not only the positions; (2) match the descent and approach images against the nearest keyframe below the VPS band (145.8 m AGL), with the same verification rule; (3) show, on a flight, that the descent below the VPS band uses the memory (count of memory corrections, their size against truth); (4) the teach-and-repeat return on a flight.
+- Status: not started in code beyond the existing core. Not claimed.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

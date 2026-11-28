@@ -98,8 +98,7 @@ class Pipeline:
             still = x.vio[0] == 0.0 and x.vio[1] == 0.0
             self.f.predict(x.vio[0], x.vio[1], vio_ok=True, stationary=still)
         else:
-            self.f.vio_ok = False
-            self.f.pf.predict(0.0, 0.0)
+            self.f.predict(0.0, 0.0, vio_ok=False)       # same as before unless coast_unknown_sd_m > 0
         if x.fix is not None:
             self.f.fix(x.t_s, x.fix[0], x.fix[1], x.fix[2])
         e = self.f.step(x.t_s)

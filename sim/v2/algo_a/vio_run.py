@@ -29,6 +29,8 @@ sys.path.insert(0, os.path.join(ROOT, "libs"))
 
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
+import functools  # noqa: E402
+import math  # noqa: E402
 
 import run_live_a  # noqa: E402,F401  (MUST stay: it moves the SITL launch to instance 4 and the link to port 5800)
 from sim.v2 import live  # noqa: E402  (validated harness, not modified)
@@ -109,6 +111,8 @@ BIG_HW = (800, 1280)           # nadir canvas larger than the camera frame, so t
 _frame_Rfc: list = []          # FC absolute attitude per frame (used by the fcrect variant)
 _frame_Rtruth: list = []       # truth attitude per frame (ORACLE rectification diagnostic only)
 RECT_ATT = "fc"                # fc: FC attitude (default); truth: ORACLE diagnostic only
+COAST_MODEL = "legacy"         # legacy: as before; image: recalibrated for image VIO (coast_corr_frac 0.15, unknown 0.5 m)
+VPS_GATE = "legacy"            # legacy: gate on the estimate sigma; combined: gate on estimate + fix covariance
 RECT_MODE = "perframe"         # perframe: each frame with its own FC sample (old); chained: k-1 FC, k = k-1 FC x gyro
 _frame_pose: list = []         # per rendered frame: truth time, position, AGL and attitude matrix (pairing check)
 _pair_log: list = []           # per tick: what the flow returned and why, crop size, features, both frames' poses
@@ -296,6 +300,19 @@ def main():
         del sys.argv[k:k + 2]
     if RECT_ATT not in ("fc", "truth"):
         raise SystemExit("--rect-attitude must be fc or truth")
+    global COAST_MODEL, VPS_GATE
+    if "--coast-model" in sys.argv:
+        k = sys.argv.index("--coast-model")
+        COAST_MODEL = sys.argv[k + 1]
+        del sys.argv[k:k + 2]
+    if COAST_MODEL not in ("legacy", "image"):
+        raise SystemExit("--coast-model must be legacy or image")
+    if "--vps-gate" in sys.argv:
+        k = sys.argv.index("--vps-gate")
+        VPS_GATE = sys.argv[k + 1]
+        del sys.argv[k:k + 2]
+    if VPS_GATE not in ("legacy", "combined"):
+        raise SystemExit("--vps-gate must be legacy or combined")
     if "--rotation-source" in sys.argv:
         k = sys.argv.index("--rotation-source")
         ROT_SRC = sys.argv[k + 1]
@@ -322,6 +339,18 @@ def main():
     global _orig_match
     _orig_match = SiftBackend.match
     SiftBackend.match = _match_rectified                   # VPS sees the rectified (nadir) view
+    if COAST_MODEL == "image":
+        from services.fusion.core import FusionParams
+        live.FusionParams = functools.partial(FusionParams, coast_corr_frac=0.15, coast_unknown_sd_m=0.5)
+    if VPS_GATE == "combined":
+        _orig_verify = live.verify
+
+        def _verify_combined(m, agl_m, grazing_deg, prior_e, prior_n, prior_sigma_m, fix_e, fix_n, p):
+            # fix sigma as the harness forms it after verify: hypot(max(2, 0.5 est), agl * tan(bore_unc))
+            sig_fix = math.hypot(max(2.0, 0.5 * prior_sigma_m), agl_m * math.tan(math.radians(0.2)))
+            comb = math.hypot(prior_sigma_m, sig_fix)
+            return _orig_verify(m, agl_m, grazing_deg, prior_e, prior_n, comb, fix_e, fix_n, p)
+        live.verify = _verify_combined
     live.Link.pump = _pump
     live.render_view = _render_time_wrapper
     live.flow_displacement = _flow
@@ -352,6 +381,8 @@ def main():
             r["rotation_source"] = ROT_SRC
             r["rect_attitude"] = RECT_ATT
             r["rect_mode"] = RECT_MODE
+            r["coast_model"] = COAST_MODEL
+            r["vps_gate"] = VPS_GATE
             if RECT_ATT == "truth":
                 r["rect_attitude_note"] = "ORACLE DIAGNOSTIC: fcrect rectification with TRUE attitude; not an honest result"
             if ROT_SRC == "truth":

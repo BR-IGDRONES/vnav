@@ -248,6 +248,12 @@ Flight B (`optB_s7`): FAILED, stopped by name at about 1187 s of sim time, after
 
 Flight A+B (`optAB_s7`): see below.
 
+### Flight A+B (`optAB_s7`): harness PASSED, NOT KEPT (wrong-position failure)
+Harness verdict: passed (0 EKF failsafes, route index 999, landed, disarm 430 s, VPS 54 of 202 accepted).
+Measured from the truth: the vehicle went up to 724 m from the route (2,828 of 4,798 ticks more than 10 m off route). The estimate error reached 1,119 m and ended at 1,117 m. The dataflash shows zero failsafe, glitch and variance messages, because the EKF followed our GPS_INPUT position, which was wrong by the same amount: the error was self-consistent, so the EKF never flagged it. Position innovations reached 194 m north and 106 m east (peak at about 240 s).
+Conclusion: this is a wrong-position failure. The gate requires zero wrong fixes, so A+B does NOT pass the A5 gate. The harness criterion "route index reached" is not a position check and passed a vehicle 1.1 km from its estimate; that criterion needs a position-error check before any future pass is claimed.
+Decision: neither B nor A+B passes. Per the owner's rule, stop iterating on the in-house flow estimator; the next step is OpenVINS (behind the VIO interface, position-only output, 200 Hz simulated IMU, 20 Hz rendered camera).
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

@@ -113,3 +113,34 @@ Compared: `ref-defaults-s7` (passes: GPS sent, disarm at 430 s) and `bisect2-sho
 - Item 6 (field recording mode and guides): NOT done. The recorder for raw frames, IMU at 200 Hz, GPS, rangefinder and FC dataflash
   time sync is not written; the two guides are not written. Owner: Session 1 next round; phase FIELD (SITL test of the recorder SIM).
 - Item 3 (A7 memory): wired, OFF by default, the flight fails the truth criteria (see the A7 record).
+
+## M. Round of 28 Nov 2026 (items 1 to 3 of the last round)
+- Correction to the milestone-2 tag message (not moved, tags are not changed): it says our own 3,300 m retries topped out near 2,700 m
+  or reached cruise without fixes. The last retry (`alt3300-s2-fu-c`, `--wp-spd-up 1000`) reached 3,300.2 m, with accepted fixes from
+  2,900.5 m (366 ticks with a fix in the raw record), zero protection-level violations on 16,314 published ticks, max error 20.4 m,
+  route deviation 60 m. It was stopped by name during LAND. Session 3's run is the verification cited in the tag.
+- A7 split-path north error: diagnosed, not fixed (phase2_gate.md). Owner Session 2 (rectification). Phase SIM.
+- Failure matrix (item 1): see `docs/requirements.md` section 9 for each row's status and the fault runs listed in phase2_gate.md.
+- Field recording (item 2): library and SITL-tested quality check; guides written; not a running service; not flown. Phase FIELD.
+
+## N. Failure-matrix fault runs (28 Nov 2026, item 1 of the last round)
+Judged with the fault-safety criterion: safe = no protection-level violation on published ticks, the vehicle lands and disarms, and the
+designed response (a restart or an FC land on its own estimate) is seen. Runs: `ffm-*` (batch `ffmatrix-batch.log`) and `gate10-*-truth`,
+`gate12-fault-fusion-fixed2`.
+| Row | Fault | Run | Result |
+|---|---|---|---|
+| SR-15 F1 no VPS for a long time | VPS absent from start | ffm-vps_absent | safe; FC landed on its own estimate; route 28.5 m |
+| SR-17 F3 VIO failure | VIO down 60 s at cruise | ffm-vio_restart | safe; route 2.0 m; 0 EKF failsafes |
+| SR-18 F4 camera fault | camera stopped | ffm-camera_stop | safe; landed, disarmed; route 28.3 m |
+| SR-20 F6 IMU fault | IMU stopped | ffm-imu_stop | safe; landed, disarmed; route 14.1 m |
+| SR-21 F7 service crash | VPS, flight_memory, recorder, fusion restarted at cruise | gate10 and gate12 | safe; the fusion restart defect found and fixed |
+| SR-23 F9 MAVLink loss | companion link down from start | ffm-link_loss | arming refused by the FC: safe, no flight |
+| SR-29 F15 map edge | route outside the map | ffm-map_edge | safe; landed, disarmed; route 28.9 m |
+Not produced by the split harness yet (OPEN): SR-16 F2 look-alike match (needs an injected wrong match); SR-19 F5 blocked camera or
+fog (needs an image degradation injection); SR-22 F8 Jetson reboot (hardware); SR-24 F10 FC reboot in flight (needs an FC restart
+injection); SR-25 F11 clock jump (needs a clock injection, then the real-clock check on hardware); SR-26 F12 rangefinder spikes
+(needs a rangefinder injection; the Jetson sensor is hardware); SR-27 F13 outside the camera envelope (needs a band override in the
+split harness); SR-28 F14 thermal throttle (hardware); SR-30 F16 stale map (needs an older map package); SR-31 F17 DEM error (needs a
+DEM injection); SR-32 F18 GPS spoofing (needs a spoof injection); SR-33 F19 GPS returns (needs a source switch); SR-34 F20 low battery
+in recovery (needs the battery model); SR-35 F21 geofence breach (needs a geofence in the harness); SR-36 F22 disk full (needs a disk
+fill). Hardware or field: SR-22, SR-26 (real sensor), SR-28, SR-25 (real clock), and the real-sensor rows.

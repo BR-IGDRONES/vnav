@@ -1,10 +1,10 @@
 # GPS-Denied Visual Navigation – Project Status Summary
 
-## RESUME HERE (VNAV v2, 28 Nov 2026, simulation milestone)
+## RESUME HERE (VNAV v2, 28 Nov 2026, after the last round; no milestone-3 tag)
 
-**Tag:** `v2.0-sim-milestone-1` (annotated, on the final v2 tree). Not a release candidate. `v2.0-rc1` waits for the Jetson tests.
+**Tags:** `v2.0-sim-milestone-1` and `v2.0-sim-milestone-2` (annotated checkpoints; not moved). The milestone-2 tag message contains one wrong sentence about our 3,300 m retries: see open_items.md section M. No milestone-3 tag: items 1 to 3 of the last round are not complete (7 of 22 failure rows tested; the field recorder is a library, not a service; the A7 north error is diagnosed, not fixed). `v2.0-rc1` waits for the Jetson tests.
 
-**Read first:** `docs/open_items.md` (the complete list, section H, with owner and phase), `docs/phase2_gate.md` (Updates 14 to 20),
+**Read first:** `docs/open_items.md` (sections H to N), `docs/task_queue.md` (for Sessions 2 and 3), `docs/phase2_gate.md` (Updates 14 to 20),
 `docs/results_summary.md` (the milestone section), `docs/finish_plan.md` (rules and notes for Sessions 2 and 3).
 
 **What passed (simulation only; SITL, synthetic or real-imagery world with a simulated flight; no flight result):**

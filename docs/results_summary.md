@@ -185,3 +185,12 @@ Rule R-1 (docs/test_catalogue.md): a single run cannot decide the filter. Every 
 | reg_forced_lost (30 s) | disarmed_in_route | 1539 | LAND 127.8 s; disarm 255 s | 18.4 | 100 | 1.35 | EKF jump 18.2 m when fixes resume at 150 s (safety S-2) |
 
 Today's fixes do not change the filter; the repeat verdicts stand. The failsafe and forced-LOST runs now end at disarm (H-2). The forced-LOST EKF jump is a SAFETY finding (S-2), open.
+
+## Round of 28 Nov 2026 (last items): what changed
+- Fault runs: 7 failure-matrix rows now have a run judged safe (SR-15, 17, 18, 20, 21, 23, 29; open_items.md section N). The other 15
+  rows stay OPEN: the split harness cannot produce those faults yet, and several need hardware or field data.
+- Fusion restart defect found by the fault runs and fixed: no GPS_INPUT until the first accepted fix; zero published protection-level
+  violations in the re-flight.
+- Field recording: the library and its SITL test pass; the guides are written. Not a running service; not flown.
+- A7 memory: wired, off by default; the split-path north error diagnosed (rectification residual of about 0.35 m per degree of yaw),
+  not fixed.

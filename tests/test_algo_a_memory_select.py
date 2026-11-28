@@ -63,7 +63,7 @@ def test_fusion_memory_fix_sigma_is_never_below_the_keyframe_sigma():
     class Spy(Fusion):
         seen = []
 
-        def fix(self, now, fE, fN, sigma_m):
+        def fix(self, now, fE, fN, sigma_m, bias_m=0.0):     # bias_m: the memory fix's stated allowance (added 28 Nov)
             Spy.seen.append(sigma_m)
             return "accepted"
 

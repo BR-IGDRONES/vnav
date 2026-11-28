@@ -4,6 +4,7 @@
 Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION).
 
 - **KEPT: none.** No algo-a change has passed its gate with the truth criteria (sim/v2/truth_criteria.py) and zero EKF failsafes.
+- **Round of 28 Nov (time-box two hours):** A1 calibration flight at 400 m: NOT PASSED (boresight did not converge: -0.8 to +0.6 deg against 1.5; intercept drift confounds the slope; landing issue, Session 1). A7 design fixes implemented (VPS priority, one fix per keyframe per 5 s, sigma kept), not flown.
 - **OPEN (not adopted):**
   - A5 (VIO with IMU): image-VIO nominal flights fail (EKF failsafes, route deviation, VPS acceptance). Root causes found: the VIO direction depended on the absolute FC yaw, which the EKF resets (feedback loop; option A and B tested, neither passes). The sigma of the in-house estimator is understated (14.5 sigma needed on the records).
   - A5 OpenVINS: built (6948812, ROS off, ArUco off); its own simulator initialises. On our simulated frames the tracker returns no features even on identical static frames; the bridge receives frames exactly (byte-identical PNG check). Parked: validation on recorded Jetson data.
@@ -355,6 +356,15 @@ Verdict: NOT KEPT. The memory works in principle (matches and fixes) but the gat
 Setup: harness boresight mode uncalibrated (no assumed 0.2 deg calibration), online boresight (offset form, atan(mean VPS-fix offset / AGL)), error-model VIO, seed 7.
 Result: the flight did not finish. From landing the autopilot stayed in Land mode with landed state "in air" and did not disarm; the run was stopped by name at about 1,790 s of sim time (about 30,000 ticks, against about 5,000 for a normal flight). No result.json was written, and the boresight history was held only in the wrapper's memory, so there is no convergence measurement for this run. The boresight is NOT established by this flight.
 Open: (a) the landing and disarm behaviour in this run (the EKF or the landing logic did not complete), (b) persist the boresight history to disk during the run, so a stopped run still gives its convergence record.
+
+### A1 calibration flight (`a1_cal400_s7`, 400 m cruise, boresight regression): NOT PASSED (flight portion)
+Setup: cruise 400 m (the takeoff climb and landing descent sweep the VPS band from 146 m to 400 m: 255 m of AGL span); climb timeout scaled (--climb-timeout-scaled; the default timed out at 214 m in the first attempt); harness boresight uncalibrated (no assumed 0.2 deg); boresight by regressing the VPS fix offset against AGL (slope = tan boresight, intercept = position bias); history written incrementally to boresight_history.jsonl (346 updates). Error-model VIO, seed 7.
+Result: the regression did NOT converge. Boresight over the flight: -0.76 deg (at 148 s, 102 m span), +0.00 (208 s), -0.47 (293 s), -0.39 (375 s), -0.37 (441 s), +0.12 (500 s), +0.63 deg (559 s, final). True 1.5 deg. The intercept (position bias) drifted from +5.1 m to -3.1 m over the same period: the offset regression is confounded with the drift of the estimate. The estimate is not stable enough at this altitude span for the slope to be read.
+Landing: the vehicle stayed in Land mode with landed state "in air" and did not disarm (stopped by name at about 1,788 s). This is Session 1's open landing issue; not chased.
+Verdict: A1 gate NOT met (no convergence to 1.5 deg +/- a stated tolerance). The online estimator is implemented and writes its history incrementally; the gate needs a cleaner offset (the estimate drift must be removed from the fixes, or the intercept fixed from a separate source) before the slope can be trusted.
+
+### A7 design fixes (this round): implemented, NOT flown
+Implemented: (1) memory fixes only where the harness gives no VPS fix (below the band); (2) at most one memory fix per keyframe per 5 s, so repeated matches do not shrink the sigma; each fix sigma = hypot(keyframe sigma, match sigma); (3) keyframe sigma kept. Not flown: the time-box (two hours for A7 and A1) is used up.
 
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).

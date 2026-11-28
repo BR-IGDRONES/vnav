@@ -561,3 +561,15 @@ estimate fails, as it must: the estimate is not published. Route complete, disar
 estimate). Reading: the integrity defect is fixed (no wrong position reaches the autopilot); the criterion C1 is not met by the
 internal estimate during the hold, and that is recorded, not relaxed. The fusion restart with the held output is a PASS for the
 safety property, and a FAIL for the estimate criterion.
+
+**A7 split-path north error: diagnosis (item 3, 1-hour time-box, 28 Nov 2026). Not fixed; the flag stays OFF.**
+- Yaw sign: a known 20 m east shift with a known yaw of 180 deg is recovered exactly under both yaw signs, so the sign of the yaw
+  matrix is not the cause (the sign only matters at other headings).
+- Rectification residual: with a known 10 deg yaw and a known 20 m east shift, both signs leave a north residual of about 3.5 m (of
+  opposite sign). Neither sign is exact, so the rectification (`rotation_homography`) does not fully remove the yaw. At 100 m AGL that
+  is about 0.35 m of north error per degree of yaw.
+- The flight's memory fixes had yaw from about -8 deg (keyframe 0) to 180 deg (keyframe 27), and their north errors (8 to 20 m) are
+  larger than the residual above. The rectification is the suspect, and it is Session 2's function; the wiring (frames, attitude,
+  matrix) is Session 1's and matches the expected conventions.
+- Not tested: the camera frame in the split path against the reference render (north-up or not); the yaw-and-shift test with the
+  split camera's own render. Next step for Session 2: review `rotation_homography` for the rotation centre and the principal point.

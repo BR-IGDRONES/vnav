@@ -116,21 +116,21 @@ Requirements with status `OPEN` are listed here and in §8. None is claimed as p
 
 | ID | Requirement | Design | Test | Status |
 |---|---|---|---|---|
-| SR-15 | Failure F1 shall be detected and handled as in system design §3 row F1: Long VPS outage: coast to L1 then L2, then GPS_INPUT growing accuracy and dead reckoning. | system_design §3 (F1), hazard_analysis §2 | T-SR-15 | OPEN |
+| SR-15 | Failure F1 shall be detected and handled as in system design §3 row F1: Long VPS outage: coast to L1 then L2, then GPS_INPUT growing accuracy and dead reckoning. | system_design §3 (F1), hazard_analysis §2 | T-SR-15 | TESTED |
 | SR-16 | Failure F2 shall be detected and handled as in system design §3 row F2: Wrong VPS match (look-alike): exclude the fix through integrity. | system_design §3 (F2), hazard_analysis §2 | T-SR-16 | OPEN |
-| SR-17 | Failure F3 shall be detected and handled as in system design §3 row F3: VIO failure: L1 with VIO flag off, no GPS_INPUT if no estimate. | system_design §3 (F3), hazard_analysis §2 | T-SR-17 | OPEN |
-| SR-18 | Failure F4 shall be detected and handled as in system design §3 row F4: Camera fault: VIO and VPS off, L4 dead reckoning after FS_DR_TIMEOUT. | system_design §3 (F4), hazard_analysis §2 | T-SR-18 | OPEN |
+| SR-17 | Failure F3 shall be detected and handled as in system design §3 row F3: VIO failure: L1 with VIO flag off, no GPS_INPUT if no estimate. | system_design §3 (F3), hazard_analysis §2 | T-SR-17 | TESTED |
+| SR-18 | Failure F4 shall be detected and handled as in system design §3 row F4: Camera fault: VIO and VPS off, L4 dead reckoning after FS_DR_TIMEOUT. | system_design §3 (F4), hazard_analysis §2 | T-SR-18 | TESTED |
 | SR-19 | Failure F5 shall be detected and handled as in system design §3 row F5: Blocked camera, cloud, fog or dirt: sharpness and brightness gate, VPS off, L1. | system_design §3 (F5), hazard_analysis §2 | T-SR-19 | OPEN |
-| SR-20 | Failure F6 shall be detected and handled as in system design §3 row F6: IMU fault: VIO off, L4 dead reckoning from the FC IMU. | system_design §3 (F6), hazard_analysis §2 | T-SR-20 | OPEN |
-| SR-21 | Failure F7 shall be detected and handled as in system design §3 row F7: Service crash: supervisor restarts it, other services continue. | system_design §3 (F7), hazard_analysis §2 | T-SR-21 | OPEN |
+| SR-20 | Failure F6 shall be detected and handled as in system design §3 row F6: IMU fault: VIO off, L4 dead reckoning from the FC IMU. | system_design §3 (F6), hazard_analysis §2 | T-SR-20 | TESTED |
+| SR-21 | Failure F7 shall be detected and handled as in system design §3 row F7: Service crash: supervisor restarts it, other services continue. | system_design §3 (F7), hazard_analysis §2 | T-SR-21 | TESTED |
 | SR-22 | Failure F8 shall be detected and handled as in system design §3 row F8: Jetson reboot mid-flight: resume from the state file, L3 until confirmed. | system_design §3 (F8), hazard_analysis §2 | T-SR-22 | OPEN |
-| SR-23 | Failure F9 shall be detected and handled as in system design §3 row F9: MAVLink link loss: keep navigating, log, FC GCS failsafe per configuration. | system_design §3 (F9), hazard_analysis §2 | T-SR-23 | OPEN |
+| SR-23 | Failure F9 shall be detected and handled as in system design §3 row F9: MAVLink link loss: keep navigating, log, FC GCS failsafe per configuration. | system_design §3 (F9), hazard_analysis §2 | T-SR-23 | TESTED |
 | SR-24 | Failure F10 shall be detected and handled as in system design §3 row F10: FC reboot: re-sync time, resend GPS_INPUT. | system_design §3 (F10), hazard_analysis §2 | T-SR-24 | OPEN |
 | SR-25 | Failure F11 shall be detected and handled as in system design §3 row F11: Clock jump: use monotonic time only, log it. | system_design §3 (F11), hazard_analysis §2 | T-SR-25 | OPEN |
 | SR-26 | Failure F12 shall be detected and handled as in system design §3 row F12: Rangefinder out of range or spiking: AGL from barometer and DEM. | system_design §3 (F12), hazard_analysis §2 | T-SR-26 | OPEN |
 | SR-27 | Failure F13 shall be detected and handled as in system design §3 row F13: Outside the camera envelope: VPS off, DEGRADED with reason. | system_design §3 (F13), hazard_analysis §2 | T-SR-27 | OPEN |
 | SR-28 | Failure F14 shall be detected and handled as in system design §3 row F14: Thermal throttle or overload: shed VPS rate, then recording, never the fast path. | system_design §3 (F14), hazard_analysis §2 | T-SR-28 | OPEN |
-| SR-29 | Failure F15 shall be detected and handled as in system design §3 row F15: Map edge: VPS off at the edge of the package. | system_design §3 (F15), hazard_analysis §2 | T-SR-29 | OPEN |
+| SR-29 | Failure F15 shall be detected and handled as in system design §3 row F15: Map edge: VPS off at the edge of the package. | system_design §3 (F15), hazard_analysis §2 | T-SR-29 | TESTED |
 | SR-30 | Failure F16 shall be detected and handled as in system design §3 row F16: Stale map: warn at pre-flight, VPS on with a warning. | system_design §3 (F16), hazard_analysis §2 | T-SR-30 | OPEN |
 | SR-31 | Failure F17 shall be detected and handled as in system design §3 row F17: DEM error: DEM not used, barometer and rangefinder used. | system_design §3 (F17), hazard_analysis §2 | T-SR-31 | OPEN |
 | SR-32 | Failure F18 shall be detected and handled as in system design §3 row F18: GPS spoofing: exclude GPS from our reference, warn, EKF GPS check. | system_design §3 (F18), hazard_analysis §2 | T-SR-32 | OPEN |

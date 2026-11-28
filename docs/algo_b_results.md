@@ -14,6 +14,8 @@
 
 Never stop to wait for the operator. When blocked on another session, arm a background monitor that runs `git fetch` and checks `origin/v2:docs/task_queue.md` every 5 minutes for "SIMULATOR READY", re-arms it when it expires, and continues automatically when the marker appears. Stop only for STOP items.
 
+Monitor match (fixed 28 Nov 2026): the marker must be a line that STARTS with `SIMULATOR READY` and contains the launch command (`grep -E "^SIMULATOR READY.*launch"`). A first monitor matched a sentence in the task queue that quotes the phrase and fired falsely; that is recorded here.
+
 ## FINAL SUMMARY (for Session 1 to merge; branch `algo-b`, last commit at the time of writing `bab2be8`)
 
 **Passed (with evidence in this file):**

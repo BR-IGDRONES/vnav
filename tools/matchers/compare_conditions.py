@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "matchers"))
 
 from services.vps.backends import SiftBackend  # noqa: E402
 from services.vps.onnx_aliked import AlikedLightGlueOnnx  # noqa: E402
+from services.vps.onnx_xfeat import XfeatLighterGlueOnnx  # noqa: E402
 from sim.v2.world import World, render_view  # noqa: E402
 import compare_matchers as cm  # noqa: E402
 import conditions as cd  # noqa: E402
@@ -66,7 +67,8 @@ def main() -> None:
     world_b = World(seed=a.seed + 1000)
     rng = np.random.default_rng(a.seed)
     frames = make_frames(world, world_b, rng, a.agl, a.n)
-    backends = {"sift": SiftBackend(), "onnx_aliked_lightglue": AlikedLightGlueOnnx(a.model_dir)}
+    backends = {"sift": SiftBackend(), "onnx_aliked_lightglue": AlikedLightGlueOnnx(a.model_dir),
+                "onnx_xfeat_lighterglue": XfeatLighterGlueOnnx(a.model_dir)}
     for be in backends.values():
         be.match(frames[0]["query"], frames[0]["window"])   # warm-up
 

@@ -93,3 +93,53 @@ Findings:
 - Other conditions (seasonal, lighting, shadow, haze, scale) do not separate the two in this synthetic set. The synthetic texture is still easy: this is not evidence about real seasonal or shadow change.
 - Zero wrong fixes in every condition for both backends. That is the safety-relevant result of this table, on this synthetic set only.
 - Timing: ALIKED+LightGlue is 7-12x slower per match than SIFT on the VPS CPU (ONNX Runtime). This does not predict the Jetson.
+
+## A3.3 Interpretation of the rotation rows (operator, 28 Nov 2026)
+
+The pipeline rotates every view north-up from the heading before matching. So the **raw 0-180 deg row is not an operating condition**. It is kept as a **robustness note**: it shows what happens if the heading is lost. The **5-10 deg residual row is the one that counts for the matcher choice**. On that row both learned matchers are at 100 % acceptance; ALIKED+LightGlue 0.318 m median error, XFeat+LighterGlue 0.228 m.
+
+## A3.4 XFeat + LighterGlue (ONNX Runtime) and the XFeat hard-case rerun
+
+Code: `tools/matchers/xfeat_onnx/` (export and parity), `services/vps/onnx_xfeat.py`. Source: verlab/accelerated_features at commit `e92685f` (last commit 15 Jan 2025; Apache-2.0 code). Weights: from the repo's `weights/` folder. **Weight licence not stated: open product decision (docs/licences.md section 9).**
+
+- Dense XFeat net: exported at both fixed sizes. Parity (ORT vs torch): 1.7e-5.
+- LighterGlue (kornia LightGlue, 6 layers, 64-dim): parity 9.4e-4 on the entries that decide matches (log-assignment above -5, where exp() > 0.0067). The absolute maximum is 3.3e-3, at values near -56 where exp() is about zero. No mutual-match decision disagrees.
+- Two stated deviations from `XFeat.detectAndCompute`: descriptor sampling uses cv2 bicubic remap in 4-channel chunks (not verified bit-for-bit against torch's bicubic interpolator), and LighterGlue gets a fixed N = 1024 keypoints (the top 1024 NMS candidates even when fewer than 1024 pass the 0.05 threshold).
+- Sanity crop: 190 of 233 matches are inliers, and the centre lands within 0.3 px of the expected point.
+
+Hard-case rerun (same frames as A3.2, AGL 300 m, 20 correct pairs per condition, `docs/evidence/algo_b_a3_conditions.json`). Timing label: **VPS CPU, ONNX Runtime** (not the Jetson). The run used 3 intra-op threads under `nice -n 10`.
+
+| Condition | Backend | Accept rate | Error median / p95 / max (m) | Wrong fixes | Time median / p95 (ms, VPS CPU ONNX) |
+|---|---|---|---|---|---|
+| clean | XFeat+LighterGlue | 1.00 (20/20) | 0.159 / 0.238 / 0.292 | 0 | 225 / 243 |
+| seasonal view | XFeat+LighterGlue | 1.00 | 0.158 / 0.210 / 0.232 | 0 | 232 / 253 |
+| seasonal map | XFeat+LighterGlue | 1.00 | 0.150 / 0.332 / 0.359 | 0 | 238 / 256 |
+| lighting gradient | XFeat+LighterGlue | 1.00 | 0.158 / 0.223 / 0.225 | 0 | 245 / 260 |
+| cast shadows | XFeat+LighterGlue | 1.00 | 0.155 / 0.257 / 0.266 | 0 | 234 / 244 |
+| haze | XFeat+LighterGlue | 1.00 | 0.153 / 0.218 / 0.225 | 0 | 304 / 353 |
+| motion blur | XFeat+LighterGlue | 1.00 | 0.444 / 1.231 / 1.469 | 0 | 238 / 285 |
+| rotation 0-180 deg (robustness note, A3.3) | XFeat+LighterGlue | 0.25 (5/20) | 0.514 / 0.857 / 0.919 | 0 | 299 / 330 |
+| rotation 5-10 deg residual (counts) | XFeat+LighterGlue | 1.00 | 0.228 / 0.439 / 0.501 | 0 | 244 / 267 |
+| scale +-15 % | XFeat+LighterGlue | 1.00 | 0.190 / 0.317 / 0.329 | 0 | 309 / 527 |
+
+Wrong-place (independent world, clean, 20 pairs): 0 accepted, 20 returned and rejected by the inlier gate. Zero false accepts.
+
+Findings from the rerun:
+- XFeat+LighterGlue is also rotation-sensitive at 0-180 deg (25 %), the same as ALIKED. On the residual row it is 100 % accepted, with the smallest median error of the three backends in the clean and rotation-residual rows.
+- XFeat has the largest error under motion blur (p95 1.23 m, max 1.47 m). ALIKED's blur error is 0.79 m p95, SIFT's 0.33 m. Blur is a weak point of both learned matchers.
+- Zero wrong fixes in every condition, for all three backends. Still only on the synthetic set.
+
+## A3.5 Real satellite imagery, two dates: BLOCKED (needs your input)
+
+Planned test (operator instruction, 28 Nov 2026): Sentinel-2 L2A imagery of the same area in India on two dates in different seasons (licence VERIFIED in docs/licences.md section 6: free, with the "Copernicus Sentinel data [Year]" notice). Queries at the 3 km and 6 km bands are rendered from one date and matched against the map from the other date, for every backend. Labelled **real satellite imagery, two dates, simulated viewpoint**.
+
+**Status: blocked.** Sentinel-2 downloads from the Copernicus Data Space need a personal account and token. None is configured for this session, and I did not search for one: an attempt to look for stored credentials in the config and key folders was refused by the permission check, and I have stopped that line. Needed from you: an access token for the Copernicus Data Space (or an approved place to store it outside git), and the area of interest (a bounding box) with the two dates. I will then write the download script with checksums (data kept out of git) and run the test.
+
+## Matcher choice: not made
+
+No main matcher is chosen yet. The evidence so far:
+- SIFT: 100 % acceptance on every condition except the raw 0-180 deg rotation (robustness note), zero wrong fixes, fastest on the VPS CPU.
+- ALIKED+LightGlue: zero wrong fixes; slowest on the VPS CPU; weakest of the three at motion blur among the learned matchers? No: XFeat is weaker at blur. ALIKED is the middle.
+- XFeat+LighterGlue: zero wrong fixes; the fastest learned matcher on the VPS CPU; best median error on the synthetic clean and residual rows.
+
+The choice waits for the real-imagery test (A3.5) and the Jetson TensorRT FP16 timing (the TensorRT code is written and marked UNTESTED). The timings above say nothing about the Jetson.

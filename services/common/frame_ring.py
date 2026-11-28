@@ -68,6 +68,7 @@ class FrameRing:
                 HDR.pack_into(self.shm.buf, i * self.stride, 0, 0, 0, STATE_EMPTY)
         except FileExistsError:
             self.shm = shared_memory.SharedMemory(name=self.name, create=False)
+            self._untracked = _unregister_attached(self.shm)
             if self.shm.size < self.size:
                 raise ValueError(f"ring {self.name} is smaller than the requested layout")
         self.writer = True
@@ -76,6 +77,7 @@ class FrameRing:
 
     def open_reader(self) -> None:
         self.shm = shared_memory.SharedMemory(name=self.name, create=False)
+        self._untracked = _unregister_attached(self.shm)
         self.writer = False
 
     def close(self, unlink: bool = False) -> None:
@@ -83,6 +85,10 @@ class FrameRing:
             self.shm.close()
             if unlink and self.writer:
                 try:
+                    if getattr(self, "_untracked", False) and self.shm._name in _UNTRACKED:
+                        from multiprocessing import resource_tracker
+                        resource_tracker.register(self.shm._name, "shared_memory")   # balance the bookkeeping
+                        _UNTRACKED.discard(self.shm._name)
                     self.shm.unlink()
                 except FileNotFoundError:
                     pass
@@ -144,6 +150,24 @@ class FrameRing:
             if st == STATE_COMMITTED and (best is None or s > best[0]):
                 best = (s, e, t)
         return best
+
+
+def _unregister_attached(shm) -> bool:
+    """Python 3.12 registers EVERY SharedMemory with the resource tracker, and the tracker unlinks it when the process
+    exits. An attached reader (or a writer restart) must not own the segment: that would destroy a live ring when one
+    consumer exits. Only the creator keeps the registration (measured: a reader exit removed the ring)."""
+    if shm._name in _UNTRACKED:
+        return True                         # already removed from the tracker in this process
+    try:
+        from multiprocessing import resource_tracker
+        resource_tracker.unregister(shm._name, "shared_memory")
+        _UNTRACKED.add(shm._name)
+        return True
+    except Exception:  # noqa: BLE001  (not all platforms register; nothing to undo then)
+        return False
+
+
+_UNTRACKED: set = set()
 
 
 def default_name(role: str) -> str:

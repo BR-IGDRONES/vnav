@@ -371,3 +371,34 @@ class TestWebView(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNadirGrazing(unittest.TestCase):
+    """Regression (S2h, 28 Nov 2026): the vps passed grazing 0 deg to verify(), which rejects anything below 25 deg, so every
+    verified match was NO_MATCH. The nadir camera profile is 90 deg. This test fails if the value passed to verify() changes."""
+
+    def test_the_gate_gets_ninety_degrees_for_the_nadir_camera(self):
+        import services.vps.runner as vr
+        seen = []
+        real = vr.verify
+
+        def spy(m, agl, grazing, *a, **k):
+            seen.append(grazing)
+            return real(m, agl, grazing, *a, **k)
+
+        vr.verify = spy
+        try:
+            tests = TestVps()
+            tests.setUp()
+            b = VpsBody(tests.name, (8, 8, 1), matcher=lambda img, e, n, s, agl: (tests.good(), e + 1.0, n))
+            bus = FakeBus([{"type": "FusedState", "east_m": 0.0, "north_m": 0.0, "sigma_h_m": 20.0},
+                           {"type": "MapState", "ok": True, "package_id": "p"},
+                           {"type": "FcState", "agl_m": 300.0}, tests.frame_msg()])
+            b.attach(bus)
+            b.setup()
+            b.step(time.monotonic_ns())
+            tests.tearDown()
+            self.assertEqual(seen, [90.0])
+            self.assertTrue(bus.of("VpsFix")[0][1]["accepted"])
+        finally:
+            vr.verify = real

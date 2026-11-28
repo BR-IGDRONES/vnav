@@ -4,7 +4,8 @@
 Label for all chains: **error-model VIO chain; image VIO open for real Jetson data.** Simulation only (SITL, SYNTHETIC world, HONEST SIMULATION). Gates judged on the truth criteria (sim/v2/truth_criteria.py), zero EKF failsafes, and the dataflash where the flight did not disarm.
 
 - **Follow-ups (28 Nov):** A1 with a realistic GPS reference (1.5 m white, 2 m wandering bias): final 1.70 deg (gate 0.3, PASS at the end) but unsteady (1.50 to 1.71 over the last 100 updates). A7 caveat: only keyframe 0 matched because the matcher tries only the nearest keyframe and the 5 s rate limit stops the search; keyframe 26 matches offline (0.05 m). Fix recorded, not flown.
-- **KEPT (2):**
+- **KEPT (3):** A7 with the nearest-K selection (descent uses four keyframes; max 4.13 m from truth; all gate items pass; `a7_fix_s7`). A1 procedure: regression over the whole climb with a 95 % interval (`services/vio/boresight_calib.py`); the earlier A1 flight stands as KEPT on its flight portion, and the GPS-noise repeat (1.70 deg, unsteady) is recorded as the caveat.
+- **KEPT (2, earlier):**
   - **A7 flight memory** (`a7_final_s7`, error-model chain): the descent below the VPS band uses the memory (16 of 23 accepted memory fixes during the descent; median 0.99 m from truth, max 2.29 m); zero EKF failsafes; truth criteria pass (max error 1.86 m, route deviation 5.39 m); zero protection-level violations; VPS 201 of 201. Caveat: all accepted fixes used the take-off keyframe.
   - **A1 GPS-available calibration procedure** (`a1_gps_cal400_s7`, error-model chain, truth stands in for GPS): boresight converged to 1.486 deg against the true 1.5 (tolerance 0.3 deg); 0 wrong corrected fixes (median 0.17 m); truth criteria pass on the flight portion; zero EKF failsafes in the dataflash. The vehicle did not disarm after landing (Session 1's open landing issue, not chased). Follow-up: online monitoring of the residual during GPS-denied flight.
 - **FIXED (not a verdict):** the VPS acceptance regression. The untilted render kept the camera tilt; the untilted flag now clears it. The wrapper control with the fix gives 202 of 202 VPS, equal to the baseline.
@@ -424,6 +425,10 @@ Nothing in this section edits a runner. Session 1 wires the following. All names
 5. A1 calibration procedure (operator, GPS-available): fly the climb through the VPS band (146 m to 400 m and back), collect (agl, fix_offset_e, fix_offset_n) per accepted VPS fix against the GPS position, and call services/vio/boresight_calib.calibrate(obs). The result is the boresight in degrees with its 95 % interval; report the interval, not a single update. The correction for later fixes uses tan(boresight) * agl in east.
 6. Keep the boresight history on disk during the flight (the calibration log is the evidence).
 Not wired and not in scope: the image VIO (open for real Jetson data); the memory descent gate is the 3-sigma gate above.
+
+### A7 fix (`a7_fix_s7`, error-model chain, untilted, seed 7): KEPT
+Fix: nearest-K keyframe selection (K = 3) within the footprint-overlap reach, rate-limited keyframes skipped, the verified match with the most inliers taken; the same logic now in services/flight_memory (select_memory_fix) and used by the flight.
+Gate: (a) the descent uses more than the take-off keyframe: keyframes 0, 1, 2 and 26 during the descent (54 accepted fixes), against 0 only before the fix; (b) accepted memory fixes vs truth: median 1.79 m, p90 3.28 m, max 4.13 m; (c) zero EKF failsafes; (d) truth criteria: max error 2.04 m, route deviation 5.52 m, PASS; (e) zero protection-level violations; VPS 201 of 201; disarm 430 s.
 
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).

@@ -553,3 +553,11 @@ sends no GPS_INPUT until its first accepted fix (`Pipeline.require_fix`, set by 
 FcState; test `tests/test_v2_restart_in_air.py`). The fix flight is recorded below.
 The flight_memory and recorder restarts and the VPS restart give route deviations of 29 m, 29 m and 12 m: the restart is handled with a
 cost to the route, not a loss of the estimate; these are recorded as found, not tuned away.
+
+**Fusion restart with the fix (flight gate12-fault-fusion-fixed2, 28 Nov 2026).** Zero protection-level violations on the 1,092
+published ticks (was 967 before the fix). GPS_INPUT was held for 1,679 ticks, from the restart at 179 s until the landing. The
+internal estimate stayed up to 144 m off (no fix: the vehicle was below the VPS band in the descent), so C1 measured on the internal
+estimate fails, as it must: the estimate is not published. Route complete, disarm 285.4 s, one EKF failsafe (the FC landed on its own
+estimate). Reading: the integrity defect is fixed (no wrong position reaches the autopilot); the criterion C1 is not met by the
+internal estimate during the hold, and that is recorded, not relaxed. The fusion restart with the held output is a PASS for the
+safety property, and a FAIL for the estimate criterion.

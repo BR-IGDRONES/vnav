@@ -138,8 +138,8 @@ Planned test (operator instruction, 28 Nov 2026): Sentinel-2 L2A imagery of the 
 ## Matcher choice: not made
 
 No main matcher is chosen yet. The evidence so far:
-- SIFT: 100 % acceptance on every condition except the raw 0-180 deg rotation (robustness note), zero wrong fixes, fastest on the VPS CPU.
-- ALIKED+LightGlue: zero wrong fixes; slowest on the VPS CPU; weakest of the three at motion blur among the learned matchers? No: XFeat is weaker at blur. ALIKED is the middle.
+- SIFT: 100 % acceptance on every condition, including the raw 0-180 deg rotation (it is rotation invariant), zero wrong fixes, fastest on the VPS CPU; its blur error (p95 0.33 m) is the lowest.
+- ALIKED+LightGlue: zero wrong fixes; slowest on the VPS CPU; 100 % acceptance except the raw 0-180 deg rotation; blur p95 0.79 m (between SIFT and XFeat).
 - XFeat+LighterGlue: zero wrong fixes; the fastest learned matcher on the VPS CPU; best median error on the synthetic clean and residual rows.
 
 The choice waits for the real-imagery test (A3.5) and the Jetson TensorRT FP16 timing (the TensorRT code is written and marked UNTESTED). The timings above say nothing about the Jetson.

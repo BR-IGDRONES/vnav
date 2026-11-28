@@ -172,7 +172,7 @@ def _render(world, e, n, agl_m, f_px, size=(240, 320), boresight_deg=1.5, lighti
             lighting_offset=0.0):
     big = _orig_render(world, e, n, agl_m, f_px, size=BIG_HW, boresight_deg=boresight_deg,
                        lighting_gain=lighting_gain, lighting_offset=lighting_offset)
-    R = _state["R"]                       # physical camera attitude (truth): this is the scene, not an estimate
+    R = _state["R"] if RENDER_ATT else None   # physical camera attitude (truth): the scene. Untilted when RENDER_ATT is off
     t = _tick_time()
     if R is not None:
         view = render_attitude_crop(big, R, f_px, size)     # camera frame cut from the attitude-warped big canvas

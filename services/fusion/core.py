@@ -33,6 +33,7 @@ class FusionParams:
     max_step_m: float = 2.5                 # output rate limit per update (target, A6; S-2 fails it)
     scale_sd_frac: float = 0.01             # coast drift: VIO scale uncertainty (demo-v4 filter prior 1 %, D-017)
     heading_sd_deg: float = 1.5             # coast drift: VIO heading uncertainty (demo-v4 filter prior 1.5 deg, D-017)
+    lag_protection: bool = False            # algo-a: sigma and protection level cover the smoothing lag. OFF = v2 behaviour
     coast_corr_frac: float = 0.0            # SYSTEMATIC VIO error per metre travelled (image VIO). 0 = legacy behaviour
     coast_unknown_sd_m: float = 0.0         # per lost-VIO tick: unknown motion (vehicle moves, VIO gives none). 0 = legacy
     seed: int = 0
@@ -358,7 +359,7 @@ class Fusion:
             # the published position lags the filter mean while a correction is being blended in: the reported sigma and
             # protection level must cover the part not yet applied (design rule: smoothness)
             remaining = math.hypot(e_f - e, n_f - n)
-            if remaining > 0:
+            if remaining > 0 and self.p.lag_protection:
                 sig = math.hypot(sig, remaining)
                 pl = max(pl, self.p.hpl_k * sig)
         return Estimate(e, n, sig, tuple(float(x) for x in cov.ravel()), self.pf.neff(), pl, name,

@@ -24,3 +24,12 @@ class TestDefaultPipeline(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAlgoAFusionDefaultsOff(unittest.TestCase):
+    """The algo-a smoothing-lag protection term changed the reported protection level on the default path (flight
+    merge-a-final-nominal-s7, 28 Nov 2026: EKF variance failsafe, early disarm). It is OFF by default."""
+
+    def test_lag_protection_is_off_by_default(self):
+        from services.fusion.core import FusionParams
+        self.assertFalse(FusionParams().lag_protection)

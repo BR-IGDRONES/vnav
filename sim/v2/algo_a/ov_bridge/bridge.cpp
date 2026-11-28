@@ -75,7 +75,17 @@ int main(int argc, char **argv) {
       std::cin.get();                     // the single newline after the header
       buf.resize(static_cast<size_t>(nbytes));
       std::cin.read(reinterpret_cast<char *>(buf.data()), nbytes);
+      const long got = static_cast<long>(std::cin.gcount());
+      std::fprintf(stderr, "bridge: frame t=%.4f header_bytes=%ld read_bytes=%ld expected=%d\n", t, nbytes, got, W * H);
       cv::Mat img(H, W, CV_8UC1, buf.data());
+      // debug: save the first frames exactly as received (after the read, before VioManager)
+      static int dumped = 0;
+      if (const char *dd = std::getenv("OV_DUMP_DIR")) {
+        if (dumped < 5 && got == static_cast<long>(W) * H) {
+          cv::imwrite(std::string(dd) + "/received_" + std::to_string(dumped) + ".png", img);
+          dumped++;
+        }
+      }
       ov_core::CameraData cd;
       cd.timestamp = t;
       cd.sensor_ids.push_back(0);

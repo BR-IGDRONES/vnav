@@ -311,6 +311,13 @@ Not KEPT. Open items: (a) availability cost of the calibrated protection level (
 - NOT yet done (the A7 brief): (1) store the keyframe IMAGES on the climb, not only the positions; (2) match the descent and approach images against the nearest keyframe below the VPS band (145.8 m AGL), with the same verification rule; (3) show, on a flight, that the descent below the VPS band uses the memory (count of memory corrections, their size against truth); (4) the teach-and-repeat return on a flight.
 - Status: not started in code beyond the existing core. Not claimed.
 
+## OpenVINS bridge image check (28 Nov 2026): the image is received exactly; OpenVINS is PARKED as an open item
+- Check: the bridge now saves the first frames exactly as received (after the pipe read, before VioManager; env OV_DUMP_DIR) and logs header bytes, bytes actually read and expected bytes for every frame.
+- Result: every frame reads 256,000 bytes (expected 256,000 = 640 x 400). The first received frame, saved as PNG, is byte-identical to the frame Python sent (sent shape 400 x 640, uint8). So the bridge does not receive a blank, short or garbled image. The garbled-image hypothesis is REFUTED.
+- Consequence: the tracker receives a correct, feature-rich image (FAST about 19,000 corners at cruise) and still reports 0 features on static frames. The fault is inside OpenVINS's tracker (its detection or matching configuration on this image), or in the initialiser's use of the tracked features. Not isolated.
+- Decision (time-box for OpenVINS exhausted, 15 minutes for this check): OpenVINS is PARKED as an open item. Validation is deferred to recorded Jetson data (downward camera and IMU), where the real sensor and its images can be checked. The build and its own simulator are sound.
+- Deferred: GTSAM (A6) is deferred until the VIO is validated on real recorded data, because the factor graph only helps once the VIO inputs are trustworthy. Reason recorded here.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

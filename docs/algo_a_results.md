@@ -415,6 +415,16 @@ Cause 2 (rate limit): one fix per keyframe per 5 s. Keyframe 0 takes the fixes, 
 Test: offline, the descent frame at (0, 15.6, 100 m) matched keyframe 26 (rendered at (0, 43.2, 160 m)) with 249 inliers and a 0.05 m error. Keyframe 0 matched with a 0.03 m error. Keyframe 25 (at 62 m) did not match (2 inliers): the footprint overlap, not only the distance, limits the reach.
 Fix needed (not flown): among keyframes within reach, try the nearest K (for example 3) in order of distance, skipping any that are rate-limited, and take the first verified match with the highest inliers; the rate limit must apply per keyframe, not stop the search. The reach should be set by footprint overlap (the frames' ground coverage), not only the distance.
 
+## Product-path port for Session 1 (A7 memory, A1 calibration): what to wire in the split runners
+Nothing in this section edits a runner. Session 1 wires the following. All names are in services/flight_memory and services/fusion, and they are unit tested.
+1. Keyframe store (services/flight_memory/image_memory.py: make_keyframe, ImageKeyframe). On the climb and the outbound leg, when AGL is at least 60 m and the estimate has moved 35 m since the last keyframe, store make_keyframe(idx, t, e, n, agl, f_px, camera_frame, fc_attitude, sigma=estimate_sigma_h). The frame comes from the capture service (the same frame the VIO uses), the attitude from the FC (time-aligned to the frame), the sigma from the output estimate at that time. Keyframes carry their sigma; they are never more certain than when stored.
+2. Memory matching below the VPS band (145.8 m AGL), and only where the VPS gives no fix in the same window (the VPS has priority): call select_memory_fix(kfs, est_e, est_n, agl, f_px, try_match, can_try, k_nearest=3, min_inliers=40), where try_match(kf) = relative_displacement(kf, current_frame, current_fc_attitude, agl, f_px) and can_try(kf) = not rate-limited for that keyframe (one fix per keyframe per 5 s).
+3. Memory fix intake: fusion.accept_memory_fix(now, cand_e, cand_n, kf.sigma, match_sigma) with match_sigma = 2.0 + 0.01 * displacement_m. The fusion combines the sigma as hypot(kf.sigma, match_sigma); repeated fixes from one keyframe are rate-limited upstream, so they do not shrink the sigma.
+4. Gate before intake (recommended, as in the flight): accept only if the candidate is within max(30 m, 3 sigma) of the estimate. Log every decision with its inliers and jump.
+5. A1 calibration procedure (operator, GPS-available): fly the climb through the VPS band (146 m to 400 m and back), collect (agl, fix_offset_e, fix_offset_n) per accepted VPS fix against the GPS position, and call services/vio/boresight_calib.calibrate(obs). The result is the boresight in degrees with its 95 % interval; report the interval, not a single update. The correction for later fixes uses tan(boresight) * agl in east.
+6. Keep the boresight history on disk during the flight (the calibration log is the evidence).
+Not wired and not in scope: the image VIO (open for real Jetson data); the memory descent gate is the 3-sigma gate above.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

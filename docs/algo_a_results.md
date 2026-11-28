@@ -210,6 +210,17 @@ D-A5-1 Point-based chained rectification (services/vio/imu_aided.py, flow_points
 D-A5-2 Outage policy (sim/v2/pipeline.py, `outage_pause_s`, default 0 = legacy). Evidence: the failsafe in chained_smooth_s7 fired at a VIO outage (vio False from 1712.4 s, glitch at 1714.3 s). A frozen or extrapolated position sent as GPS_INPUT is a fabricated measurement and is inconsistent with the FC's IMU. Decision: during an outage up to 4 s (configurable), no GPS_INPUT is sent, so the FC dead-reckons on its own IMU (the autopilot tolerated about 8 s of stream stop in the stream-stop tests). When the VIO returns, the position is blended (smoothness rule) and the accuracy covers the outage drift. Longer outages follow the ladder as designed. Tests: tests/test_algo_a_outage_policy.py (4 passing).
 D-A5-3 Outage measurement (analyse_pairing.py, outage section). Before (chained runs, flight outages): 5 outages per flight, median duration 1.7 to 2.5 s; causes mostly FEATURES_LOW, with NO_VALID_CROP as the second cause. The NO_VALID_CROP cause should disappear with point tracking (D-A5-1).
 
+## A5 gate flight with point tracking and outage pause (`points_pause_s7`): NOT PASSED
+Settings: fcrect, rect-mode points, coast-model image, vps-gate combined, outage pause 4.0 s, FC attitude, seed 7.
+Result: 1 EKF failsafe at wall 2711.18 (Land mode), glitch at 2711.38, cleared 2712.29. VPS 27 of 79 accepted (chained run: 1 of 22 without the combined gate; 13 of 22 with it, earlier). Route complete; disarm 303 s (later than before, the vehicle was in Land mode for longer).
+Validity: valid 66.2 %, zero 29.4 % (duplicate ticks, correctly zero), invalid 4.4 % (all FEATURES_LOW). NO_VALID_CROP is gone (point tracking, D-A5-1).
+Scale: pooled vector scale on valid cruise ticks 0.841; median |m|/|t| 0.993 (steps > 0.1 m). The pooled figure is pulled down by a few large-error ticks; the median says the scale is about right.
+Pairing: 3610 pairs matched to a harness row by truth position, 0 unmatched.
+Outage pause: 17 outages, all FEATURES_LOW, median duration 0 s (single-tick dropouts). The pause sent no GPS_INPUT on 112 ticks, in windows of 0 to 4 s.
+Failsafe timing: the failsafe at 2711.18 precedes the first pause in that window (2711.44). The earlier 2 s pause at 47 s produced no failsafe. So the pause did not trigger this failsafe. Cause not yet identified.
+Status: A5 is NOT adopted. Open item.
+Design note: single-tick dropouts should not trigger the outage pause (it causes gaps of 0.1 to 0.2 s and churn at 5 Hz). The pause should apply only to outages longer than a minimum (for example 0.5 s). Not changed in this run.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

@@ -120,3 +120,20 @@ Decision input for the product: on this simulator the autopilot can deliver abou
 Camera on the flight bus: sim/v2/split/gz_camera.py run as a service on a temporary bus, with a bus subscriber and the frame ring read back: 163 CameraFrame messages in 15 s, each matched by a readable ring frame of 400x640 grey with the sensor timestamp and frame number.
 
 Map package for the Gazebo area: built with the map builder (services/map/build_package.py) from the Sentinel-2 texture at its grid position, origin at local east and north about the Gazebo home, +/-2565 m, signed with the SITL map key. Georeferencing uncertainty declared as 10 m (a conservative stated value, not a measurement).
+
+## 10. The "stall" at t = 117 s was the end of the flight; truth altitude defect; assets moved into the repository (simulator, not a flight result)
+
+Diagnosis of the reported stall (run gz2, with a per-unit sampler of CPU, wait channel and thread states):
+- The truth file stopped at t = 110.2 s, the disarm time (statustext "Disarming motors" at 109.55 s). The director had armed at 34.2 s, reached 36.2 m (0.9 x 40 m cruise), flew the route, landed and disarmed. The director returned at 22:56; the launcher then stopped every unit by name. Nothing was waiting: the units were not stalled, and the "stall" was the normal end of the flight as seen through the truth file.
+- The director's record still reports passed = False with no error. The pass rule has not been examined yet.
+- The final position was (e, n) = (89.6, -79.5) m from home, away from the route, so the landing location needs review against the route criteria.
+
+Truth altitude defect (measured, not yet fixed):
+- With the vehicle at rest after the flight, the Gazebo pose of the vehicle is z = 196.91 m (dynamic_pose, model iris). SITL reports relative altitude 0 (GLOBAL_POSITION_INT) at the same time.
+- SIM_STATE altitude is about 397 m, which equals the home altitude 200.12 m plus the Gazebo z. The bridge computes truth AGL as SIM_STATE altitude minus home altitude, so it reads about 196 m on the ground.
+- The terrain model is placed at z = 183.662 (absolute MSL) in the world file. The physics places the vehicle on the ground at z = 196.9 at the home point, so the home altitude 200.12 is not the ground level at the vehicle position.
+- Consequence: truth AGL, and any altitude-based criterion that uses it, are wrong in this simulator. The fix is to take truth from the simulator itself (the vehicle's Gazebo pose and the terrain height under it), not from SIM_STATE minus home. Not done yet.
+
+Assets moved into the repository (step 3): `sim/v2/gazebo/` holds the terrain world, heightmap and texture (Copernicus GLO-30 and Sentinel-2 with notices), the two iris models with the downward camera added, and the upstream gimbal models; `NOTICE.md` records sources and licences (ardupilot_gazebo, LGPL-3.0). The Gazebo plugin build (`/srv/victim/src/ardupilot_gazebo/build`) is still an external build dependency and is not in the repository. The launcher's `--sim gz` mode now reads the repository copies.
+
+Dependencies still outside the repository: the Gazebo plugin build (ardupilot_gazebo), the Gazebo Harmonic install, the ArduCopter 4.7.3 SITL build, and the map package output under /srv/victim/sitl_work/gz-aoi (built by the map builder from the repository texture).

@@ -1,0 +1,41 @@
+{
+  "label": "real satellite imagery world (Sentinel-2 texture, Copernicus GLO-30 DSM terrain), simulated flight; not a flight result",
+  "untested_in_gazebo": true,
+  "heightmap_size_samples": 513,
+  "sample_m": 10.0,
+  "extent_m": 5120.0,
+  "elevation_min_m": 183.66238403320312,
+  "elevation_max_m": 218.00393676757812,
+  "heightmap_z_range_m": 34.341552734375,
+  "texture_m_per_px": 10.0,
+  "texture_px": 513,
+  "source_dem": "Copernicus_DSM_COG_10_N28_00_E077_00_DEM.tif",
+  "dem_kind": "DSM (surface model, Copernicus GLO-30)",
+  "source_imagery_grid": {
+    "scene": "S2C_43RGM_20251224_0_L2A",
+    "datetime": "2025-12-24T05:41:11.158000Z",
+    "cloud_cover": 0.000601,
+    "crs": "EPSG:32643",
+    "x_min": 739990.0197096546,
+    "y_max": 3156351.8247697824,
+    "pixel_m": 10.0,
+    "shape_rows_cols": [
+      1018,
+      959
+    ]
+  },
+  "licence_notices": [
+    "Copernicus Sentinel data 2025, 2026 (Sentinel-2 texture)",
+    "Contains modified Copernicus Sentinel data 2025, 2026",
+    "Copernicus DEM GLO-30: (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"
+  ],
+  "crop_origin_px": [
+    252,
+    223
+  ],
+  "files": {
+    "heightmap.png": "ac7c50c134f78c3d22c0d9518e66dc6eb0b5c2e95becc52f885e7c25715a61bf",
+    "texture.png": "4a2d261655611d5c08d1e12ef5b2dbd051bcf5b5251b4ce6689475d50ef895d9",
+    "world.sdf": "2010c1d91c17637675210aca5173a97a4da6ce9268780d78499bbad253e2581b"
+  }
+}

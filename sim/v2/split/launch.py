@@ -22,10 +22,9 @@ VNAV_PARM = os.path.join(ROOT, "deploy", "sitl", "vnav_s1.parm")   # loaded afte
 HOME = (-35.363261, 149.165230, 584.0)
 # Gazebo mode (--sim gz): the terrain world of the real-imagery area; home at the crop centre, the vehicle at 200.3 m
 GZ_HOME = (28.4676140, 77.5030149, 200.12)
-GZ_DIR = "/srv/victim/scratch-golden/gz"
-GZ_WORLD = os.path.join(GZ_DIR, "step2a", "world_step2l.sdf")   # launched from its own directory (relative references)
-GZ_RESOURCES = ":".join([os.path.join(GZ_DIR, "step2a"), "/srv/victim/src/ardupilot_gazebo/models",
-                         "/srv/victim/src/ardupilot_gazebo/worlds", os.path.join(GZ_DIR, "world_aoi")])
+GZ_DIR = os.path.join(ROOT, "sim", "v2", "gazebo")          # repository copy: world, terrain and models (see NOTICE.md)
+GZ_WORLD = os.path.join(GZ_DIR, "worlds", "vnav_terrain.sdf")   # launched from its own directory (relative references)
+GZ_RESOURCES = ":".join([os.path.join(GZ_DIR, "models"), os.path.join(GZ_DIR, "worlds")])
 GZ_PLUGINS = "/srv/victim/src/ardupilot_gazebo/build"
 GZ_TOPIC = "/world/vnav_terrain/model/iris/model/iris_with_standoffs/link/cam_link/sensor/down_cam/image"
 GZ_MAP_DIR = "/srv/victim/sitl_work/gz-aoi/mappkg-local"

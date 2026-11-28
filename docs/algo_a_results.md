@@ -300,6 +300,12 @@ Other: EKF failsafe 1 (FAIL); VPS 0 of 33 accepted; airborne ticks 2885, publish
 Reading: the protection level now bounds the error on this flight (C3 = 0), but the cost is availability: about two thirds of the ticks were not published. The route deviation and the failsafe are not explained by the protection level; they are the VIO-side problem already on the open list. So A2 is partly met (integrity bound held on one held-out flight) and the flight as a whole is not.
 Not KEPT. Open items: (a) availability cost of the calibrated protection level (about 65 % of ticks suppressed); (b) the calibration is fitted to the same records, so one held-out flight is not a validation; (c) the route deviation and the failsafe on this VIO.
 
+## OpenVINS: two hypotheses refuted; OPEN ITEM for validation on recorded Jetson data (28 Nov 2026)
+- Hypothesis: the camera frame waits for IMU samples later than its timestamp, so the tracker never runs. REFUTED by the source (ov_msckf/src/core/VioManager.cpp, track_image_and_update): trackFEATS->feed_new_camera(message) is the first call, before any IMU-dependent step; the propagation that needs later IMU comes after tracking. REFUTED by test: with one IMU sample sent after each frame, the DEBUG log still shows 40 tracking passes, and the static identical frames still give "not enough feats: 0,0".
+- Earlier hypotheses (recorded above): image size and bytes (matches), features in the images (present), mask (zero is no-mask), grid (fine), sensor noise (no change). OpenVINS's own simulator builds and initialises (2,917 updates, no init warnings), so the build is sound.
+- Open: the tracker returns no features on our static simulated frames. The check that is still open is an isolated run of OpenVINS's TrackKLT on one static frame pair, and validation on recorded Jetson data (downward camera and IMU), which the sim does not reproduce.
+- Status: OpenVINS does not initialise on our simulated feed. No OpenVINS gate result. Not adopted.
+
 ## Gtsam (approved install, record only)
 - Installed `gtsam` 4.2.2 into the VPS venv `/srv/victim/venvs/vnav2`; `import gtsam` verified. Recorded in `deploy/vps/setup.md` (Session 2 section).
 

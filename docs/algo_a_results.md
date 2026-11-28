@@ -1,6 +1,11 @@
 # Session 2 (ALGO-A) results
 
 
+
+## Standing rule (28 Nov 2026): never stop to wait
+- Never stop to wait for the owner. When blocked on another session, arm a background watch that runs `git fetch` and checks `origin/v2:docs/task_queue.md` every 5 minutes for "SIMULATOR READY", re-arms it when it expires, and continues automatically when the marker appears.
+- Stop only for STOP items: installs, hardware, licences.
+
 ## Summary (final round, 28 Nov 2026; time-boxed, then stopped)
 Status by item (all flights: SYNTHETIC SITL, error-model chain unless stated, one flight at a time, truth criteria C1 25 m, C2 25 m, C3 zero PL violations):
 - **A9 focal calibration: KEPT (seed 8), with a changed limit and a bias caveat.** Wrong focal 13 % low (812 px assumed, 933.3 px true). The calibrator converged at 363.6 s to 946.6 px (+1.4 % from truth, inside the 2 % tolerance stated in advance). Failsafes 0, truth criteria pass (max error 2.67 m, route deviation 6.30 m), PL violations 0, VPS 201/201, keyframes used 0, 1, 2, 25 and 26. Caveats: (a) the spread limit was changed from 1 % to 2 % after the seed-7 run (`a9_focal_s7`, NOT KEPT: DEGRADED on all 61 decisions; offline replay showed the spread stayed 1.33 to 1.38 % and the estimate 1.4 % from truth). The change is tested on a new seed (8), not on the seed it was read from. (b) The estimate is biased +1.4 %: the source is not identified (candidates: the match scale or the truth-distance reference); the estimator's bias is not removed. k1 is NOT testable (the renderer has no distortion).

@@ -87,3 +87,13 @@ Compared: `ref-defaults-s7` (passes: GPS sent, disarm at 430 s) and `bisect2-sho
 - Conclusion: the GPS input reaching the flight controller at touchdown is not the discriminator. The landing defect is not
   explained by the GPS fields, and the cause remains open (item A1 and H1). The two 160 m runs were made before the fix-uncertainty
   change; their sigma values are from the earlier model.
+
+## J. Pixel-centre convention at 3,300 m (28 Nov 2026, item 2 of the final list)
+- Probe: `sim/v2/conv_probe.py` (test `tests/test_v2_conv_probe.py`). Known truth on the Sentinel-2 world, zero boresight error,
+  the harness's own match and conversion. At 3,300 m: mean error +3.6 m east, +2.0 m north (about 0.36 map pixels); at 160 m it
+  is within the reference tolerance.
+- Two candidate corrections were tested alone and together: the query centre at (W-1)/2 instead of W/2, and +0.5 on the matched
+  window index. Together they cancel (identical to the current code); alone each moves the north error the wrong way. So the
+  conversion is self-consistent and the offset is not an index-to-metre convention bug in the matcher.
+- Decision: no code change. The half-pixel term (0.5 x GSD) stays in the bias allowance (conservative). The offset is left open,
+  with the probe as its evidence; the simulator's render convention is the next suspect (not tested).

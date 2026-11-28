@@ -122,7 +122,7 @@ class VpsBody(Service):
                 self.rejected += 1
                 self.last_reason = "PENDING"
                 self.publish("VpsFix", {"accepted": False, "reason": "PENDING", "east_m": fe, "north_m": fn},
-                             health="OK", reason="NONE")
+                             health="DEGRADED", reason="PENDING")
                 return
             sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
             m.sigma_m = sigma

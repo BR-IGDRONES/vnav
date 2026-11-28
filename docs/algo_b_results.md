@@ -54,3 +54,42 @@ Not written yet. It will be marked UNTESTED until the Jetson.
 ## Remaining brief, in order
 
 A3 remainder (XFeat, LoFTR, TensorRT code), A4 (retrieval for startup and recovery), Stage C (benchmark code and worlds, baseline in both VIO modes), A9 (auto-calibration). Each step is committed and pushed separately.
+
+## A3.2 Hard cases: where each matcher breaks (honest-sim, same frames for every backend)
+
+Run: `tools/matchers/compare_conditions.py`, seed 7, AGL 300 m, 20 correct pairs per condition, one frame set shared by
+both backends. Degradations: `tools/matchers/conditions.py`. Raw: `docs/evidence/algo_b_a3_conditions.json`.
+Timing label: **VPS CPU, ONNX Runtime** (this run used the default thread count; the 3-thread limit applies from now on). It does not predict the Jetson (TensorRT FP16 on the GPU).
+Wrong fix = accepted (inliers >= 25) with error > 5 m. Accuracy is error to the view-centre truth.
+
+| Condition | Backend | Accept rate | Error median / p95 / max (m) | Wrong fixes | Time median / p95 (ms, VPS CPU ONNX) |
+|---|---|---|---|---|---|
+| clean | SIFT | 1.00 (20/20) | 0.301 / 0.306 / 0.307 | 0 | 296 / 374 |
+| clean | ALIKED+LightGlue | 1.00 (20/20) | 0.267 / 0.286 / 0.288 | 0 | 3087 / 3541 |
+| seasonal view (20 % re-textured) | SIFT | 1.00 | 0.302 / 0.306 / 0.308 | 0 | 326 / 429 |
+| seasonal view | ALIKED+LightGlue | 1.00 | 0.260 / 0.291 / 0.291 | 0 | 2533 / 3348 |
+| seasonal map (20 % re-textured, +15 mean) | SIFT | 1.00 | 0.303 / 0.307 / 0.309 | 0 | 326 / 366 |
+| seasonal map | ALIKED+LightGlue | 1.00 | 0.269 / 0.302 / 0.315 | 0 | 2666 / 4166 |
+| lighting gradient, gain 0.8, offset -15 | SIFT | 1.00 | 0.309 / 0.315 / 0.316 | 0 | 224 / 358 |
+| lighting gradient | ALIKED+LightGlue | 1.00 | 0.274 / 0.289 / 0.305 | 0 | 2606 / 4026 |
+| cast shadows (6 x 0.7) | SIFT | 1.00 | 0.301 / 0.305 / 0.308 | 0 | 282 / 302 |
+| cast shadows | ALIKED+LightGlue | 1.00 | 0.263 / 0.292 / 0.297 | 0 | 2945 / 3591 |
+| haze (0.6 contrast, level 200) | SIFT | 1.00 | 0.301 / 0.306 / 0.307 | 0 | 176 / 194 |
+| haze | ALIKED+LightGlue | 1.00 | 0.264 / 0.282 / 0.285 | 0 | 2415 / 2936 |
+| motion blur (9 px) | SIFT | 1.00 | 0.299 / 0.330 / 0.335 | 0 | 129 / 142 |
+| motion blur | ALIKED+LightGlue | 1.00 | 0.387 / 0.792 / 1.180 | 0 | 2574 / 4219 |
+| rotation 0-180 deg (before north-up) | SIFT | 1.00 | 0.115 / 0.293 / 0.300 | 0 | 300 / 371 |
+| rotation 0-180 deg | ALIKED+LightGlue | **0.25 (5/20)** | 0.426 / 0.666 / 0.706 | 0 | 3083 / 3668 |
+| rotation 5-10 deg residual | SIFT | 1.00 | 0.298 / 0.308 / 0.309 | 0 | 288 / 346 |
+| rotation 5-10 deg residual | ALIKED+LightGlue | 1.00 | 0.318 / 0.389 / 0.414 | 0 | 2974 / 3732 |
+| scale error +-15 % | SIFT | 1.00 | 0.305 / 0.338 / 0.342 | 0 | 254 / 274 |
+| scale error +-15 % | ALIKED+LightGlue | 1.00 | 0.291 / 0.320 / 0.332 | 0 | 2076 / 2738 |
+
+Wrong-place (window from an independent world, clean condition, 20 pairs): SIFT 0 accepted (1 returned), ALIKED+LightGlue 0 accepted (20 returned, all rejected by the inlier gate). Zero false accepts for both.
+
+Findings:
+- **ALIKED+LightGlue breaks under arbitrary view rotation** (25 % accepted at 0-180 deg). The descriptor is not rotation invariant. SIFT is rotation invariant and is unaffected. A north-up correction before matching (the residual case) keeps ALIKED at 100 %, so the failure is confined to the rotation the correction does not remove. Rotation must therefore be removed before the learned matcher, or the matcher replaced for that case.
+- **Motion blur** is where ALIKED's error grows most (p95 0.79 m, max 1.18 m against SIFT's 0.33 m). Still accepted, but the accuracy margin is clearly smaller.
+- Other conditions (seasonal, lighting, shadow, haze, scale) do not separate the two in this synthetic set. The synthetic texture is still easy: this is not evidence about real seasonal or shadow change.
+- Zero wrong fixes in every condition for both backends. That is the safety-relevant result of this table, on this synthetic set only.
+- Timing: ALIKED+LightGlue is 7-12x slower per match than SIFT on the VPS CPU (ONNX Runtime). This does not predict the Jetson.

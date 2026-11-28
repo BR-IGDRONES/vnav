@@ -103,6 +103,8 @@ class AlikedLightGlueOnnx:
         if missing:
             raise BackendUnavailable(f"ONNX models missing: {missing}")
         opts = ort.SessionOptions()
+        opts.intra_op_num_threads = int(os.environ.get("VNAV_ORT_THREADS", "3"))   # shared VPS: 3 threads (lane rule)
+        opts.inter_op_num_threads = 1
         # ORT_ENABLE_ALL fails in MatMulBnFusion on the DCN graph (see tools/matchers/aliked_onnx/verify_onnx.py)
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
         self.s = {k: ort.InferenceSession(p, opts, providers=["CPUExecutionProvider"]) for k, p in paths.items()}

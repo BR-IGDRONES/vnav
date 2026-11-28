@@ -16,7 +16,17 @@
 
 #include <opencv2/core.hpp>
 
+#ifdef OV_FEATCOUNT
+// diagnostic build only: expose the tracker's feature database to report its size (access specifiers fixed at class definition)
+#define private public
+#define protected public
+#endif
 #include "core/VioManager.h"
+#ifdef OV_FEATCOUNT
+#undef private
+#undef protected
+#include "feat/FeatureDatabase.h"
+#endif
 #include "state/State.h"
 #include "types/IMU.h"
 #include "utils/sensor_data.h"
@@ -95,8 +105,13 @@ int main(int argc, char **argv) {
       auto st = sys->get_state();
       Eigen::Vector4d q = st->_imu->quat();
       Eigen::Vector3d p = st->_imu->pos();
-      std::fprintf(proto, "P %.6f %.6f %.6f %.6f %.9f %.9f %.9f %.9f %d\n", t, p(0), p(1), p(2), q(0), q(1), q(2), q(3),
-                   sys->initialized() ? 1 : 0);
+#ifdef OV_FEATCOUNT
+      const long nfeat = static_cast<long>(sys->trackFEATS->get_feature_database()->get_internal_data().size());
+#else
+      const long nfeat = -1;
+#endif
+      std::fprintf(proto, "P %.6f %.6f %.6f %.6f %.9f %.9f %.9f %.9f %d %ld\n", t, p(0), p(1), p(2), q(0), q(1), q(2), q(3),
+                   sys->initialized() ? 1 : 0, nfeat);
       std::fflush(proto);
     } else {
       std::string rest;

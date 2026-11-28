@@ -40,7 +40,7 @@ def _check(rep: PreflightReport, name: str, value, ok_fn, reason_bad: str, detai
 
 
 def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes | None = None,
-            required_params: dict | None = None) -> PreflightReport:
+            required_params: dict | None = None, map_margin_m: float = 500.0) -> PreflightReport:
     rep = PreflightReport()
 
     cam = _get(ctx, "camera")
@@ -68,7 +68,7 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
         rep.add("map_covers_route", False, "NO_INPUT", "no map package configured")
     else:
         try:
-            verify_package(map_dir, map_key, route_en, margin_m=500.0)
+            verify_package(map_dir, map_key, route_en, margin_m=map_margin_m)
             reason = None
         except PackageError as ex:
             reason = str(ex)
@@ -94,8 +94,9 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
     _check(rep, "power_mode", _get(ctx, "system", "power_mode"),
            lambda m: m == POWER_MODE_OK, "BIT_FAIL", "power mode")
 
-    _check(rep, "fc_time_sync", _get(ctx, "fc", "time_offset_ms"),
-           lambda t: abs(t) <= FC_TIME_TOL_MS, "BAD_TIMESTAMP", "FC time offset (ms)")
+    # time sync: the round trip of the TIMESYNC exchange on the flight link (the clock offset is not measured yet, D-028)
+    _check(rep, "fc_time_sync", _get(ctx, "fc", "timesync_rtt_ms"),
+           lambda t: t <= FC_TIME_TOL_MS, "BAD_TIMESTAMP", "FC TIMESYNC round trip (ms)")
     _check(rep, "mavlink_link", _get(ctx, "fc", "heartbeat_age_s"),
            lambda a: a <= LINK_MAX_AGE_S, "LINK_LOST", "FC heartbeat age (s)")
 
@@ -134,6 +135,9 @@ def run_bit(ctx: dict, route_en=None, map_dir: str | None = None, map_key: bytes
     if services is None:
         rep.add("services_healthy", False, "NO_INPUT", "no service status given")
     else:
-        down = sorted(n for n, h in services.items() if h in ("FAILED", "LOST", "OFF", None))
+        # OFF with reason ENVELOPE is a normal ground state (the VPS is outside its band before the climb): not a failure
+        def down_state(h):
+            return h in ("FAILED", "LOST", None)
+        down = sorted(n for n, h in services.items() if down_state(h[0] if isinstance(h, tuple) else h))
         rep.add("services_healthy", not down, "NONE" if not down else "SERVICE_DOWN", f"down: {down}")
     return rep

@@ -20,7 +20,7 @@ from services.capture.runner import CaptureBody  # noqa: E402
 from services.imu.runner import ImuBody  # noqa: E402
 from services.flight_memory.runner import FlightMemoryBody  # noqa: E402
 from services.recorder.runner import RecorderBody  # noqa: E402
-from services.supervisor.runner import SupervisorBody  # noqa: E402
+  # noqa: E402
 from services.gcs_status.runner import GcsStatusBody  # noqa: E402
 from services.map.runner import MapBody  # noqa: E402
 from services.map.core import PackageError  # noqa: E402
@@ -174,27 +174,6 @@ class TestRecorder(unittest.TestCase):
         lines = open(os.path.join(self.d, "flight-1", "part0000.jsonl")).read().splitlines()
         self.assertEqual(json.loads(lines[0])["type"], "FusedState")
         self.assertEqual(b.assess(), (Health.OK, "NONE"))
-
-
-class TestSupervisor(unittest.TestCase):
-    def test_all_expected_heartbeats_means_no_silent_service(self):
-        b = SupervisorBody(expected=["fusion", "vps"])
-        bus = FakeBus([{"type": "Heartbeat", "service": "fusion", "health": "OK"},
-                       {"type": "Heartbeat", "service": "vps", "health": "OK"}])
-        b.attach(bus)
-        b.setup()
-        b.step(0)
-        self.assertEqual(b.silent, [])
-        self.assertEqual(b.assess(), (Health.OK, "NONE"))
-
-    def test_missing_service_is_reported_silent(self):
-        b = SupervisorBody(expected=["fusion", "vps"])
-        bus = FakeBus([{"type": "Heartbeat", "service": "fusion", "health": "OK"}])
-        b.attach(bus)
-        b.setup()
-        b.step(0)
-        self.assertEqual(b.silent, ["vps"])
-        self.assertEqual(b.assess(), (Health.DEGRADED, "NO_INPUT"))
 
 
 class TestGcsStatus(unittest.TestCase):

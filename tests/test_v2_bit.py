@@ -35,7 +35,7 @@ def healthy():
         "route": {"matchable_fraction": 0.98},
         "disk": {"free_gb": 40.0},
         "system": {"temp_c": 55.0, "power_mode": "MAXN"},
-        "fc": {"time_offset_ms": 3.0, "heartbeat_age_s": 0.2, "params": dict(PARAMS), "clients": 1},
+        "fc": {"timesync_rtt_ms": 4.0, "heartbeat_age_s": 0.2, "params": dict(PARAMS), "clients": 1},
         "gps": {"fc_fix_type": 3, "fc_sats": 10, "sent_fix_type": 3, "sent_sats": 10},
         "signing": {"signed_ack": True},
         "services": {n: "OK" for n in ("capture", "imu", "vio", "vps", "fusion", "fc_bridge", "map")},

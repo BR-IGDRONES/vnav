@@ -27,6 +27,9 @@ class FakeLink:
     def signed_ping(self):
         self.pings = getattr(self, "pings", 0) + 1
 
+    def timesync_request(self, ts1_ns):
+        self.timesyncs = getattr(self, "timesyncs", 0) + 1
+
     def request_param(self, name):
         self.requested = getattr(self, "requested", []) + [name]
 

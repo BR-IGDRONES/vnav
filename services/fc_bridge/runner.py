@@ -39,6 +39,8 @@ class FcBridgeBody(Service):
         self.fc = {"armed": False, "mode": None, "landed": None, "agl_m": None, "t_boot_s": None,
                    "hb_age_s": None, "signed_ack": None, "params": {}, "sent_fix_type": None, "sent_sats": None}
         self.hb_last = None
+        self.last_timesync = -1e9
+        self.timesync_pending: dict = {}
         self.last_ping = -1e9
         self.last_param_req = -1e9
         self.stop_flag = os.environ.get("VNAV_GPS_STOP_FLAG")   # SITL failsafe runs only: the GPS stream stops when it exists
@@ -54,6 +56,10 @@ class FcBridgeBody(Service):
                 self.fc["signed_ack"] = bool(msg["result"] == 0)      # the autopilot accepted our signed command
             elif kind == "PARAM_VALUE":
                 self.fc["params"][msg["name"]] = msg["value"]
+            elif kind == "TIMESYNC" and msg["ts1"] in self.timesync_pending:
+                # round trip of our TIMESYNC request (the BIT check fc_time_sync; the clock offset is not measured, D-028)
+                sent_ns = self.timesync_pending.pop(msg["ts1"])
+                self.fc["timesync_rtt_ms"] = round((time.time_ns() - sent_ns) / 1e6, 3)
             elif kind == "EXTENDED_SYS_STATE":
                 self.fc["landed"] = msg["landed"]
             elif kind == "GPS_RAW_INT":
@@ -64,6 +70,11 @@ class FcBridgeBody(Service):
                 self.fc["t_boot_s"] = msg["t_boot_s"]
                 self.fc["agl_m"] = msg["agl_m"]
         # signed command probe (REQUEST_AUTOPILOT_CAPABILITIES, 520) and parameter read-back, repeated until answered
+        if now - self.last_timesync >= 2.0:
+            ts1 = time.time_ns()
+            self.timesync_pending = {ts1: ts1}
+            self.link.timesync_request(ts1)
+            self.last_timesync = now
         if now - self.last_ping >= 5.0 and self.fc["signed_ack"] is not True:
             self.link.signed_ping()
             self.last_ping = now
@@ -188,6 +199,10 @@ class MavLinkFc:
         autopilot also accepts bad signatures (4.7.3 accept_unsigned_callback): on the aircraft the check runs on a
         non-zero channel. Recorded in docs/system_design_v2.md (security)."""
         self.m.mav.command_long_send(self.m.target_system, self.m.target_component, 520, 0, 1, 0, 0, 0, 0, 0, 0)
+
+    def timesync_request(self, ts1_ns: int):
+        """TIMESYNC request: tc1 = 0 asks the autopilot to answer with its own time, echoing ts1."""
+        self.m.mav.timesync_send(0, ts1_ns)
 
     def request_param(self, name: str):
         self.m.mav.param_request_read_send(self.m.target_system, self.m.target_component, name.encode(), -1)

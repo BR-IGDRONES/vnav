@@ -169,3 +169,11 @@ raises `LaneBusy` and starts nothing. The kernel releases the lock on a crash, s
 - Session 1 (integration, 5760-5799): `sim/v2/split/launch.py` and `sim/v2/live.py` already take it.
 - Session 2 (algo-a, 5800-5839) and Session 3 (algo-b, 5840-5879): please add `hold_lane(<your first port>, tag=...)` to your
   launchers (including `tools/bench/run_live_b.py`) before they start SITL. Until you do, the lock does not protect your lane.
+
+## Lane lock: how a bench script that runs the reference harness must use it (28 Nov 2026)
+- The reference harness (`sim/v2/live.py`) takes the integration lane (5760) only when it runs as a standalone program.
+- A bench script that runs the harness in its own process (for example `tools/bench/run_live_b.py`, algo-b's lane 5840) must take
+  its own lane lock first with `hold_lane(<its port>)`, then set `VNAV_LANE_HELD=1` in its environment before the harness runs.
+  Without `VNAV_LANE_HELD=1` the harness takes the integration lane, and a Session 1 flight is refused while that bench run lives.
+- Session 3: please add these two lines to your launcher once you next change it (the fix is on v2 from this commit; the process
+  that started before the fix still holds the integration lane until it exits).

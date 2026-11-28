@@ -5,6 +5,8 @@ rangefinder/barometer and geometry on the Jetson). The matcher is injected: matc
 published as accepted=True. A stale or unreadable frame is never matched."""
 from __future__ import annotations
 
+import math
+
 from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
 from services.common.service import SIM, Service
@@ -13,10 +15,15 @@ from services.vps.core import VpsParams, envelope, verify
 
 class VpsBody(Service):
     name = "vps"
-    subscribes: list = ["capture", "fusion", "map", SIM]
+    subscribes: list = ["capture", "fusion", "map", "fc_bridge", SIM]
 
-    def __init__(self, frames_ring: str, shape: tuple, matcher, params: VpsParams | None = None, slots: int = 8):
+    def __init__(self, frames_ring: str, shape: tuple, matcher, params: VpsParams | None = None, slots: int = 8,
+                 bore_est_deg: float = 0.0, bore_unc_deg: float = 0.2, min_interval_s: float = 1.0):
         super().__init__()
+        # boresight: the pipeline corrects each accepted fix by the calibrated estimate and reports the residual
+        # uncertainty (same rule as the validated harness, D-013/D-015). min_interval_s: one attempt per second (reference).
+        self.bore_est_deg, self.bore_unc_deg, self.min_interval_s = bore_est_deg, bore_unc_deg, min_interval_s
+        self.last_attempt_t = None
         self.frames_name, self.shape, self.slots = frames_ring, shape, slots
         self.matcher = matcher
         self.p = params or VpsParams()
@@ -45,6 +52,8 @@ class VpsBody(Service):
                 self.prior = (float(m["east_m"]), float(m["north_m"]), float(m["sigma_h_m"]))
             elif t == "MapState" and m.get("ok"):
                 self.map_id = m.get("package_id")
+            elif t == "FcState" and m.get("agl_m") is not None:
+                self.agl_m = float(m["agl_m"])            # AGL as the FC reports it (EKF relative altitude)
             elif t == "SimState":
                 self.agl_m = float(m["agl_m"]) if m.get("agl_m") is not None else None
                 self.grazing_deg = float(m["grazing_deg"]) if m.get("grazing_deg") is not None else None
@@ -52,12 +61,18 @@ class VpsBody(Service):
                 r = self.ring.read(int(m["seq"]), int(m["epoch"]), now_ns=now_ns)
                 if r.status == OK:
                     self.pending = r.image[:, :, 0]
+                    self.pending_t = r.t_ns / 1e9
                 else:
                     self.pending = None
                     self.last_reason = r.status
         if self.pending is None or self.prior is None or self.agl_m is None or self.map_id is None:
             return
         image, self.pending = self.pending, None
+        t_frame = getattr(self, "pending_t", None)
+        if t_frame is not None and self.last_attempt_t is not None and t_frame - self.last_attempt_t < self.min_interval_s:
+            return                                   # one attempt per second of sim time, as the reference
+        if t_frame is not None:
+            self.last_attempt_t = t_frame
         agl = self.agl_m
         env = envelope(agl, self.p)
         if env is not None:
@@ -77,6 +92,9 @@ class VpsBody(Service):
         if v.accepted:
             self.accepted += 1
             self.last_reason = "NONE"
+            fe = fe - agl * math.tan(math.radians(self.bore_est_deg))      # boresight correction (calibrated)
+            sigma = math.hypot(max(2.0, m.sigma_m * 0.5), agl * math.tan(math.radians(self.bore_unc_deg)))
+            m.sigma_m = sigma
         else:
             self.rejected += 1
             self.last_reason = v.reason

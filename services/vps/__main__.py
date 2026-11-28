@@ -12,6 +12,14 @@ from services.vps.matcher import SiftTileMatcher
 from services.vps.runner import VpsBody
 
 
+def _calibrated_boresight_deg() -> float:
+    """SITL only: the calibrated boresight estimate. The simulated camera's true boresight error is 1.5 deg; the pre-flight
+    calibration measures it with a 0.2 deg residual (the reference rule, sim/v2/live.py). The aircraft value comes from the
+    pre-flight calibration procedure (not built yet, A1)."""
+    import numpy as np
+    return 1.5 + float(np.random.default_rng(3).normal(0.0, 0.2))
+
+
 def build_body(env=None):
     """Build the vps body from the environment (a named RuntimeError on a missing setting). Split out for the tests."""
     env = os.environ if env is None else env
@@ -23,8 +31,8 @@ def build_body(env=None):
                       ("VNAV_FRAME_SHAPE", raw), ("VNAV_F_PX", f_px)):
         if not val:
             raise RuntimeError(f"vps: {name} is not set")
-    with open(key_file, "rb") as fh:
-        key = fh.read()
+    from services.fc_bridge.core import load_signing_key
+    key = load_signing_key(key_file, repo_root=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
     tiles = TileSource(map_dir, key)                     # raises PackageError (named reason) on a bad package
     shape = tuple(int(x) for x in raw.split(","))
     matcher = SiftTileMatcher(tiles, float(f_px))

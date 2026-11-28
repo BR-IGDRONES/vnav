@@ -93,6 +93,7 @@ class TestVpsStartup(unittest.TestCase):
         self.kdir = tempfile.mkdtemp(prefix="vnav-vps-key-")      # the key is never inside the package
         self.keyfile = os.path.join(self.kdir, "key.bin")
         open(self.keyfile, "wb").write(KEY)
+        os.chmod(self.keyfile, 0o600)                 # the loader refuses any other mode (production rule)
         self.env = {"VNAV_MAP_DIR": self.d, "VNAV_MAP_KEY_FILE": self.keyfile,
                     "VNAV_FRAME_SHAPE": "400,400,1", "VNAV_F_PX": "400", "VNAV_FRAME_RING": "vnav-start-frames"}
 

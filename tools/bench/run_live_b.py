@@ -154,7 +154,6 @@ def _pop(flag, n):
 _map_shift = _pop("--map-shift", 1)   # GLOBAL map georeferencing shift (not a look-alike)
 _vbore = _pop("--verify-after-boresight", 0)   # fix the reference order: correct fe by the boresight BEFORE verify()
 _vlog = _pop("--log-vps-verdicts", 0)   # diagnostic: every verify() verdict to vps_verdicts.jsonl in --out
-_win_fp = _pop("--window-footprint", 0)   # VPS window = camera footprint + 6 sigma (wrapper override, see docs)
 _periodic = _pop("--periodic-map", 3)   # SYNTHETIC look-alike field: PERIOD_M E0 E1 (map only)
 _duplicate = _pop("--duplicate", 4)   # SRC_E SRC_N OFFSET_M SIZE_M: copy a map patch OFFSET_M east (map only)
 _vps_block = _pop("--vps-block", 2)
@@ -204,33 +203,6 @@ if _vlog is not None:
                                 "accepted": bool(v.accepted), "reason": v.reason}) + "\n")
         return v
     live.verify = _logged_verify
-
-if _win_fp is not None:
-    WIN_CAP_M = 2600.0
-    _FP = {"agl": None, "f": None}
-    _orig_render_fp = live.render_view
-
-    def _render_recording(world, e, n, agl, f_px, *a, **k):
-        _FP["agl"], _FP["f"] = float(agl), float(f_px)
-        return _orig_render_fp(world, e, n, agl, f_px, *a, **k)
-    live.render_view = _render_recording
-
-    def _widen(orig_map_window):
-        def map_window(self, e, n, half_m):
-            agl, f = _FP["agl"], _FP["f"]
-            if agl:
-                fp_half = 0.5 * 640 * agl / f                       # half of the long footprint axis, m
-                sigma = max(0.0, (half_m - 109.0) / 3.0)            # the harness uses half = 3 sigma + 109
-                half_m = min(WIN_CAP_M, max(half_m, fp_half + 6.0 * sigma + 20.0))
-            return orig_map_window(self, e, n, half_m)
-        return map_window
-    import sim.v2.world as _w, sim.v2.world_raster as _wr
-    _w.World.map_window = _widen(_w.World.map_window)
-    _wr.RasterWorld.map_window = _widen(_wr.RasterWorld.map_window)
-    EXTRA["vps_window_footprint"] = (
-        "VPS window = camera footprint half-width + 6 sigma (+20 m), capped at 2600 m half (wrapper override; "
-        "the reference uses 3 sigma + 109 m capped at 400 m, which is smaller than the footprint at 3 km on a 10 m/px map). "
-        "A needed change to services/vps for Session 1.")
 
 if _periodic is not None:
     per_m, e0m, e1m = (float(v) for v in _periodic)

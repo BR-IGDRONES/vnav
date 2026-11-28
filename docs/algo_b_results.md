@@ -397,7 +397,7 @@ Same setup as 3,300 m, cruise 6000 m, merged `origin/v2` harness (`--window-foot
 
 Matcher: 218 of 238 attempts accepted (merged harness, window override only). **None reached the estimate:** the take-off georeference check (SR-11, `services/vps/georef.py`, fixed 10 m limit) refused the first high-altitude fix and then every later fix (MAP_OFFSET, inferred from the record). Truth readings: error max 8.1 m, route deviation max 165.8 m, coverage 0.13, PL violations 0, wrong fixes 0, ladder L3 throughout. Session 1 is changing the check. Both fixes that made the matcher accept (the footprint window and the boresight order) are described above.
 
-## AR0234 profiles (calculated, NOT flown; 3.0 um pixel pitch unverified)
+## AR0234 profiles (calculated, NOT flown; 3.0 um pixel pitch unverified) [table superseded: see the band note below]
 
 Formula from `docs/architecture_v2.md` section 3: footprint width = h x W_px x pitch / f; lower band = footprint 200 m, so h_min = 200 f_mm / (W_px x pitch); upper band h_max = r x f_px (r = 10 m/px map). **Assumptions, all labelled UNVERIFIED in this repo:** AR0234 width W_px = 1920 and pitch 3.0 um (`live.py` PROFILES use 3.0 um; the architecture doc says the datasheet value is not verified here).
 
@@ -416,3 +416,28 @@ Discrepancy to resolve: the same rule gives about 97 m as the lower band for the
 - **AR0234 flights:** not flown (see above).
 - **Re-evaluation** of all results under Session 1's truth-based criteria and the take-off check change: waits for Session 1's change on v2.
 - **Camera-stall row** rerun: waits for Session 1's CAMERA_FROZEN check.
+
+## Final 3,300 m run, no window override, climb-rate override only (`b_alt3300_final_model_s7`, merged `origin/v2`)
+
+Setup: as the 3,300 m key result, but the wrapper's footprint-window override is removed and the only override is the climb rate (`WP_SPD_UP` 500 cm/s). Harness code: merged `origin/v2` (scaled take-off check SR-11; boresight correction before verify). Labels: real satellite imagery world, simulated flight; SITL 4.7.3; not a flight result.
+
+**Do VPS fixes now reach the estimate? No.** Result: 0 fixes reached the estimate. The matcher logged 22 verdicts, all NO_MATCH, so for most attempts SIFT found no homography in the 400 m-capped window (about 40 px on a 10 m/px map, against a 206 x 129 px query).
+
+Truth-based readings (`docs/evidence/algo_b_alt3300_final.json`): harness passed False, no disarm; error max vs truth 8.3 m; true route deviation max 203.6 m; GPS_INPUT coverage 0.13; protection-level violations 0; wrong fixes 0; ladder L3 throughout; one EKF failsafe. Take-off climb reached 2971 m, which passes the harness's 90 % climb check.
+
+**Finding:** the scaled take-off check (SR-11) is on v2, but it is not the limit at this flight, because no fix is produced at all. The window cap is the limit. The footprint window is in `services/vps/matcher.py` (the production path) and **not in the reference harness `sim/v2/live.py`**, which still has the 400 m cap at line 359. So the harness cannot reproduce the 3,300 m acceptance without the wrapper override. Until Session 1 ports the footprint window into `live.py`, the reference harness will not show a fix at 3 km.
+
+## AR0234 and 2.8 mm band note (corrected)
+
+The VPS band depends on the lens AND the map resolution (ground sample distance, GSD). Upper limit: h_max = GSD x f_px. Lower limit: the operator's two points for the 2.8 mm lens (146 m at 0.5 m GSD, 3 km at 10 m GSD) fit h_min of about 300 x GSD. That is a two-point inference, not a verified rule, and it is marked as such. The 200 m footprint rule in the architecture doc gives a different lower bound and is not used here.
+
+f_px = focal length / pixel pitch. The AR0234 pitch of 3.0 um is UNVERIFIED in this repo.
+
+| Lens | f_px | GSD 0.5 m: h_min - h_max (m) | GSD 10 m: h_min - h_max (m) |
+|---|---|---|---|
+| 2.8 mm (OV9281, f_px 933) | 933 | 146 - 467 (operator's figure, matches live.py) | 3 000 - 9 333 (operator's figure) |
+| 6 mm (AR0234, pitch 3.0 um UNVERIFIED) | 2000 | ~150 - 1 000 (inferred rule) | ~3 000 - 20 000 (inferred rule) |
+| 12 mm (AR0234, UNVERIFIED) | 4000 | ~150 - 2 000 (inferred rule) | ~3 000 - 40 000 (inferred rule) |
+| 25 mm (AR0234, UNVERIFIED) | 8333 | ~150 - 4 167 (inferred rule) | ~3 000 - 83 333 (inferred rule) |
+
+The AR0234 rows use the inferred lower-bound rule and the unverified pitch. Neither is a flight claim. The live.py PROFILES use the same pitch, so its AR0234 bands must not be used until the datasheet value is verified.

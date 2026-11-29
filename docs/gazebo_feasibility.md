@@ -202,3 +202,13 @@ Truth terrain for AGL: the launcher writes the rendered elevations to the run di
 Launcher option: `--gz-world <dir>` (needs `--sim gz` and an explicit `--map-dir`). Without it, the repository world is used, as before.
 
 Not yet run: the at-rest check on the high-resolution world (Gazebo z, SITL relative altitude, truth AGL) and the short flight. The launch of that flight was denied by the automatic action review in this session, so no high-resolution flight has been run.
+
+## 16. VPS on the high-resolution world: camera scale and climb time (simulator, not a flight result)
+
+Found while running the 160 m VPS-on landing test on the high-resolution world:
+
+1. The VPS never matched (every fix NO_MATCH) because the rendered terrain texture was at the wrong scale. The world's texture tile is set to 1474.56 m (the whole terrain), but the texture has 2459 pixels at 0.3 m, which is 737.7 m. Gazebo stretched it to about 0.6 m per pixel, so the render and the 0.3 m map disagree on ground scale by a factor of 2. Evidence: the query dumped by the VPS at 88 m matched the map at a scale factor of 0.5 to 0.67 (template score 0.60 and 0.58) and only 0.23 at the native scale. The fix is applied in the launcher's per-run copy (tile size = texture pixels x m per pixel = 737.7 m; the terrain repeats outside the central 737.7 m, and the flight stays inside +/-300 m). Session 3's world file is not changed; its builder should write the tile size as texture pixels x m per pixel.
+2. The climb wait was wall-clock time, so a slow simulator cut the climb (137.8 m against 144 m). The climb wait now counts simulated time, with a wall-clock cap of four times the budget, as the landing budget does.
+3. Camera frames reach the VPS (1,662 frames in the run). The VPS runs with the band from the map (`--vps-band auto`: 87.5 to 280 m for the 0.3 m map).
+
+Status of this test: the 160 m VPS-on run with fixes 1 and 2 is the next run recorded in the run directory `split-a-hires160c`.

@@ -29,7 +29,6 @@ GZ_DIR = os.path.join(ROOT, "sim", "v2", "gazebo")          # repository copy: w
 GZ_WORLD = os.path.join(GZ_DIR, "worlds", "vnav_terrain.sdf")   # launched from its own directory (relative references)
 GZ_RESOURCES = ":".join([os.path.join(GZ_DIR, "models"), os.path.join(GZ_DIR, "worlds")])
 GZ_PLUGINS = "/srv/victim/src/ardupilot_gazebo/build"
-GZ_TOPIC = "/world/vnav_terrain/model/iris/model/iris_with_standoffs/link/cam_link/sensor/down_cam/image"
 GZ_MAP_DIR = "/srv/victim/sitl_work/gz-aoi/keyfix/mappkg"
 KEY_FILE = "/srv/victim/keys/sitl_test.key"
 
@@ -263,6 +262,13 @@ def main() -> int:
                 assert pose_old is not None, "terrain pose not found in the world"
                 pose_new = f"0 0 {-(gz_hires['home_ground'] - gz_hires['zmin']):.6f} 0 0 0"
                 wtxt = wtxt.replace(pose_old.group(0), pose_old.group(1) + pose_new + pose_old.group(3), 1)
+                # the texture is set over the whole terrain (1474.56 m) but has 2459 px at 0.3 m (737.7 m): Gazebo stretched it
+                # to 0.6 m per pixel, so the render and the 0.3 m map disagree on scale by 2. Set the texture tile to its real
+                # extent (it repeats outside the central 737.7 m; the flight stays inside +/-300 m).
+                tex_m = float(man["texture_px"]) * float(man["texture_m_per_px"])
+                tex_old = re.search(r'(<texture><diffuse>texture\.png</diffuse><normal>texture\.png</normal><size>)([^<]*)(</size>)', wtxt)
+                assert tex_old is not None, "texture tile size not found in the world"
+                wtxt = wtxt.replace(tex_old.group(0), tex_old.group(1) + f"{tex_m:.3f}" + tex_old.group(3), 1)
                 with open(wpath, "w") as f:
                     f.write(wtxt)
             else:
@@ -273,6 +279,10 @@ def main() -> int:
             with open(mdl, "w") as f:
                 f.write(txt.replace("<fdm_port_in>5791</fdm_port_in>", f"<fdm_port_in>{P['json']}</fdm_port_in>"))
             gz_world = os.path.join(gz_run, "worlds", "world.sdf" if gz_hires else "vnav_terrain.sdf")
+            # the camera topic carries the world's own name (the repository world and the high-resolution world differ)
+            wname = re.search(r'<world name="([^"]+)"', open(gz_world).read())
+            assert wname, "world name not found in the world file"
+            gz_cam_topic = (f"/world/{wname.group(1)}/model/iris/model/iris_with_standoffs/link/cam_link/sensor/down_cam/image")
             gz_res = ":".join([os.path.join(gz_run, "models"), os.path.join(gz_run, "worlds")])
             gz_unit = f"vnav-{a.tag}-gz"
             units.append(gz_unit)
@@ -310,7 +320,7 @@ def main() -> int:
                 unit_env.update({"VNAV_CAM_FREEZE_FROM_S": str(a.freeze_from_s), "VNAV_CAM_FREEZE_UNTIL_S": str(a.freeze_until_s)})
             if a.sim == "gz" and suffix == "simcam":          # the camera comes from the Gazebo vehicle
                 module = "sim.v2.split.gz_camera"
-                unit_env["VNAV_GZ_CAMERA_TOPIC"] = GZ_TOPIC
+                unit_env["VNAV_GZ_CAMERA_TOPIC"] = gz_cam_topic
             systemd_run(unit, [PY, "-m", module], unit_env, ROOT)
             time.sleep(4.0)                              # fc_bridge connects and must stay connected
             if suffix == "fcbridge" and "active" != unit_state(unit).lower():

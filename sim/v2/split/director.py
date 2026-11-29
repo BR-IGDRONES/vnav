@@ -129,7 +129,9 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     max_agl = 0.0
     last_to = 0.0
     t0 = time.time()
-    while time.time() - t0 < climb_timeout_s(cruise_agl, climb_timeout, climb_scaled) and max_agl < 0.9 * cruise_agl:
+    climb_s = climb_timeout_s(cruise_agl, climb_timeout, climb_scaled)
+    t_climb0 = state["t_boot"]                  # the climb wait counts simulated time (wall time depends on the simulator speed)
+    while state["t_boot"] - t_climb0 < climb_s and time.time() - t0 < 4 * climb_s and max_agl < 0.9 * cruise_agl:
         if time.time() - last_to >= 3.0:
             m.mav.command_long_send(m.target_system, m.target_component, mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,
                                     0, 0, 0, 0, 0, 0, 0, cruise_agl)

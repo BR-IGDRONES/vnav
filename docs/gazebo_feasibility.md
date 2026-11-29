@@ -168,3 +168,9 @@ Three runs, each with one change:
 Behaviour seen in the run, and not a fault in it: from 120 s, the bridge suppresses GPS input (GPS_INPUT stops being sent) because the protection level exceeds the 50 m alert limit (SR-07). The EKF reports "stopped aiding" at 131.6 s and the vehicle lands on the inertial solution with no position fix. The truth error stayed below 8 m through the landing, and the vehicle disarmed on the ground.
 
 Changes in this step: the scaled climb-wait option is on the launcher (`--climb-timeout-scaled`; the default is unchanged), and the director's landing budget counts simulated time.
+
+## 13. A7 memory re-test (simulator, not a flight result): flight passes, memory contributes nothing yet
+
+Stage s3 (full system), reference route, cruise 80 m, `--memory-fix`, Gazebo terrain, seed 7 (run `a7s3`): director passed; truth C1 max error 7.86 m, C2 route deviation 0.07 m, C3 protection-level violations 0; LAND at 258.9 s, disarm at 329.9 s. Stage s2 with the memory flag (run `a7`) also passed, but s2 has no flight-memory unit, so it does not test A7.
+
+Memory path in run a7s3: 28 KeyframeAdded messages, 0 MemoryFix messages. The fix is published only when `try_fix` returns a result (services/flight_memory/runner.py). The gates in `try_fix` are the altitude below the VPS band (80 m: passed), a frame and an attitude (the attitude stream is on with the flag), and a match with at least MIN_INLIERS (40) features among the K_NEAREST keyframes. Which gate stops the match is not isolated yet: the service keeps no per-reason counts in its journal. Open: log the counts (tries, candidates, inlier counts) per decision and replay the keyframes offline; the A7 north-error question from the handoff cannot be answered until a fix is proposed.

@@ -595,3 +595,18 @@ A test world exists: the Greater Noida AOI (Copernicus GLO-30 DSM 184-218 m, Sen
 
 **VPS benchmark rerun in the simulator at 160 m, 1 km and 3 km: NOT DONE.** Blocked: Gazebo is not installed (docs/gazebo_dry_run.md,
 awaiting approval), and docs/task_queue.md has no simulator-ready entry from Session 1. Rerun it when both are in place.
+
+## Gazebo runs on lane S3 (29 Nov 2026), Session 1 launcher `--stage s1 --lane s3 --tag b-<name> --sim gz`
+
+### 3 km on the Sentinel-2 Gazebo world (`/srv/victim/sitl_work/split-b-s3km`, tag b-s3km, code b38bc3e): NOT PASSED
+- Command: `/srv/victim/venvs/vnav2/bin/python -m sim.v2.split.launch --stage s1 --lane s3 --tag b-s3km --out /srv/victim/sitl_work/split-b-s3km --seed 7 --sim gz --cruise-agl 3000 --climb-timeout-scaled` (run from Session 1's worktree, as their lane note says). Labels: Gazebo world, Sentinel-2 10 m texture, SIMULATED; not a flight result.
+- Result: the director timed out at its 1500 s wall-clock limit. The truth record reached 1 969 m AGL at 817 s of simulated time, then the run ended. Gazebo ran at a real-time factor of about 0.5 (Session 1's measured range 0.4-0.66), so 817 s of simulated flight took more than 1500 s of wall time.
+- **VPS: out of band for the whole run.** The launcher has no VPS band option (the band is fixed at 145.8-466.7 m, `services/vps/core.py`), so the 3 km band is not evaluated here. Truth criteria (error, route deviation, protection-level violations) are not reported because the flight did not complete.
+- Needed to run it: a longer director wall-clock limit (or a faster climb), and a VPS band option for the 3-9 km band on a 10 m map. Both are Session 1's code.
+
+### Map package key check (the operator's request)
+- The high-res package (`/srv/victim/sim_worlds/hires_home_1475m/map_package`) verifies with the service's own loader: `services.fc_bridge.core.load_signing_key` (the same function `services/vps/__main__.py` and `services/map/__main__.py` call) and `TileSource`. Result: verified, 0.3 m/px, synthetic=true.
+- Session 1 reports that the package fails the simulator's VPS key check. That is expected: it is signed with my stand-in key (`/srv/victim/map_standin/keys`), while the launcher loads the simulator's map key. A package must be signed with the key the run loads. It is not a format problem with the loader. Session 1 rebuilds the package in the flight frame.
+
+### 160 m high-res runs (plus haze and season-swap): waiting
+Blocked on the line "HIRES LAUNCH READY" (Session 1's option to load the high-res world and map). Not yet in `origin/v2`.

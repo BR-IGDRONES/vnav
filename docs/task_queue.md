@@ -40,9 +40,15 @@ Known record: one S2 attempt at 08:02 started SITL with the S1 instance before t
 
 Limit: the Gazebo world texture is 10 m/px Sentinel-2. Above about 145 m the VPS is out of band, and at 160 m the protection level suppresses GPS input. Low-altitude Gazebo tests with VPS on need Session 3's high-resolution world.
 
-## HIRES LAUNCH: NOT READY (Session 1 status, 29 Nov 2026)
+HIRES LAUNCH READY (Session 1, 29 Nov 2026): a short flight on the high-resolution world passed the truth criteria twice on lane S2 (a-hires1: max error 1.88 m, route deviation 0.07 m, zero protection-level violations, disarm after landing; a-hires2: 1.90 m, 0.07 m, 0). Use it for flights without the VPS (VIO, fallback, landing). LIMITS: the VPS is NOT working on this world yet (the rendered camera frame is clipped, so every VPS fix is NO_MATCH); do not record VPS results on it until the render is fixed (docs/gazebo_feasibility.md section 16). Lane S3 uses the same command with --lane s3 (not yet flown on this world).
 
-Not a readiness marker. Done: the high-resolution world option (`--gz-world`, commit b38bc3e), the rendered home ground (198.204 m), the map package checked with the VPS loader (flight frame, signed with the simulator key), and the VPS band that follows the map (`--vps-band auto`, commit 4c9a19c). Not done: the at-rest check and the short flight on the high-resolution world. The launch was blocked by the sandbox permission for simulator launches, so no flight has been run on it. The HIRES LAUNCH READY line will be written only after that flight passes its truth criteria.
+S2 lane, high-resolution world (1.475 km, 0.6 m texture, 0.72 m heightmap, ground at home z = 0; VPS band from the map: 175 to 560 m, but the VPS is off on this world, see limits):
+
+    /srv/victim/venvs/vnav2/bin/python -m sim.v2.split.launch --stage s1 --lane s2 --tag a-<name> --gz-world /srv/victim/sim_worlds/hires_home_1475m --map-dir /srv/victim/sitl_work/hires/keyfix/mappkg --out /srv/victim/sitl_work/split-a-<name> --seed 7 --sim gz
+
+S3 lane, the same command with `--lane s3 --tag b-<name> --out /srv/victim/sitl_work/split-b-<name>`.
+
+Verified frame at rest (S2 hires run): Gazebo vehicle z 0.194 m (iris rest height above ground z = 0), SITL relative altitude 0.0 m, truth AGL -0.007 m.
 
 ## Session 2: algo-a, lane 5800 to 5839 (units vnav-a-*)
 | # | Task | Done when | Evidence |

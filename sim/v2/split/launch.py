@@ -130,6 +130,8 @@ def main() -> int:
     ap.add_argument("--memory-fix", action="store_true",
                     help="A7 memory product path ON for this run (VNAV_MEMORY_FIX=1 in every unit; default OFF)")
     ap.add_argument("--cruise-agl", type=float, default=40.0)
+    ap.add_argument("--climb-timeout-scaled", action="store_true",
+                    help="climb wait = 90 s + 0.5 s per metre of cruise above 100 m (higher cruise scenarios); default 90 s")
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
     ap.add_argument("--stop-after", type=float, default=None, help="failsafe gate: GPS stream stops after this route time")
     ap.add_argument("--sim", choices=["synthetic", "gz"], default="synthetic",
@@ -270,6 +272,7 @@ def main() -> int:
         d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", "tcp:127.0.0.1:5763",
                             "--out", os.path.join(a.out, "director.json"), "--cruise-agl", str(a.cruise_agl),
                             "--key-file", KEY_FILE, "--route", a.route]
+                           + (["--climb-timeout-scaled"] if a.climb_timeout_scaled else [])
                            + (["--gps-stop-flag", os.path.join(a.out, "gps_stop.flag"), "--stop-after", str(a.stop_after)]
                               if a.stop_after is not None else []),
                            cwd=ROOT, env={**os.environ, "VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,

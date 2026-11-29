@@ -155,3 +155,16 @@ Defects found and fixed:
 4. Horizontal (the landing at (89.6, -79.5) m): the director's waypoints were computed from the synthetic home (-35.363261, 149.165230), because the launcher did not pass VNAV_HOME to the director subprocess. The vehicle flew south-east toward that point (bearing about 131 degrees, the direction of the synthetic home from the Gazebo home), while the truth used the run home. The route deviation (C2 79.6 m against 25 m) is this mismatch, not an axis error: the truth ENU and the route ENU both use the run home, and the estimate matched the truth within 3.15 m (C1), so the autopilot flew the wrong target. Fixed by passing VNAV_HOME to the director.
 
 Director pass rule (same run, gz2): every condition passed except C2 (route deviation). Landing command at 64.45 s, disarm at 110.15 s after landing, 36.22 m reached (0.9 x 40 m), no EKF failsafe messages, truth C1 3.15 m OK, C3 0 PL violations OK. The `passed: false` with no error was C2 alone; the record now says so in `truth`.
+
+## 12. Landing re-test at 160 m (simulator, not a flight result)
+
+Reference route (stage s2), cruise 160 m, VPS and GPS on, Gazebo terrain, seed 7.
+
+Three runs, each with one change:
+1. Default climb wait (90 s, wall clock): the climb stopped at 112.3 m, short of 144 m (90% of 160 m). The director stopped the run as "takeoff did not reach cruise". Not a landing result.
+2. Scaled climb wait (`--climb-timeout-scaled`: 90 s plus 0.5 s per metre above 100 m = 120 s): reached 144.2 m. LAND commanded at 287.9 s. The run ended in the director's wall-clock limit at 405 s of simulated time, at 2.3 m AGL and still descending at about 0.5 m/s. Not disarmed. The simulator ran at about half real time, so 600 s of wall clock was not enough for a 160 m descent.
+3. Simulated-time budget (the director's landing budget now counts simulated time, with a wall-clock safety cap of four times the budget): LAND at 286.9 s, disarm at 410.7 s. PASS: truth C1 max error 7.65 m (limit 25 m), C2 route deviation 0.07 m (limit 25 m), C3 protection-level violations 0.
+
+Behaviour seen in the run, and not a fault in it: from 120 s, the bridge suppresses GPS input (GPS_INPUT stops being sent) because the protection level exceeds the 50 m alert limit (SR-07). The EKF reports "stopped aiding" at 131.6 s and the vehicle lands on the inertial solution with no position fix. The truth error stayed below 8 m through the landing, and the vehicle disarmed on the ground.
+
+Changes in this step: the scaled climb-wait option is on the launcher (`--climb-timeout-scaled`; the default is unchanged), and the director's landing budget counts simulated time.

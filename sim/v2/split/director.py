@@ -150,9 +150,10 @@ def run(url: str, out: str, cruise_agl: float, route, timeout_s: float = 600.0, 
     t_disarm = None
     last_target = -1e9
     t0 = time.time()
+    t_sim0 = state["t_boot"]                  # the landing budget counts SIMULATED time (wall time depends on the simulator speed)
     stream_stopped = False
     t_fc_land = None                              # the autopilot's own switch to LAND (custom mode 9) after the stop
-    while time.time() - t0 < timeout_s:
+    while state["t_boot"] - t_sim0 < timeout_s and time.time() - t0 < 4 * timeout_s:   # simulated budget; wall-clock safety cap
         elapsed = state["t_boot"] - t_route0
         if gps_stop_flag and stop_after_s is not None and not stream_stopped and elapsed >= stop_after_s:
             open(gps_stop_flag, "w").close()           # the fc_bridge stops the GPS stream when this exists (failsafe gate)

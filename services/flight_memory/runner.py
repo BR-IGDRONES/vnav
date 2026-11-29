@@ -52,6 +52,13 @@ class FlightMemoryBody(Service):
             e, n, sig = float(m["east_m"]), float(m["north_m"]), float(m["sigma_h_m"])
             self.wiring.on_estimate(now_ns / 1e9, e, n, sig)
             res = self.wiring.try_fix(now_ns / 1e9, e, n, sig)
+            tnow = now_ns / 1e9
+            if tnow - getattr(self, "_dbg_t", -1e9) >= 10.0:      # diagnostic: per-decision counters, every 10 s of estimates
+                self._dbg_t = tnow
+                w = self.wiring
+                print(f"MEMDBG t={tnow:.1f} agl={w.agl} frame={w.frame is not None} R={w.R is not None} "
+                      f"kfs={len(w.kfs)} last_vps={w.last_vps_t:.1f} counts={w.counts} res={None if res is None else res.get('accepted')}",
+                      flush=True)
             if res is not None and self._transport is not None:
                 self.publish("MemoryFix", dict(res, t_s=now_ns / 1e9))
 

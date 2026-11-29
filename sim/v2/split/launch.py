@@ -27,7 +27,7 @@ GZ_WORLD = os.path.join(GZ_DIR, "worlds", "vnav_terrain.sdf")   # launched from 
 GZ_RESOURCES = ":".join([os.path.join(GZ_DIR, "models"), os.path.join(GZ_DIR, "worlds")])
 GZ_PLUGINS = "/srv/victim/src/ardupilot_gazebo/build"
 GZ_TOPIC = "/world/vnav_terrain/model/iris/model/iris_with_standoffs/link/cam_link/sensor/down_cam/image"
-GZ_MAP_DIR = "/srv/victim/sitl_work/gz-aoi/mappkg-local"
+GZ_MAP_DIR = "/srv/victim/sitl_work/gz-aoi/keyfix/mappkg"
 KEY_FILE = "/srv/victim/keys/sitl_test.key"
 
 # stage -> ordered process list: (unit suffix, module)

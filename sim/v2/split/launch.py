@@ -140,6 +140,9 @@ def main() -> int:
     ap.add_argument("--lane", choices=["s1", "s2", "s3"], default="s1",
                     help="port lane: s1 = 5760-5799 (units vnav-<tag>-*, default); s2 = 5800-5839 (tag starts with a-); "
                          "s3 = 5840-5879 (tag starts with b-)")
+    ap.add_argument("--vps-band", default="reference",
+                    help="VPS altitude band: 'reference' (default, the 2.8 mm profile band 145.8-466.7 m), 'auto' (from this map's "
+                         "pixel size: upper = GSD x f_px, lower = 291.6 x GSD), or 'MIN,MAX' in metres (test override)")
     ap.add_argument("--gz-world", default=None,
                     help="a Gazebo world directory (world.sdf, heightmap.png, texture.png, manifest.json) instead of the repository "
                          "world; needs --sim gz and an explicit --map-dir. SITL's home altitude and the terrain pose come from the "
@@ -197,7 +200,7 @@ def main() -> int:
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
            # SITL wiring (mirrors the aircraft): serial 0 = simulator (clock), serial 1 = companion (channel 1, TELEM2 on the
            # aircraft), serial 2 = ground station and signing probe. Channel 0 is never the companion (BIT CHANNEL_ZERO).
-           "VNAV_LANE": lane,
+           "VNAV_LANE": lane, "VNAV_VPS_BAND": a.vps_band,
            "VNAV_FC_URL": f"tcp:127.0.0.1:{P['fc']}", "VNAV_FC_CHANNEL": "1", "VNAV_SIGN_PROBE_URL": f"tcp:127.0.0.1:{P['ground']}",
            "VNAV_SIM_URL": f"tcp:127.0.0.1:{P['sim']}",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",

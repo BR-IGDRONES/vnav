@@ -29,6 +29,19 @@ class VpsParams:
     gate_sigma: float = 3.0
 
 
+# Band rule (product): the upper limit is where one map pixel covers one camera pixel, GSD x f_px; the lower limit is a fixed
+# multiple of the GSD. The multiple is a TWO-POINT INFERENCE from the reference configuration (0.5 m map: 145.8 m lower limit),
+# not a measured law: 291.6 = 145.8 / 0.5. With a 0.5 m map this rule returns the reference band (145.8 to 466.7 m).
+BAND_MIN_PER_GSD = 291.6
+
+
+def band_for_map(gsd_m: float, f_px: float) -> tuple[float, float]:
+    """The VPS altitude band for a map with pixel size gsd_m, as (min_agl_m, max_agl_m)."""
+    if gsd_m <= 0 or f_px <= 0:
+        raise ValueError("gsd and focal length must be positive")
+    return BAND_MIN_PER_GSD * gsd_m, gsd_m * f_px
+
+
 @dataclass
 class MatchResult:
     inliers: int

@@ -20,6 +20,22 @@ def _calibrated_boresight_deg() -> float:
     return 1.5 + float(np.random.default_rng(3).normal(0.0, 0.2))
 
 
+def band_params(mode: str, gsd_m: float, f_px: float):
+    """VNAV_VPS_BAND: 'reference' (default: the 2.8 mm profile band, unchanged), 'auto' (from this map's pixel size),
+    or 'MIN,MAX' in metres (an explicit test override)."""
+    from services.vps.core import VpsParams, band_for_map
+    mode = (mode or "reference").strip()
+    if mode == "reference":
+        return VpsParams()
+    if mode == "auto":
+        lo, hi = band_for_map(gsd_m, f_px)
+    else:
+        lo, hi = (float(x) for x in mode.split(","))
+        if not 0 < lo < hi:
+            raise ValueError(f"VNAV_VPS_BAND {mode!r}: need 0 < MIN < MAX")
+    return VpsParams(band_min_agl_m=lo, band_max_agl_m=hi)
+
+
 def build_body(env=None):
     """Build the vps body from the environment (a named RuntimeError on a missing setting). Split out for the tests."""
     env = os.environ if env is None else env
@@ -35,8 +51,9 @@ def build_body(env=None):
     key = load_signing_key(key_file, repo_root=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
     tiles = TileSource(map_dir, key)                     # raises PackageError (named reason) on a bad package
     shape = tuple(int(x) for x in raw.split(","))
-    matcher = SiftTileMatcher(tiles, float(f_px))
-    body = VpsBody(env.get("VNAV_FRAME_RING", default_name("frames")), shape, matcher,
+    params = band_params(env.get("VNAV_VPS_BAND", "reference"), float(tiles.mpp), float(f_px))
+    matcher = SiftTileMatcher(tiles, float(f_px), params=params)
+    body = VpsBody(env.get("VNAV_FRAME_RING", default_name("frames")), shape, matcher, params=params,
                    bore_est_deg=float(env.get("VNAV_BORE_EST_DEG", str(_calibrated_boresight_deg()))))
     if env.get("VNAV_VPS_DUMP_DIR"):
         body.dump_dir = env["VNAV_VPS_DUMP_DIR"]

@@ -156,6 +156,7 @@ def main() -> int:
     for d in (fb, sb):
         os.makedirs(d, exist_ok=True)
     env = {"VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
+           "VNAV_TRUTH_REST_OFFSET_M": "0.193" if a.sim == "gz" else "0.0",
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
            # SITL wiring (mirrors the aircraft): serial 0 = simulator (clock), serial 1 = companion (channel 1, TELEM2 on the
            # aircraft), serial 2 = ground station and signing probe. Channel 0 is never the companion (BIT CHANNEL_ZERO).
@@ -270,7 +271,7 @@ def main() -> int:
                             "--key-file", KEY_FILE, "--route", a.route]
                            + (["--gps-stop-flag", os.path.join(a.out, "gps_stop.flag"), "--stop-after", str(a.stop_after)]
                               if a.stop_after is not None else []),
-                           cwd=ROOT, env={**os.environ, "VNAV_RUN_ID": a.tag, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
+                           cwd=ROOT, env={**os.environ, "VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
                            timeout=1500)
         result["director_rc"] = d.returncode
         result["director_out"] = d.stdout[-800:] + d.stderr[-800:]

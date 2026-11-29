@@ -137,3 +137,21 @@ Truth altitude defect (measured, not yet fixed):
 Assets moved into the repository (step 3): `sim/v2/gazebo/` holds the terrain world, heightmap and texture (Copernicus GLO-30 and Sentinel-2 with notices), the two iris models with the downward camera added, and the upstream gimbal models; `NOTICE.md` records sources and licences (ardupilot_gazebo, LGPL-3.0). The Gazebo plugin build (`/srv/victim/src/ardupilot_gazebo/build`) is still an external build dependency and is not in the repository. The launcher's `--sim gz` mode now reads the repository copies.
 
 Dependencies still outside the repository: the Gazebo plugin build (ardupilot_gazebo), the Gazebo Harmonic install, the ArduCopter 4.7.3 SITL build, and the map package output under /srv/victim/sitl_work/gz-aoi (built by the map builder from the repository texture).
+
+## 11. Frame convention, the terrain misregistration, and the director's missing home (simulator, not a flight result)
+
+Frame convention (fixed at the source, for the world builder and Session 3):
+- Gazebo world z = 0 at the home point is the ground (ArduPilot's Gazebo plugin expects the home at z = 0). The terrain model pose z = -(home elevation - heightmap base); with the heightmap base at 183.662 m MSL and home elevation 200.124 m MSL, the pose is z = -16.462.
+- SITL keeps the real home altitude (200.12 m, the DSM value at the home point).
+- The heightmap is the DSM crop at the same grid origin as the Sentinel-2 texture (manifest crop_origin_px). Built by `sim/v2/gazebo/tools/build_heightmap.py` from `worlds/dsm_crop_513.npy`.
+- Vehicle spawn: z = 0.2 m. At rest the iris model origin is 0.193 m above its ground contact (measured), so truth AGL is measured to the ground contact with `VNAV_TRUTH_REST_OFFSET_M = 0.193` in Gazebo mode (0 in the synthetic mode).
+
+Measured at rest after the fix: Gazebo z of the vehicle 0.193 m (ground contact at z = 0), SITL relative altitude 0.0 m, SIM_STATE altitude 200.31 m, truth AGL 0.00 m after the rest offset.
+
+Defects found and fixed:
+1. Terrain misregistration (builder error, the root of the altitude mismatch). The heightmap was built from a DSM crop shifted about 28 rows south and 30 columns west (about 280 m south, 300 m west) relative to the texture and the home point; the best fit (rms 0.59 m) found it, against 2.3 m for the aligned crop. Rebuilt from the aligned crop. Session 3 builder rule: check the heightmap against the DSM crop at the texture origin before use.
+2. Terrain pose: the terrain was placed at its absolute elevation (z = 183.662), so the ground at home was 200 m above the Gazebo origin. Now z = -16.462.
+3. Truth AGL: measured from SIM_STATE altitude minus home altitude, with the vehicle's 0.193 m rest offset not removed. Now subtracted in Gazebo mode.
+4. Horizontal (the landing at (89.6, -79.5) m): the director's waypoints were computed from the synthetic home (-35.363261, 149.165230), because the launcher did not pass VNAV_HOME to the director subprocess. The vehicle flew south-east toward that point (bearing about 131 degrees, the direction of the synthetic home from the Gazebo home), while the truth used the run home. The route deviation (C2 79.6 m against 25 m) is this mismatch, not an axis error: the truth ENU and the route ENU both use the run home, and the estimate matched the truth within 3.15 m (C1), so the autopilot flew the wrong target. Fixed by passing VNAV_HOME to the director.
+
+Director pass rule (same run, gz2): every condition passed except C2 (route deviation). Landing command at 64.45 s, disarm at 110.15 s after landing, 36.22 m reached (0.9 x 40 m), no EKF failsafe messages, truth C1 3.15 m OK, C3 0 PL violations OK. The `passed: false` with no error was C2 alone; the record now says so in `truth`.

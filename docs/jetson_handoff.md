@@ -100,3 +100,11 @@ camera and sensor noise), **DECLARED** (a platform value written in the configur
 - The real noise floor and the frozen thresholds (SR-41).
 - The VPS on the Jetson: the matcher backend choice and its timing (3.2).
 - The continuous GNSS comparison (SR-38) has no GNSS source in SITL; on hardware it needs a GNSS receiver.
+
+## 6. Simulator status handed to the Jetson run (Session 1, 29 Nov 2026)
+
+Proven in the Gazebo simulator (simulation only, not a flight result): the SITL lockstep handshake; the downward camera into the frame ring and the flight bus; IMU at 300 Hz over MAVLink on the companion link (400 Hz is refused by the autopilot's scheduler cap, so 300 Hz is the measured ceiling on this link); nominal split flights on the repository world and on the high-resolution world with the truth criteria (about 1.9 m max error, 0.07 m route deviation, zero protection-level violations); landing and disarm; lanes S1, S2 and S3 with their own ports.
+
+Not proven, and the Jetson run must test it: the VPS on any simulator world. The rendered camera frame is clipped (the ground fills about 48% of the width and 43% of the height), so every VPS fix is NO_MATCH in the simulator. This is a simulator render problem (docs/gazebo_feasibility.md section 16), so real-camera matching is untested here. The map package on the high-resolution world is at 0.3 m per pixel; the texture is 0.6 m per pixel and the package should be rebuilt. A7 at 80 m has not been run on the high-resolution world.
+
+What the Jetson run should measure first: the real camera's frame fill and features against the map at 80 m and 160 m; the real IMU rate over the Cube's TELEM link (is 300 Hz achievable on hardware); the Jetson's real-time factor for the VPS and VIO (the simulator's 0.66 is a simulator number); and the VPS band against the real camera's pixel size.

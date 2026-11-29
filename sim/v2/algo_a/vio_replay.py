@@ -18,7 +18,7 @@ import sys
 
 import numpy as np
 
-sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))]
 from vio_replay_metrics import align_2d, drift_report  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,14 +54,16 @@ def read_gt(path):
     return np.array(rows)
 
 
-def run_bridge(rec, bridge, calib, log_path):
+def run_bridge(rec, bridge, calib, log_path, depth=False):
     import cv2
     frames = read_frames(f"{rec}/cam0/data.csv")
     imu = read_imu(f"{rec}/imu0/data.csv")
     h, w = cv2.imread(f"{rec}/cam0/data/{frames[0][1]}", cv2.IMREAD_GRAYSCALE).shape
     log = open(log_path, "w")
-    p = subprocess.Popen([bridge, calib, str(w), str(h)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+    args = [bridge, calib, str(w), str(h)] + (["depth"] if depth else [])
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
     traj = []
+    depths = []
     k = 0
     try:
         for t, name in frames:
@@ -82,6 +84,13 @@ def run_bridge(rec, bridge, calib, log_path):
             init = int(line[9])
             nfeat = int(line[10]) if len(line) > 10 else -1
             traj.append((t, float(line[2]), float(line[3]), float(line[4]), init, nfeat))
+            if depth:
+                head = p.stdout.readline().decode().split()
+                if not head or head[0] != "D":
+                    raise RuntimeError(f"depth block missing at t={t}: {head}")
+                for _ in range(int(head[1])):
+                    fid, x, y, z = p.stdout.readline().decode().split()
+                    depths.append((t, int(fid), float(x), float(y), float(z)))
         p.stdin.write(b"Q\n")
         p.stdin.flush()
         p.wait(timeout=60)
@@ -91,7 +100,7 @@ def run_bridge(rec, bridge, calib, log_path):
         if p.poll() is None:
             p.kill()
         log.close()
-    return traj
+    return traj, depths
 
 
 def analyse(traj, gt):
@@ -130,10 +139,17 @@ def main():
     ap.add_argument("--calib", default=os.path.join(HERE, "ov_config", "estimator_config.yaml"))
     ap.add_argument("--bridge", default=os.path.join(HERE, "ov_bridge", "ov_bridge_diag"))
     ap.add_argument("--out", default=None)
+    ap.add_argument("--depth", action="store_true", help="also output the SLAM feature depths (body frame) to depths.csv")
     a = ap.parse_args()
     out = a.out or os.path.join(a.recording, "replay")
     os.makedirs(out, exist_ok=True)
-    traj = run_bridge(a.recording, a.bridge, a.calib, os.path.join(out, "bridge_stderr.log"))
+    traj, depths = run_bridge(a.recording, a.bridge, a.calib, os.path.join(out, "bridge_stderr.log"), depth=a.depth)
+    if a.depth:
+        with open(os.path.join(out, "depths.csv"), "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["t_s", "feature_id", "x_body_m", "y_body_m", "z_body_m"])
+            for row in depths:
+                w.writerow(row)
     with open(os.path.join(out, "trajectory.csv"), "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["t_s", "x_ov_m", "y_ov_m", "z_ov_m", "initialised", "features"])

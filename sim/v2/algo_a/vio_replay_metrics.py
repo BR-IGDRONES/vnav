@@ -45,3 +45,12 @@ def drift_report(est_xy, gt_xy):
             "yaw_fit_deg": math.degrees(yaw), "heading_drift_deg": dyaw,
             "est_path_m": float(np.sum(np.linalg.norm(np.diff(est_xy, axis=0), axis=1))),
             "path_ratio_est_over_truth": (float(np.sum(np.linalg.norm(np.diff(est_xy, axis=0), axis=1))) / path) if path > 1.0 else None}
+
+
+def ground_distance_from_body_points(points_body):
+    """Distance from the IMU/camera centre to the ground plane fitted through feature points given in the body frame
+    (x, y, z per point). Uses range_aided.fit_ground_plane (outlier-robust plane fit). Returns None if too few points."""
+    from services.vio.range_aided import fit_ground_plane, ground_plane_quality
+    fit = fit_ground_plane(points_body, n_iter=3)
+    ok, why = ground_plane_quality(fit, min_inliers=6)
+    return (fit["hg"], fit["inliers"], why) if ok else (None, 0 if fit is None else fit["inliers"], why)

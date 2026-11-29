@@ -4,6 +4,24 @@ Read on "continue". One lane, one owner. Each task names its evidence and its do
 are in `docs/status.md`. Rules: named units only in your lane; one SITL flight at a time; the lane lock (`sim/v2/split/lanelock.py`)
 on every launcher; truth criteria (SR-42) on every flight; no tag moves; no edits to Session 1's runners without asking.
 
+## SIMULATOR READY (Session 1, 29 Nov 2026)
+
+Status: READY for nominal split flights in the Gazebo terrain simulator (stage s1, SITL JSON backend, camera from Gazebo). This is a simulator statement, not a flight result. Not sent to any flight controller.
+
+Exact launch command (run from `/srv/victim/vnav2`, one run at a time, lane 5760 to 5791):
+
+    /srv/victim/venvs/vnav2/bin/python -m sim.v2.split.launch --stage s1 --tag <tag> --out /srv/victim/sitl_work/split-<tag> --seed 7 --sim gz
+
+Units are named `vnav-<tag>-*`; the launcher stops them by name when the run ends. Evidence: `/srv/victim/sitl_work/split-sim1` (verification with the command above, tag `sim1`), and `split-gz3` / `split-gz4` (earlier runs with the same code).
+
+Nominal flight, truth criteria (sim1): C1 max estimate error 1.85 m (limit 25 m); C2 route deviation 0.05 m (limit 25 m); C3 protection-level violations 0. Director: passed True, max AGL 36.0 m (cruise 40 m), landing commanded 56.6 s, disarm 106.9 s, zero EKF failsafe messages.
+
+Real-time factor (full stack, measured from the recorder's simulated and wall-clock times): steady 0.66 (50 to 100 s of simulated time); whole run 0.40 including start-up. The world and SITL alone (no VNAV services) run at 0.89.
+
+Frame convention: Gazebo z = 0 at the home point (ground), SITL home altitude is the real elevation (200.12 m), truth AGL measured to the ground under the vehicle. Details and the Session 3 builder rules: `docs/gazebo_feasibility.md` section 11.
+
+Not yet done (the next tasks in this session): the landing-defect re-test and the A7 memory re-test in this simulator. 400 Hz IMU over the companion link is not available (the autopilot's scheduler cap, section 9); 300 Hz is.
+
 ## Session 2: algo-a, lane 5800 to 5839 (units vnav-a-*)
 | # | Task | Done when | Evidence |
 |---|---|---|---|
@@ -35,3 +53,11 @@ on every launcher; truth criteria (SR-42) on every flight; no tag moves; no edit
 - 28 Nov 2026 (4-hour integration block): SIMULATOR NOT READY. Terrain world built and loads; SITL JSON ports are set inside the lane
   (5790/5791); the vehicle, the lockstep SITL run, the camera bridge and the nominal flight are not done. Do not start on the simulator
   until a line "SIMULATOR READY" with the exact launch command appears in this file.
+
+- 28 Nov 2026, later: the simulator is still NOT READY. The vehicle and camera are in the terrain world and the lane guard passes;
+  SITL does not yet receive the simulator's sensor packets (see docs/gazebo_feasibility.md section 6). Integration stopped at a
+  permission denial; the owner decides how to proceed.
+
+- 28 Nov 2026 (latest): SIMULATOR NOT READY. The vehicle, camera, lane guard and IR-lock port are in place; the SITL-to-plugin servo
+  packets do not reach the plugin (docs/gazebo_feasibility.md section 7). Units vnav-s1x-gz and vnav-s1x-sitl are running for the
+  diagnosis; stop them with systemctl --user stop when the diagnosis is done.

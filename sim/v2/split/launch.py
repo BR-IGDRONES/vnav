@@ -20,6 +20,14 @@ BIN = "/srv/victim/src/ardupilot-4.7.3/build/sitl/bin/arducopter"
 DEFAULTS = "/srv/victim/src/ardupilot-4.7.3/Tools/autotest/default_params/copter.parm"
 VNAV_PARM = os.path.join(ROOT, "deploy", "sitl", "vnav_s1.parm")   # loaded after the stock defaults (D-027)
 HOME = (-35.363261, 149.165230, 584.0)
+# Gazebo mode (--sim gz): the terrain world of the real-imagery area; home at the crop centre, the vehicle at 200.3 m
+GZ_HOME = (28.4676140, 77.5030149, 200.12)
+GZ_DIR = os.path.join(ROOT, "sim", "v2", "gazebo")          # repository copy: world, terrain and models (see NOTICE.md)
+GZ_WORLD = os.path.join(GZ_DIR, "worlds", "vnav_terrain.sdf")   # launched from its own directory (relative references)
+GZ_RESOURCES = ":".join([os.path.join(GZ_DIR, "models"), os.path.join(GZ_DIR, "worlds")])
+GZ_PLUGINS = "/srv/victim/src/ardupilot_gazebo/build"
+GZ_TOPIC = "/world/vnav_terrain/model/iris/model/iris_with_standoffs/link/cam_link/sensor/down_cam/image"
+GZ_MAP_DIR = "/srv/victim/sitl_work/gz-aoi/mappkg-local"
 KEY_FILE = "/srv/victim/keys/sitl_test.key"
 
 # stage -> ordered process list: (unit suffix, module)
@@ -122,9 +130,14 @@ def main() -> int:
     ap.add_argument("--memory-fix", action="store_true",
                     help="A7 memory product path ON for this run (VNAV_MEMORY_FIX=1 in every unit; default OFF)")
     ap.add_argument("--cruise-agl", type=float, default=40.0)
+    ap.add_argument("--climb-timeout-scaled", action="store_true",
+                    help="climb wait = 90 s + 0.5 s per metre of cruise above 100 m (higher cruise scenarios); default 90 s")
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
     ap.add_argument("--stop-after", type=float, default=None, help="failsafe gate: GPS stream stops after this route time")
-    ap.add_argument("--map-dir", default="/srv/victim/sitl_work/mappkg-s2",
+    ap.add_argument("--sim", choices=["synthetic", "gz"], default="synthetic",
+                    help="synthetic: SITL built-in physics and synthetic world (default); gz: Gazebo terrain world, "
+                         "SITL JSON backend, camera from Gazebo")
+    ap.add_argument("--map-dir", default=None,
                     help="signed map package (a shifted package is the map-georeference fault injection)")
     ap.add_argument("--bit-only", type=float, default=0.0, help="ground BIT check: run this many seconds, no flight")
     ap.add_argument("--freeze-from-s", type=float, default=200.0, help="freeze fault: simulated time the camera freezes")
@@ -133,6 +146,9 @@ def main() -> int:
                                                         "signing", "client", "gps"],
                     help="one injected BIT fault (ground run)")
     a = ap.parse_args()
+    if a.map_dir is None:
+        a.map_dir = GZ_MAP_DIR if a.sim == "gz" else "/srv/victim/sitl_work/mappkg-s2"
+    home = GZ_HOME if a.sim == "gz" else HOME
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(os.path.join(a.out, "flights"), exist_ok=True)
     _RECORD["path"] = os.path.join(a.out, UNITS_FILE)
@@ -141,7 +157,9 @@ def main() -> int:
     fb, sb = os.path.join(base, "fb"), os.path.join(base, "sb")
     for d in (fb, sb):
         os.makedirs(d, exist_ok=True)
-    env = {"VNAV_RUN_ID": a.tag, "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
+    env = {"VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
+           "VNAV_TRUTH_REST_OFFSET_M": "0.193" if a.sim == "gz" else "0.0",
+           "VNAV_TRUTH_DSM": os.path.join(GZ_DIR, "worlds", "dsm_crop_513.npy") if a.sim == "gz" else "",
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
            # SITL wiring (mirrors the aircraft): serial 0 = simulator (clock), serial 1 = companion (channel 1, TELEM2 on the
            # aircraft), serial 2 = ground station and signing probe. Channel 0 is never the companion (BIT CHANNEL_ZERO).
@@ -188,8 +206,19 @@ def main() -> int:
                 shutil.rmtree(path, ignore_errors=True)
             elif os.path.exists(path):
                 os.remove(path)
-        systemd_run(sitl_unit, [BIN, "-S", "--model", "+", "--speedup", "1", "--home",
-                                f"{HOME[0]},{HOME[1]},{HOME[2]},353", "--defaults", defaults, "-w", "-I0"],
+        if a.sim == "gz":
+            # Gazebo first (named unit), then SITL on the JSON backend; the camera comes from Gazebo
+            gz_unit = f"vnav-{a.tag}-gz"
+            units.append(gz_unit)
+            systemd_run(gz_unit, ["gz", "sim", "-s", "-r", "--headless-rendering", "-v", "2", os.path.basename(GZ_WORLD)],
+                        {"GZ_SIM_RESOURCE_PATH": GZ_RESOURCES, "GZ_SIM_SYSTEM_PLUGIN_PATH": GZ_PLUGINS}, os.path.dirname(GZ_WORLD))
+            time.sleep(20)
+            model = "JSON"
+        else:
+            model = "+"
+        systemd_run(sitl_unit, [BIN, "-S", "--model", model, "--speedup", "1", "--home",
+                                f"{home[0]},{home[1]},{home[2]},353", "--defaults", defaults, "-w", "-I0"]
+                    + (["--sim-port-out", "5791"] if a.sim == "gz" else []),
                     {}, sitl_dir)
         # Key provisioning (ground step): the autopilot must hold the expected key BEFORE any signed traffic. The correct key is
         # always provisioned; the signing fault gives the companion a wrong key, so the probe must refuse it.
@@ -213,6 +242,9 @@ def main() -> int:
                 unit_env["VNAV_TRUTH_FILE"] = os.path.join(a.out, "truth.jsonl")
             if a.fault == "freeze" and suffix == "simcam":     # CAMERA_FROZEN fault: the camera repeats its content
                 unit_env.update({"VNAV_CAM_FREEZE_FROM_S": str(a.freeze_from_s), "VNAV_CAM_FREEZE_UNTIL_S": str(a.freeze_until_s)})
+            if a.sim == "gz" and suffix == "simcam":          # the camera comes from the Gazebo vehicle
+                module = "sim.v2.split.gz_camera"
+                unit_env["VNAV_GZ_CAMERA_TOPIC"] = GZ_TOPIC
             systemd_run(unit, [PY, "-m", module], unit_env, ROOT)
             time.sleep(4.0)                              # fc_bridge connects and must stay connected
             if suffix == "fcbridge" and "active" != unit_state(unit).lower():
@@ -240,9 +272,10 @@ def main() -> int:
         d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", "tcp:127.0.0.1:5763",
                             "--out", os.path.join(a.out, "director.json"), "--cruise-agl", str(a.cruise_agl),
                             "--key-file", KEY_FILE, "--route", a.route]
+                           + (["--climb-timeout-scaled"] if a.climb_timeout_scaled else [])
                            + (["--gps-stop-flag", os.path.join(a.out, "gps_stop.flag"), "--stop-after", str(a.stop_after)]
                               if a.stop_after is not None else []),
-                           cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
+                           cwd=ROOT, env={**os.environ, "VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
                            timeout=1500)
         result["director_rc"] = d.returncode
         result["director_out"] = d.stdout[-800:] + d.stderr[-800:]

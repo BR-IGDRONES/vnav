@@ -24,8 +24,11 @@ class FusionBody(Service):
 
     def __init__(self, seed: int = 11, n_particles: int = 500, boresight_unc_deg: float = BORESIGHT_UNC_DEG):
         super().__init__()
+        import os as _os
+        _raw = _os.environ.get("VNAV_HOME")                    # the run's home (launcher); synthetic default if unset
+        _lat0, _lon0 = (float(_raw.split(",")[0]), float(_raw.split(",")[1])) if _raw else (-35.363261, 149.165230)
         self.pipe = Pipeline(FusionParams(seed=seed, n_particles=n_particles), init_en=(0.0, 0.0), t0=0.0,
-                             boresight_unc_deg=boresight_unc_deg)
+                             boresight_unc_deg=boresight_unc_deg, lat0=_lat0, lon0=_lon0)
         self.pending_fix = None
         self.pending_memory = None
         self._agl_checked = False

@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.9"><world name="vnav_terrain"><plugin
+      filename="gz-sim-sensors-system"
+      name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin><scene>
+      <ambient>1.0 1.0 1.0</ambient>
+      <background>0.8 0.8 0.8</background>
+      <sky></sky>
+    </scene><plugin filename="gz-sim-physics-system"
+      name="gz::sim::systems::Physics">
+    </plugin><plugin filename="gz-sim-user-commands-system"
+      name="gz::sim::systems::UserCommands">
+    </plugin><plugin filename="gz-sim-scene-broadcaster-system"
+      name="gz::sim::systems::SceneBroadcaster">
+    </plugin><plugin filename="gz-sim-imu-system"
+      name="gz::sim::systems::Imu">
+    </plugin><plugin filename="gz-sim-navsat-system"
+      name="gz::sim::systems::NavSat">
+    </plugin><light type="directional" name="sun"><cast_shadows>false</cast_shadows><pose>0 0 500 0 0 0</pose><diffuse>0.8 0.8 0.8 1</diffuse><direction>-0.5 0.1 -0.9</direction></light><model name="terrain"><static>true</static><pose>0 0 -16.462 0 0 0</pose><link name="terrain_link"><collision name="collision_terrain"><geometry><heightmap><uri>heightmap.png</uri><size>5120.000 5120.000 34.342</size><pos>2560.000 2560.000 0</pos></heightmap></geometry></collision><visual name="visual_terrain"><geometry><heightmap><uri>heightmap.png</uri><size>5120.000 5120.000 34.342</size><pos>2560.000 2560.000 0</pos><texture><diffuse>texture.png</diffuse><normal>texture.png</normal><size>5120.000</size></texture></heightmap></geometry></visual></link></model><include><uri>model://iris_with_gimbal</uri><name>iris</name><pose>0 0 0.2 0 0 0</pose></include></world></sdf>

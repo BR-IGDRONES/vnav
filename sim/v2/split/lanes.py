@@ -36,10 +36,13 @@ def unit_from_cgroup(text: str) -> str | None:
     return names[-1] if names else None
 
 
-def assert_lane(port: int, prefix: str = OWN_UNIT_PREFIX) -> None:
+def assert_lane(port: int, prefix: str | None = None) -> None:
     """Raise unless `port` is in this session's lane and, if anything listens there, it is one of our units."""
     if port not in LANE_PORTS:
         raise PermissionError(f"lane guard: port {port} is outside 5760-5799")
+    if prefix is None:   # this run's own units: vnav-<run tag>- (the launcher sets VNAV_RUN_ID); default: session 1 units
+        tag = os.environ.get("VNAV_RUN_ID")
+        prefix = f"vnav-{tag}-" if tag else OWN_UNIT_PREFIX
     pid = listener_pid(port)
     if pid is None:
         return                                    # nothing listening yet (SITL not started): allowed

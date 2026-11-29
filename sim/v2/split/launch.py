@@ -10,6 +10,9 @@ import argparse
 import glob
 import json
 import os
+import re
+
+import numpy as np
 import subprocess
 import sys
 import time
@@ -137,6 +140,10 @@ def main() -> int:
     ap.add_argument("--lane", choices=["s1", "s2", "s3"], default="s1",
                     help="port lane: s1 = 5760-5799 (units vnav-<tag>-*, default); s2 = 5800-5839 (tag starts with a-); "
                          "s3 = 5840-5879 (tag starts with b-)")
+    ap.add_argument("--gz-world", default=None,
+                    help="a Gazebo world directory (world.sdf, heightmap.png, texture.png, manifest.json) instead of the repository "
+                         "world; needs --sim gz and an explicit --map-dir. SITL's home altitude and the terrain pose come from the "
+                         "heightmap as it renders at home (ground at home = z 0)")
     ap.add_argument("--sim", choices=["synthetic", "gz"], default="synthetic",
                     help="synthetic: SITL built-in physics and synthetic world (default); gz: Gazebo terrain world, "
                          "SITL JSON backend, camera from Gazebo")
@@ -155,9 +162,25 @@ def main() -> int:
     os.environ["VNAV_LANE"] = lane                        # the launcher's own lane guard checks use this lane
     if LANE_TAG_PREFIX[lane] and not a.tag.startswith(LANE_TAG_PREFIX[lane]):
         raise SystemExit(f"lane {lane} needs a tag starting with {LANE_TAG_PREFIX[lane]!r} (units vnav-{LANE_TAG_PREFIX[lane]}*)")
+    explicit_map = a.map_dir is not None
     if a.map_dir is None:
         a.map_dir = GZ_MAP_DIR if a.sim == "gz" else "/srv/victim/sitl_work/mappkg-s2"
     home = GZ_HOME if a.sim == "gz" else HOME
+    gz_hires = None
+    if a.gz_world:
+        if a.sim != "gz":
+            raise SystemExit("--gz-world needs --sim gz")
+        if not explicit_map:
+            raise SystemExit("--gz-world needs an explicit --map-dir (the package for that world)")
+        from sim.v2.gazebo.tools.render_terrain import elevation_array, home_ground
+        import json as _json
+        man = _json.load(open(os.path.join(a.gz_world, "manifest.json")))
+        zmin, size_z = float(man["zmin_m"]), float(man["sdf_size_z_m"])
+        hg = home_ground(os.path.join(a.gz_world, "heightmap.png"), zmin, size_z)
+        el = elevation_array(os.path.join(a.gz_world, "heightmap.png"), zmin, size_z)
+        spacing = float(man["extent_m"]) / (el.shape[0] - 1)
+        gz_hires = {"home_ground": hg, "zmin": zmin, "size_z": size_z, "spacing": spacing, "elev": el}
+        home = (GZ_HOME[0], GZ_HOME[1], hg)
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(os.path.join(a.out, "flights"), exist_ok=True)
     _RECORD["path"] = os.path.join(a.out, UNITS_FILE)
@@ -168,7 +191,9 @@ def main() -> int:
         os.makedirs(d, exist_ok=True)
     env = {"VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
            "VNAV_TRUTH_REST_OFFSET_M": "0.193" if a.sim == "gz" else "0.0",
-           "VNAV_TRUTH_DSM": os.path.join(GZ_DIR, "worlds", "dsm_crop_513.npy") if a.sim == "gz" else "",
+           "VNAV_TRUTH_DSM": (os.path.join(a.out, "truth_terrain.npy") if gz_hires else
+                              os.path.join(GZ_DIR, "worlds", "dsm_crop_513.npy")) if a.sim == "gz" else "",
+           "VNAV_TRUTH_SPACING_M": (f"{gz_hires['spacing']:.6f}" if gz_hires else "10.0"),
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
            # SITL wiring (mirrors the aircraft): serial 0 = simulator (clock), serial 1 = companion (channel 1, TELEM2 on the
            # aircraft), serial 2 = ground station and signing probe. Channel 0 is never the companion (BIT CHANNEL_ZERO).
@@ -223,13 +248,28 @@ def main() -> int:
             gz_run = os.path.join(a.out, "gazebo")
             if os.path.isdir(gz_run):
                 shutil.rmtree(gz_run)
-            shutil.copytree(GZ_DIR, gz_run)
+            if gz_hires:
+                os.makedirs(os.path.join(gz_run, "worlds"))
+                for name in ("world.sdf", "heightmap.png", "texture.png"):
+                    shutil.copy(os.path.join(a.gz_world, name), os.path.join(gz_run, "worlds", name))
+                shutil.copytree(os.path.join(GZ_DIR, "models"), os.path.join(gz_run, "models"))
+                np.save(os.path.join(a.out, "truth_terrain.npy"), gz_hires["elev"].astype(np.float32))
+                wpath = os.path.join(gz_run, "worlds", "world.sdf")
+                wtxt = open(wpath).read()
+                pose_old = re.search(r'(<model name="terrain"><static>true</static><pose>)([^<]*)(</pose>)', wtxt)
+                assert pose_old is not None, "terrain pose not found in the world"
+                pose_new = f"0 0 {-(gz_hires['home_ground'] - gz_hires['zmin']):.6f} 0 0 0"
+                wtxt = wtxt.replace(pose_old.group(0), pose_old.group(1) + pose_new + pose_old.group(3), 1)
+                with open(wpath, "w") as f:
+                    f.write(wtxt)
+            else:
+                shutil.copytree(GZ_DIR, gz_run)
             mdl = os.path.join(gz_run, "models", "iris_with_gimbal", "model.sdf")
             txt = open(mdl).read()
             assert txt.count("<fdm_port_in>5791</fdm_port_in>") == 1, "vehicle model: JSON port tag not found exactly once"
             with open(mdl, "w") as f:
                 f.write(txt.replace("<fdm_port_in>5791</fdm_port_in>", f"<fdm_port_in>{P['json']}</fdm_port_in>"))
-            gz_world = os.path.join(gz_run, "worlds", "vnav_terrain.sdf")
+            gz_world = os.path.join(gz_run, "worlds", "world.sdf" if gz_hires else "vnav_terrain.sdf")
             gz_res = ":".join([os.path.join(gz_run, "models"), os.path.join(gz_run, "worlds")])
             gz_unit = f"vnav-{a.tag}-gz"
             units.append(gz_unit)

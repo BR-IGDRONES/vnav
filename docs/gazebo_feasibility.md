@@ -188,3 +188,17 @@ Three findings, in the order they were found:
 Diagnostics kept in the code: the memory runner prints the gate state every 10 s of estimates (MEMDBG), and the wiring counts the best and summed inliers and the no-match count.
 
 State of the re-tests: the landing re-test at 160 m passed (section 12) with GPS suppressed by the protection level; its VPS was dead, so it is not a VPS-on landing test. A7 at 80 m is blocked by the world resolution, as above.
+
+## 15. High-resolution world: frame, package check, and the launch option (simulator, not a flight result)
+
+Session 3's world (`/srv/victim/sim_worlds/hires_home_1475m`, branch algo-b, commit a5ee5ae): 2049 samples at 0.72 m, texture 0.3 m (Sentinel-2 with SYNTHETIC detail below 10 m, labelled in the manifest), home at the centre sample (1024, 1024).
+
+Frame: the rendered elevation at the home sample is 198.204 m (zmin 191.2046 m + 20404 / 65535 x 22.4823 m), not the 199.65 m that the manifest records from the DSM. The launcher takes the rendered value (`sim/v2/gazebo/tools/render_terrain.py`), sets SITL's home altitude to 198.204 m, and sets the terrain pose to -(198.204 - 191.2046) = -6.9994 m, so the ground at home is z = 0 in Gazebo. The S1 world's rendered home ground is 200.124 m, the same value as before, so the S1 frame is unchanged.
+
+Map package: Session 3's package does not verify. It fails the checksum with the VPS's key loader and with the raw key bytes, and its bounds are in UTM (east about 745000 m), not in the flight frame. It is not used. The package was rebuilt from the same texture in the flight frame (east and north about home, +/- 368.85 m, 0.3 m pixels, declared georeferencing 3.0 m as in Session 3, synthetic label kept). It verifies through the VPS's own `TileSource` with `services.fc_bridge.core.load_signing_key`: `/srv/victim/sitl_work/hires/keyfix/mappkg`.
+
+Truth terrain for AGL: the launcher writes the rendered elevations to the run directory (`truth_terrain.npy`, spacing 1474.56 / 2048 = 0.72 m) and the simulator bridge samples that grid with `VNAV_TRUTH_SPACING_M`. The S1 terrain (10 m) is unchanged: -2.96 m at (60, 0).
+
+Launcher option: `--gz-world <dir>` (needs `--sim gz` and an explicit `--map-dir`). Without it, the repository world is used, as before.
+
+Not yet run: the at-rest check on the high-resolution world (Gazebo z, SITL relative altitude, truth AGL) and the short flight. The launch of that flight was denied by the automatic action review in this session, so no high-resolution flight has been run.

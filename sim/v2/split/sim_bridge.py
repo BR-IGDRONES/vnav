@@ -43,6 +43,7 @@ class SimBridgeBody(Service):
         # Gazebo mode: the ground under the vehicle (DSM crop, home at its centre, 10 m) is subtracted, not the home altitude
         dsm = os.environ.get("VNAV_TRUTH_DSM")
         self._dsm = None if not dsm else np.load(dsm).astype(float)
+        self._spacing = float(os.environ.get("VNAV_TRUTH_SPACING_M", "10.0"))   # sample spacing of the truth terrain
         self.t_boot = None
         self.truth_count = 0
         self._truth_f = None
@@ -51,14 +52,16 @@ class SimBridgeBody(Service):
         """Ground height at (e, n) relative to the home point (bilinear on the 10 m DSM crop centred on home)."""
         if self._dsm is None:
             return 0.0
-        c = 256.0 + e / 10.0
-        r = 256.0 - n / 10.0
+        sp = self._spacing
+        h = self._dsm.shape[0] // 2                        # the home point is the centre sample
+        c = h + e / sp
+        r = h - n / sp
         c0, r0 = int(np.floor(c)), int(np.floor(r))
         fc, fr = c - c0, r - r0
         d = self._dsm
         z = (d[r0, c0] * (1 - fc) * (1 - fr) + d[r0, c0 + 1] * fc * (1 - fr)
              + d[r0 + 1, c0] * (1 - fc) * fr + d[r0 + 1, c0 + 1] * fc * fr)
-        return float(z - d[256, 256])
+        return float(z - d[h, h])
 
     def step(self, now_ns: int) -> None:
         for kind, f in self.link.pump():

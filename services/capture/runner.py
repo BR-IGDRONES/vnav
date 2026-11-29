@@ -55,7 +55,7 @@ class CaptureBody(Service):
             if r.status != OK:
                 self.last_verdict = (False, "DEGRADED", reason_for(r.status))
                 self.publish("FrameReady", {"usable": False, "cam_seq": int(m["seq"]), "gap": 0},
-                             health="DEGRADED", reason=reason_for(r.status))
+                             health="DEGRADED", reason=r.status)   # the ring status on the frame message (the contract); health is mapped
                 continue
             if self.frozen.feed(r.image, self.speed_mps):
                 # SR-41: a frozen camera is never forwarded as usable (VIO would read the repeated frames as zero motion)

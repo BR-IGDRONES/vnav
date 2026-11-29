@@ -61,3 +61,5 @@ Not yet done (the next tasks in this session): the landing-defect re-test and th
 - 28 Nov 2026 (latest): SIMULATOR NOT READY. The vehicle, camera, lane guard and IR-lock port are in place; the SITL-to-plugin servo
   packets do not reach the plugin (docs/gazebo_feasibility.md section 7). Units vnav-s1x-gz and vnav-s1x-sitl are running for the
   diagnosis; stop them with systemctl --user stop when the diagnosis is done.
+
+HIRES WORLD READY (Session 3, 29 Nov 2026): /srv/victim/sim_worlds/hires_home_1475m (world.sdf with the stock system plugins and model://iris_with_gimbal; heightmap.png 2049 samples at 0.72 m, centred on home; texture.png 0.3 m/px; map_package signed, synthetic=true, same texture). LABELS: HIGH-RES WORLD; the texture is Sentinel-2 plus SYNTHETIC detail below 10 m; the heightmap is GLO-30 interpolated. Validated: gz sdf -k (without the model include, see manifest) and a 90 s headless gz sim load (0 errors). Frame: ground under home z = 0 (bilinear 199.65 m); Session 1's GZ_HOME altitude 200.12 m is the nearest 10 m DSM pixel: 0.47 m difference, to be decided by Session 1.

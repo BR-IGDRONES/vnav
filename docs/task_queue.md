@@ -40,6 +40,10 @@ Known record: one S2 attempt at 08:02 started SITL with the S1 instance before t
 
 Limit: the Gazebo world texture is 10 m/px Sentinel-2. Above about 145 m the VPS is out of band, and at 160 m the protection level suppresses GPS input. Low-altitude Gazebo tests with VPS on need Session 3's high-resolution world.
 
+## HIRES LAUNCH: NOT READY (Session 1 status, 29 Nov 2026)
+
+Not a readiness marker. Done: the high-resolution world option (`--gz-world`, commit b38bc3e), the rendered home ground (198.204 m), the map package checked with the VPS loader (flight frame, signed with the simulator key), and the VPS band that follows the map (`--vps-band auto`, commit 4c9a19c). Not done: the at-rest check and the short flight on the high-resolution world. The launch was blocked by the sandbox permission for simulator launches, so no flight has been run on it. The HIRES LAUNCH READY line will be written only after that flight passes its truth criteria.
+
 ## Session 2: algo-a, lane 5800 to 5839 (units vnav-a-*)
 | # | Task | Done when | Evidence |
 |---|---|---|---|

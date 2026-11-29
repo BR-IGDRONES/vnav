@@ -120,3 +120,10 @@ a hypothesis, not a result.
 
 ## 7. Altitude: not tested
 The 30 m run shows the same initialisation failure, so the altitude effect on scale cannot be read from these runs.
+
+## 8. Ground texture resolution (note, 29 Nov 2026)
+Low-altitude VIO needs ground texture finer than the camera footprint's resolution: at 30 m AGL with the 640 x 400 camera
+(f = 933 px) one pixel covers about 3.2 cm of ground, so a texture or terrain model coarser than that gives the tracker
+nothing to follow, however good the IMU is. The current synthetic world is not fine enough for the 30 m case, and the
+30 m result in section 6 must be read with that in mind. Recordings for low altitude move to the Session 3 high-resolution
+world when `HIRES WORLD READY` appears in `docs/task_queue.md` (origin/v2). Until then, no low-altitude simulator claim.

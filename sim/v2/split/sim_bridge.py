@@ -4,6 +4,8 @@ flight bus. SITL only; never a flight controller."""
 from __future__ import annotations
 
 import json
+
+import numpy as np
 import os
 import time
 import sys
@@ -38,9 +40,25 @@ class SimBridgeBody(Service):
         # the simulated vehicle model rests 0.193 m above its ground contact (iris model origin, measured at rest in Gazebo);
         # the truth AGL is measured to the ground contact (Gazebo mode sets VNAV_TRUTH_REST_OFFSET_M; synthetic keeps 0)
         self.rest_offset_m = float(os.environ.get("VNAV_TRUTH_REST_OFFSET_M", "0.0"))
+        # Gazebo mode: the ground under the vehicle (DSM crop, home at its centre, 10 m) is subtracted, not the home altitude
+        dsm = os.environ.get("VNAV_TRUTH_DSM")
+        self._dsm = None if not dsm else np.load(dsm).astype(float)
         self.t_boot = None
         self.truth_count = 0
         self._truth_f = None
+
+    def terrain_rel_home(self, e: float, n: float) -> float:
+        """Ground height at (e, n) relative to the home point (bilinear on the 10 m DSM crop centred on home)."""
+        if self._dsm is None:
+            return 0.0
+        c = 256.0 + e / 10.0
+        r = 256.0 - n / 10.0
+        c0, r0 = int(np.floor(c)), int(np.floor(r))
+        fc, fr = c - c0, r - r0
+        d = self._dsm
+        z = (d[r0, c0] * (1 - fc) * (1 - fr) + d[r0, c0 + 1] * fc * (1 - fr)
+             + d[r0 + 1, c0] * (1 - fc) * fr + d[r0 + 1, c0 + 1] * fc * fr)
+        return float(z - d[256, 256])
 
     def step(self, now_ns: int) -> None:
         for kind, f in self.link.pump():
@@ -48,7 +66,7 @@ class SimBridgeBody(Service):
                 self.t_boot = f["t_boot_s"]            # time base only; its position is the EKF estimate
             elif kind == "SIM_STATE" and self.t_boot is not None:
                 e, n, _ = self.enu.to_enu(f["lat"], f["lon"], 0.0)
-                agl = f["alt"] - self.home_alt - self.rest_offset_m
+                agl = f["alt"] - self.home_alt - self.rest_offset_m - self.terrain_rel_home(e, n)
                 self.truth_count += 1
                 self.publish("SimTruth", {"t_s": self.t_boot, "e": e, "n": n, "agl": agl})
                 if self._truth_f is not None:      # truth for the truth-based criteria (SIMULATION ONLY; not on any bus)

@@ -157,6 +157,7 @@ def main() -> int:
         os.makedirs(d, exist_ok=True)
     env = {"VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
            "VNAV_TRUTH_REST_OFFSET_M": "0.193" if a.sim == "gz" else "0.0",
+           "VNAV_TRUTH_DSM": os.path.join(GZ_DIR, "worlds", "dsm_crop_513.npy") if a.sim == "gz" else "",
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
            # SITL wiring (mirrors the aircraft): serial 0 = simulator (clock), serial 1 = companion (channel 1, TELEM2 on the
            # aircraft), serial 2 = ground station and signing probe. Channel 0 is never the companion (BIT CHANNEL_ZERO).

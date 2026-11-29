@@ -4,6 +4,14 @@
 
 
 
+
+## High-resolution simulator: recordings and A5 gate BLOCKED (29 Nov 2026, marker 12d60c5)
+- `HIRES LAUNCH READY` is out. The S2 command (`--lane s2 --tag a-<name> --gz-world ... --map-dir ... --route s2`) is the one to use. The VPS does not work on this world (every fix NO_MATCH), so the flights are VIO-only.
+- Checked the evidence flight `split-a-hires1`: the launcher records status messages only (`flights/*/part0000.jsonl`). It has truth (`truth.jsonl`), the SITL dataflash (`sitl/logs/*.BIN`, including the IMU), and the Gazebo world. It has NO camera frames. The replay tool needs frames.
+- The A5 gate needs our in-house VIO in the flight. The launcher flies Session 1's product stack, and putting ours in means editing its runners (not allowed).
+- Blocked on two Session 1 decisions: (1) export the camera frames from the Gazebo flight (a recording option in the launcher or the camera service); (2) how algo-a's VIO enters the simulator flight (a runner option, or an algo-a launcher that reads the frames and drives the flight).
+- Until then: no replay on simulator data, no A5 gate verdict. The S2 lane and the high-resolution world are usable once (1) and (2) are decided.
+
 ## Simulator status (29 Nov 2026): lanes ready, high-resolution launch not yet
 - `LANES READY` is in origin/v2 `docs/task_queue.md`. The S2 lane is ports 5800, 5802, 5803 with JSON 5830 and 5831, SITL instance -I4, lock `lane-algo-a.lock`, units `vnav-a-<name>-*`.
 - The lane's listed command uses the LOW-resolution world, so it is NOT used. No recording on the low-resolution world.

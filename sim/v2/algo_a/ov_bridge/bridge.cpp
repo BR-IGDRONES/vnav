@@ -33,12 +33,13 @@
 #include "utils/print.h"
 #include "utils/colors.h"
 #include "utils/opencv_yaml_parse.h"
+#include "types/Landmark.h"
 
 using namespace ov_msckf;
 
 int main(int argc, char **argv) {
   if (argc < 4) {
-    std::fprintf(stderr, "usage: ov_bridge <estimator_config.yaml> <width> <height>\n");
+    std::fprintf(stderr, "usage: ov_bridge <estimator_config.yaml> <width> <height> [depth]\n");
     return 2;
   }
   // OpenVINS prints its own messages to stdout. Keep the protocol on a private descriptor and send everything else to
@@ -63,6 +64,9 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "bridge: unable to parse all parameters from %s\n", config_path.c_str());
     return 3;
   }
+  // optional 4th argument "depth": after each P line, print "D <n>" and n lines "id x y z": the SLAM landmarks
+  // (feature depths) in the IMU body frame, for the range-aided scale (sim/v2/algo_a/vio_replay.py --depth)
+  const bool depth = argc >= 5 && std::string(argv[4]) == "depth";
   auto sys = std::make_shared<VioManager>(params);
   std::fprintf(stderr, "bridge: VioManager created, image %dx%d\n", W, H);
 
@@ -113,6 +117,16 @@ int main(int argc, char **argv) {
       std::fprintf(proto, "P %.6f %.6f %.6f %.6f %.9f %.9f %.9f %.9f %d %ld\n", t, p(0), p(1), p(2), q(0), q(1), q(2), q(3),
                    sys->initialized() ? 1 : 0, nfeat);
       std::fflush(proto);
+      if (depth) {
+        const Eigen::Matrix3d R_GtoI = st->_imu->Rot();
+        const Eigen::Vector3d p_IinG = st->_imu->pos();
+        std::fprintf(proto, "D %zu\n", st->_features_SLAM.size());
+        for (const auto &kv : st->_features_SLAM) {
+          const Eigen::Vector3d pb = R_GtoI * (kv.second->get_xyz(false) - p_IinG);
+          std::fprintf(proto, "%zu %.6f %.6f %.6f\n", kv.first, pb(0), pb(1), pb(2));
+        }
+        std::fflush(proto);
+      }
     } else {
       std::string rest;
       std::getline(std::cin, rest);

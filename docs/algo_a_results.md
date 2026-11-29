@@ -2,6 +2,19 @@
 
 
 
+
+
+## Simulator status (29 Nov 2026): lanes ready, high-resolution launch not yet
+- `LANES READY` is in origin/v2 `docs/task_queue.md`. The S2 lane is ports 5800, 5802, 5803 with JSON 5830 and 5831, SITL instance -I4, lock `lane-algo-a.lock`, units `vnav-a-<name>-*`.
+- The lane's listed command uses the LOW-resolution world, so it is NOT used. No recording on the low-resolution world.
+- Waiting for `HIRES LAUNCH READY` (watcher armed on origin/v2). Then: excited recordings on the high-resolution world (stationary start, speed changes, turns), OpenVINS and the range-aided VIO through the replay tool with `--depth`, and the A5 gate with the truth criteria.
+
+## Simulator gate (29 Nov 2026): SIMULATOR READY seen, flight NOT run (lane conflict)
+- origin/v2 at 57d0b86 has the "SIMULATOR READY" section in docs/task_queue.md with the exact launch command.
+- The command is Session 1's launcher (`sim/v2/split/launch.py`). It hard-codes Session 1's lane: SITL link TCP 5760, lane lock and port checks on 5760, 5762, 5763, and the Gazebo JSON port 5791. Our lane is 5800 to 5839 with units vnav-a-*. Running it would touch Session 1's ports, and editing the launcher is not allowed.
+- Decision needed (owner): (a) Session 1 allocates an algo-a Gazebo lane (ports inside 5800 to 5839) and the launcher takes a lane argument; or (b) algo-a writes its own launcher as a new file on 5800+, reusing the same steps (requires explicit approval, since it is a second copy of Session 1's flight path).
+- Until then: no simulator recording, no replay on simulator data, no A5 gate. The range-aided VIO needs feature depths from the bridge (not yet exposed), so it has no replay path yet either.
+
 ## Standing rule (28 Nov 2026): never stop to wait
 - Never stop to wait for the owner. When blocked on another session, arm a background watch that runs `git fetch` and checks `origin/v2:docs/task_queue.md` every 5 minutes for "SIMULATOR READY", re-arms it when it expires, and continues automatically when the marker appears.
 - Stop only for STOP items: installs, hardware, licences.

@@ -53,3 +53,19 @@ def test_path_ratio_shows_a_scale_error():
     g = _path()
     r = drift_report(0.5 * g, g)
     assert abs(r["path_ratio_est_over_truth"] - 0.5) < 1e-6
+
+
+def test_ground_distance_from_body_points_recovers_the_height():
+    # feature points on a ground plane 4 m below the body, in the body frame (x, y, z = -4 is down; here z = 4 is the plane)
+    from vio_replay_metrics import ground_distance_from_body_points
+    rng = np.random.default_rng(7)
+    xy = rng.uniform(-6, 6, (60, 2))
+    pts = np.column_stack([xy, np.full(60, 4.0)]) + rng.normal(0, 0.01, (60, 3))
+    hg, inliers, why = ground_distance_from_body_points(pts)
+    assert why == "OK" and abs(hg - 4.0) < 0.05 and inliers >= 50
+
+
+def test_ground_distance_rejects_too_few_points():
+    from vio_replay_metrics import ground_distance_from_body_points
+    hg, _, why = ground_distance_from_body_points(np.zeros((3, 3)))
+    assert hg is None and why != "OK"

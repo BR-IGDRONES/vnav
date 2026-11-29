@@ -97,7 +97,13 @@ class MemoryWiring:
         def try_match(kf):
             self.last_try[kf.idx] = t_s
             self.counts["tries"] += 1
-            return relative_displacement(kf, img, R, agl, self.f_px)
+            out = relative_displacement(kf, img, R, agl, self.f_px)
+            inl = out[1] if isinstance(out, tuple) and len(out) == 2 else 0
+            self.counts["inl_max"] = max(self.counts.get("inl_max", 0), int(inl or 0))   # diagnostic: best inlier count so far
+            self.counts["inl_sum"] = self.counts.get("inl_sum", 0) + int(inl or 0)
+            if out[0] is None:
+                self.counts["no_match"] = self.counts.get("no_match", 0) + 1
+            return out
 
         def can_try(kf):
             return t_s - self.last_try.get(kf.idx, -1e9) >= TRY_PERIOD_S

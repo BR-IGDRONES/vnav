@@ -174,3 +174,31 @@ Changes in this step: the scaled climb-wait option is on the launcher (`--climb-
 Stage s3 (full system), reference route, cruise 80 m, `--memory-fix`, Gazebo terrain, seed 7 (run `a7s3`): director passed; truth C1 max error 7.86 m, C2 route deviation 0.07 m, C3 protection-level violations 0; LAND at 258.9 s, disarm at 329.9 s. Stage s2 with the memory flag (run `a7`) also passed, but s2 has no flight-memory unit, so it does not test A7.
 
 Memory path in run a7s3: 28 KeyframeAdded messages, 0 MemoryFix messages. The fix is published only when `try_fix` returns a result (services/flight_memory/runner.py). The gates in `try_fix` are the altitude below the VPS band (80 m: passed), a frame and an attitude (the attitude stream is on with the flag), and a match with at least MIN_INLIERS (40) features among the K_NEAREST keyframes. Which gate stops the match is not isolated yet: the service keeps no per-reason counts in its journal. Open: log the counts (tries, candidates, inlier counts) per decision and replay the keyframes offline; the A7 north-error question from the handoff cannot be answered until a fix is proposed.
+
+## 14. Why the VPS and the memory path produced nothing in the Gazebo runs (simulator, not a flight result)
+
+Three findings, in the order they were found:
+
+1. VPS map key (defect, fixed). The map key file (`/srv/victim/keys/map_sitl.key`) holds 64 hex characters, which the VPS decodes to the 32-byte key (services/fc_bridge/core.py `load_signing_key`). The builder signed with the 64 raw ASCII bytes. The VPS then refused the package with CHECKSUM at start (every Gazebo run from the first s2/s3 runs; the VPS was dead, and the earlier runs' VPS fixes were never produced). Fixed: `sim/v2/gazebo/tools/build_map_package.py` signs with the VPS's loader; the package verifies through `TileSource` with the flight route and margin; the Gazebo mode uses `gazebo/keyfix/mappkg`. The VPS now starts with no CHECKSUM errors.
+
+2. VPS OFF with reason ENVELOPE below about 146 m AGL is by design (VPS_BAND_MIN_M = 145.8 m). At the 80 m A7 altitude the VPS is out of its band, and the memory path is the only fix source there.
+
+3. The memory path proposes no fix at 80 m, and this is the image, not the algorithm. In a diagnostic run (tries 169, best inliers 0, no-match 169): the matcher returns no match on every try. The matcher itself works: on two identical textured frames at 80 m it returns 1501 inliers and zero displacement, and a 30-pixel shift measures 2.57 m (30 px x 0.086 m/px). The Gazebo camera at 80 m covers 640 px x 0.086 m/px = 55 m by 34 m, which is about 6 by 3 pixels of the 10 m/px Sentinel-2 texture. There is no image detail at camera scale to match. This is the limit that Session 3's high-resolution world has to remove. A7 and the VPS-on landing test below about 146 m cannot be decided in this world.
+
+Diagnostics kept in the code: the memory runner prints the gate state every 10 s of estimates (MEMDBG), and the wiring counts the best and summed inliers and the no-match count.
+
+State of the re-tests: the landing re-test at 160 m passed (section 12) with GPS suppressed by the protection level; its VPS was dead, so it is not a VPS-on landing test. A7 at 80 m is blocked by the world resolution, as above.
+
+## 15. High-resolution world: frame, package check, and the launch option (simulator, not a flight result)
+
+Session 3's world (`/srv/victim/sim_worlds/hires_home_1475m`, branch algo-b, commit a5ee5ae): 2049 samples at 0.72 m, texture 0.3 m (Sentinel-2 with SYNTHETIC detail below 10 m, labelled in the manifest), home at the centre sample (1024, 1024).
+
+Frame: the rendered elevation at the home sample is 198.204 m (zmin 191.2046 m + 20404 / 65535 x 22.4823 m), not the 199.65 m that the manifest records from the DSM. The launcher takes the rendered value (`sim/v2/gazebo/tools/render_terrain.py`), sets SITL's home altitude to 198.204 m, and sets the terrain pose to -(198.204 - 191.2046) = -6.9994 m, so the ground at home is z = 0 in Gazebo. The S1 world's rendered home ground is 200.124 m, the same value as before, so the S1 frame is unchanged.
+
+Map package: Session 3's package does not verify. It fails the checksum with the VPS's key loader and with the raw key bytes, and its bounds are in UTM (east about 745000 m), not in the flight frame. It is not used. The package was rebuilt from the same texture in the flight frame (east and north about home, +/- 368.85 m, 0.3 m pixels, declared georeferencing 3.0 m as in Session 3, synthetic label kept). It verifies through the VPS's own `TileSource` with `services.fc_bridge.core.load_signing_key`: `/srv/victim/sitl_work/hires/keyfix/mappkg`.
+
+Truth terrain for AGL: the launcher writes the rendered elevations to the run directory (`truth_terrain.npy`, spacing 1474.56 / 2048 = 0.72 m) and the simulator bridge samples that grid with `VNAV_TRUTH_SPACING_M`. The S1 terrain (10 m) is unchanged: -2.96 m at (60, 0).
+
+Launcher option: `--gz-world <dir>` (needs `--sim gz` and an explicit `--map-dir`). Without it, the repository world is used, as before.
+
+Not yet run: the at-rest check on the high-resolution world (Gazebo z, SITL relative altitude, truth AGL) and the short flight. The launch of that flight was denied by the automatic action review in this session, so no high-resolution flight has been run.

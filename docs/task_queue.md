@@ -22,6 +22,24 @@ Frame convention: Gazebo z = 0 at the home point (ground), SITL home altitude is
 
 Not yet done (the next tasks in this session): the landing-defect re-test and the A7 memory re-test in this simulator. 400 Hz IMU over the companion link is not available (the autopilot's scheduler cap, section 9); 300 Hz is.
 
+## LANES READY (Session 1, 29 Nov 2026)
+
+Each lane runs the Gazebo split flight on its own ports, SITL instance and lock. S1 is unchanged (the defaults). Run one flight at a time per lane; the lock refuses a second run on the same lane.
+
+| Lane | Ports (SITL serial 0 / companion / ground, web, Gazebo JSON) | SITL instance | Lock | Units | Exact command (from `/srv/victim/vnav2`) |
+|---|---|---|---|---|---|
+| S1 integration | 5760 / 5762 / 5763, 5790, 5791 | -I0 | lane-integration.lock | vnav-<tag>-* | `/srv/victim/venvs/vnav2/bin/python -m sim.v2.split.launch --stage s1 --tag <tag> --out /srv/victim/sitl_work/split-<tag> --seed 7 --sim gz` |
+| S2 algo-a | 5800 / 5802 / 5803, 5830, 5831 | -I4 | lane-algo-a.lock | vnav-a-<name>-* | `/srv/victim/venvs/vnav2/bin/python -m sim.v2.split.launch --stage s1 --lane s2 --tag a-<name> --out /srv/victim/sitl_work/split-a-<name> --seed 7 --sim gz` |
+| S3 algo-b | 5840 / 5842 / 5843, 5870, 5871 | -I8 | lane-algo-b.lock | vnav-b-<name>-* | `/srv/victim/venvs/vnav2/bin/python -m sim.v2.split.launch --stage s1 --lane s3 --tag b-<name> --out /srv/victim/sitl_work/split-b-<name> --seed 7 --sim gz` |
+
+Stage (`--stage s1`, `s2`, `s3`) and `--cruise-agl`, `--memory-fix` and `--climb-timeout-scaled` work on every lane. The tag must start with `a-` on S2 and `b-` on S3; the launcher refuses otherwise.
+
+Evidence (both passed, truth criteria, short S1-stage flight): S2 `/srv/victim/sitl_work/split-a-lane2` (max error 1.90 m, route deviation 0.06 m, protection-level violations 0, disarm 106.3 s); S3 `/srv/victim/sitl_work/split-b-lane3` (max error 1.87 m, route deviation 0.06 m, violations 0, disarm 106.5 s). SITL on S3 bound 5840, 5842, 5843 and JSON 5871 only; on S2 it bound 5800, 5802, 5803 and JSON 5831.
+
+Known record: one S2 attempt at 08:02 started SITL with the S1 instance before the lane instance fix, and that SITL bound 5760 for about one minute. The lane guard checks ports before a run starts but not the ports SITL binds itself, so the guard does not catch this case; the instance now follows the lane base. Session 1 and Session 2 should check their own ports if this matters to them.
+
+Limit: the Gazebo world texture is 10 m/px Sentinel-2. Above about 145 m the VPS is out of band, and at 160 m the protection level suppresses GPS input. Low-altitude Gazebo tests with VPS on need Session 3's high-resolution world.
+
 ## Session 2: algo-a, lane 5800 to 5839 (units vnav-a-*)
 | # | Task | Done when | Evidence |
 |---|---|---|---|

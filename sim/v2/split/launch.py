@@ -10,6 +10,9 @@ import argparse
 import glob
 import json
 import os
+import re
+
+import numpy as np
 import subprocess
 import sys
 import time
@@ -27,7 +30,7 @@ GZ_WORLD = os.path.join(GZ_DIR, "worlds", "vnav_terrain.sdf")   # launched from 
 GZ_RESOURCES = ":".join([os.path.join(GZ_DIR, "models"), os.path.join(GZ_DIR, "worlds")])
 GZ_PLUGINS = "/srv/victim/src/ardupilot_gazebo/build"
 GZ_TOPIC = "/world/vnav_terrain/model/iris/model/iris_with_standoffs/link/cam_link/sensor/down_cam/image"
-GZ_MAP_DIR = "/srv/victim/sitl_work/gz-aoi/mappkg-local"
+GZ_MAP_DIR = "/srv/victim/sitl_work/gz-aoi/keyfix/mappkg"
 KEY_FILE = "/srv/victim/keys/sitl_test.key"
 
 # stage -> ordered process list: (unit suffix, module)
@@ -134,6 +137,13 @@ def main() -> int:
                     help="climb wait = 90 s + 0.5 s per metre of cruise above 100 m (higher cruise scenarios); default 90 s")
     ap.add_argument("--route", choices=["s1", "s2"], default="s1")
     ap.add_argument("--stop-after", type=float, default=None, help="failsafe gate: GPS stream stops after this route time")
+    ap.add_argument("--lane", choices=["s1", "s2", "s3"], default="s1",
+                    help="port lane: s1 = 5760-5799 (units vnav-<tag>-*, default); s2 = 5800-5839 (tag starts with a-); "
+                         "s3 = 5840-5879 (tag starts with b-)")
+    ap.add_argument("--gz-world", default=None,
+                    help="a Gazebo world directory (world.sdf, heightmap.png, texture.png, manifest.json) instead of the repository "
+                         "world; needs --sim gz and an explicit --map-dir. SITL's home altitude and the terrain pose come from the "
+                         "heightmap as it renders at home (ground at home = z 0)")
     ap.add_argument("--sim", choices=["synthetic", "gz"], default="synthetic",
                     help="synthetic: SITL built-in physics and synthetic world (default); gz: Gazebo terrain world, "
                          "SITL JSON backend, camera from Gazebo")
@@ -146,9 +156,31 @@ def main() -> int:
                                                         "signing", "client", "gps"],
                     help="one injected BIT fault (ground run)")
     a = ap.parse_args()
+    from sim.v2.split.lanes import LANE_TAG_PREFIX, lane_ports
+    lane = a.lane
+    P = lane_ports(lane)                                  # this run's ports (S1 = 5760, 5762, 5763, 5790, 5791)
+    os.environ["VNAV_LANE"] = lane                        # the launcher's own lane guard checks use this lane
+    if LANE_TAG_PREFIX[lane] and not a.tag.startswith(LANE_TAG_PREFIX[lane]):
+        raise SystemExit(f"lane {lane} needs a tag starting with {LANE_TAG_PREFIX[lane]!r} (units vnav-{LANE_TAG_PREFIX[lane]}*)")
+    explicit_map = a.map_dir is not None
     if a.map_dir is None:
         a.map_dir = GZ_MAP_DIR if a.sim == "gz" else "/srv/victim/sitl_work/mappkg-s2"
     home = GZ_HOME if a.sim == "gz" else HOME
+    gz_hires = None
+    if a.gz_world:
+        if a.sim != "gz":
+            raise SystemExit("--gz-world needs --sim gz")
+        if not explicit_map:
+            raise SystemExit("--gz-world needs an explicit --map-dir (the package for that world)")
+        from sim.v2.gazebo.tools.render_terrain import elevation_array, home_ground
+        import json as _json
+        man = _json.load(open(os.path.join(a.gz_world, "manifest.json")))
+        zmin, size_z = float(man["zmin_m"]), float(man["sdf_size_z_m"])
+        hg = home_ground(os.path.join(a.gz_world, "heightmap.png"), zmin, size_z)
+        el = elevation_array(os.path.join(a.gz_world, "heightmap.png"), zmin, size_z)
+        spacing = float(man["extent_m"]) / (el.shape[0] - 1)
+        gz_hires = {"home_ground": hg, "zmin": zmin, "size_z": size_z, "spacing": spacing, "elev": el}
+        home = (GZ_HOME[0], GZ_HOME[1], hg)
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(os.path.join(a.out, "flights"), exist_ok=True)
     _RECORD["path"] = os.path.join(a.out, UNITS_FILE)
@@ -159,15 +191,18 @@ def main() -> int:
         os.makedirs(d, exist_ok=True)
     env = {"VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "VNAV_BUS_DIR": fb, "VNAV_SIM_BUS_DIR": sb, "VNAV_KEY_FILE": KEY_FILE,
            "VNAV_TRUTH_REST_OFFSET_M": "0.193" if a.sim == "gz" else "0.0",
-           "VNAV_TRUTH_DSM": os.path.join(GZ_DIR, "worlds", "dsm_crop_513.npy") if a.sim == "gz" else "",
+           "VNAV_TRUTH_DSM": (os.path.join(a.out, "truth_terrain.npy") if gz_hires else
+                              os.path.join(GZ_DIR, "worlds", "dsm_crop_513.npy")) if a.sim == "gz" else "",
+           "VNAV_TRUTH_SPACING_M": (f"{gz_hires['spacing']:.6f}" if gz_hires else "10.0"),
            "VNAV_LOG_DIR": os.path.join(a.out, "flights"), "VNAV_SEED": str(a.seed),
            # SITL wiring (mirrors the aircraft): serial 0 = simulator (clock), serial 1 = companion (channel 1, TELEM2 on the
            # aircraft), serial 2 = ground station and signing probe. Channel 0 is never the companion (BIT CHANNEL_ZERO).
-           "VNAV_FC_URL": "tcp:127.0.0.1:5762", "VNAV_FC_CHANNEL": "1", "VNAV_SIGN_PROBE_URL": "tcp:127.0.0.1:5763",
-           "VNAV_SIM_URL": "tcp:127.0.0.1:5760",
+           "VNAV_LANE": lane,
+           "VNAV_FC_URL": f"tcp:127.0.0.1:{P['fc']}", "VNAV_FC_CHANNEL": "1", "VNAV_SIGN_PROBE_URL": f"tcp:127.0.0.1:{P['ground']}",
+           "VNAV_SIM_URL": f"tcp:127.0.0.1:{P['sim']}",
            "VNAV_FRAME_SHAPE": "400,640,1", "VNAV_F_PX": "933.3", "MAVLINK20": "1",
            "VNAV_MAP_DIR": a.map_dir,
-           "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": "5762", "VNAV_WEB_PORT": "5790",
+           "VNAV_ROUTE": "0,0;300,0;300,200;0,200;0,0", "VNAV_FC_PORT": str(P['fc']), "VNAV_WEB_PORT": str(P['web']),
            "VNAV_GPS_STOP_FLAG": os.path.join(a.out, "gps_stop.flag"), "VNAV_VPS_DUMP_DIR": os.path.join(a.out, "vps_dump"), "VNAV_MAP_KEY_FILE": "/srv/victim/keys/map_sitl.key",
            "MAVLINK_DIALECT": "ardupilotmega", "VNAV_LANE_GUARD": "1", "VNAV_WAIT_RECORDER": "1", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}
     sitl_unit = f"vnav-{a.tag}-sitl"
@@ -195,9 +230,9 @@ def main() -> int:
         sitl_dir = os.path.join(a.out, "sitl")
         os.makedirs(sitl_dir, exist_ok=True)
         from sim.v2.split.lanelock import hold_lane
-        hold_lane(5760, tag=a.tag)                        # one run per lane, held until this run exits
+        hold_lane(P["sim"], tag=a.tag)                    # one run per lane, held until this run exits
         from sim.v2.split.lanes import assert_lane
-        for port in (5760, 5762, 5763):
+        for port in (P["sim"], P["fc"], P["ground"]):
             assert_lane(port)                             # nothing foreign on our ports before we start
         for stale in ("eeprom.bin", "terrain", "logs"):   # stored SITL state from an earlier run is never reused
             path = os.path.join(sitl_dir, stale)
@@ -207,22 +242,50 @@ def main() -> int:
             elif os.path.exists(path):
                 os.remove(path)
         if a.sim == "gz":
-            # Gazebo first (named unit), then SITL on the JSON backend; the camera comes from Gazebo
+            # Gazebo first (named unit), then SITL on the JSON backend; the camera comes from Gazebo.
+            # The vehicle's JSON port is set per lane in a copy of the assets for this run (the repository copy is not changed).
+            import shutil
+            gz_run = os.path.join(a.out, "gazebo")
+            if os.path.isdir(gz_run):
+                shutil.rmtree(gz_run)
+            if gz_hires:
+                os.makedirs(os.path.join(gz_run, "worlds"))
+                for name in ("world.sdf", "heightmap.png", "texture.png"):
+                    shutil.copy(os.path.join(a.gz_world, name), os.path.join(gz_run, "worlds", name))
+                shutil.copytree(os.path.join(GZ_DIR, "models"), os.path.join(gz_run, "models"))
+                np.save(os.path.join(a.out, "truth_terrain.npy"), gz_hires["elev"].astype(np.float32))
+                wpath = os.path.join(gz_run, "worlds", "world.sdf")
+                wtxt = open(wpath).read()
+                pose_old = re.search(r'(<model name="terrain"><static>true</static><pose>)([^<]*)(</pose>)', wtxt)
+                assert pose_old is not None, "terrain pose not found in the world"
+                pose_new = f"0 0 {-(gz_hires['home_ground'] - gz_hires['zmin']):.6f} 0 0 0"
+                wtxt = wtxt.replace(pose_old.group(0), pose_old.group(1) + pose_new + pose_old.group(3), 1)
+                with open(wpath, "w") as f:
+                    f.write(wtxt)
+            else:
+                shutil.copytree(GZ_DIR, gz_run)
+            mdl = os.path.join(gz_run, "models", "iris_with_gimbal", "model.sdf")
+            txt = open(mdl).read()
+            assert txt.count("<fdm_port_in>5791</fdm_port_in>") == 1, "vehicle model: JSON port tag not found exactly once"
+            with open(mdl, "w") as f:
+                f.write(txt.replace("<fdm_port_in>5791</fdm_port_in>", f"<fdm_port_in>{P['json']}</fdm_port_in>"))
+            gz_world = os.path.join(gz_run, "worlds", "world.sdf" if gz_hires else "vnav_terrain.sdf")
+            gz_res = ":".join([os.path.join(gz_run, "models"), os.path.join(gz_run, "worlds")])
             gz_unit = f"vnav-{a.tag}-gz"
             units.append(gz_unit)
-            systemd_run(gz_unit, ["gz", "sim", "-s", "-r", "--headless-rendering", "-v", "2", os.path.basename(GZ_WORLD)],
-                        {"GZ_SIM_RESOURCE_PATH": GZ_RESOURCES, "GZ_SIM_SYSTEM_PLUGIN_PATH": GZ_PLUGINS}, os.path.dirname(GZ_WORLD))
+            systemd_run(gz_unit, ["gz", "sim", "-s", "-r", "--headless-rendering", "-v", "2", os.path.basename(gz_world)],
+                        {"GZ_SIM_RESOURCE_PATH": gz_res, "GZ_SIM_SYSTEM_PLUGIN_PATH": GZ_PLUGINS}, os.path.dirname(gz_world))
             time.sleep(20)
             model = "JSON"
         else:
             model = "+"
         systemd_run(sitl_unit, [BIN, "-S", "--model", model, "--speedup", "1", "--home",
-                                f"{home[0]},{home[1]},{home[2]},353", "--defaults", defaults, "-w", "-I0"]
-                    + (["--sim-port-out", "5791"] if a.sim == "gz" else []),
+                                f"{home[0]},{home[1]},{home[2]},353", "--defaults", defaults, "-w", f"-I{(P['sim'] - 5760) // 10}"]
+                    + (["--sim-port-out", str(P["json"])] if a.sim == "gz" else []),
                     {}, sitl_dir)
         # Key provisioning (ground step): the autopilot must hold the expected key BEFORE any signed traffic. The correct key is
         # always provisioned; the signing fault gives the companion a wrong key, so the probe must refuse it.
-        prov = subprocess.run([PY, "-m", "sim.v2.split.provision", "--url", "tcp:127.0.0.1:5760", "--key-file", KEY_FILE],
+        prov = subprocess.run([PY, "-m", "sim.v2.split.provision", "--url", f"tcp:127.0.0.1:{P['sim']}", "--key-file", KEY_FILE],
                               cwd=ROOT, env={**os.environ, "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])},
                               capture_output=True, text=True, timeout=200)
         result["provisioned"] = prov.returncode == 0
@@ -248,7 +311,7 @@ def main() -> int:
             systemd_run(unit, [PY, "-m", module], unit_env, ROOT)
             time.sleep(4.0)                              # fc_bridge connects and must stay connected
             if suffix == "fcbridge" and "active" != unit_state(unit).lower():
-                raise RuntimeError("fc_bridge did not stay connected to SITL port 5762")
+                raise RuntimeError(f"fc_bridge did not stay connected to SITL port {P['fc']}")
         if a.fault in ("camera", "imu", "no_fc", "service"):
             victim = {"camera": "simcam", "imu": "simimu", "no_fc": "fcbridge", "service": "vps"}[a.fault]
             subprocess.run(["systemctl", "--user", "stop", f"vnav-{a.tag}-{victim}"], capture_output=True, text=True)
@@ -256,7 +319,7 @@ def main() -> int:
             extra = f"vnav-{a.tag}-extra"
             units.append(extra)
             systemd_run(extra, [PY, "-c", "import time,os;os.environ['MAVLINK20']='1';from pymavlink import mavutil;"
-                        "m=mavutil.mavlink_connection('tcp:127.0.0.1:5762',source_system=77,source_component=190);"
+                        f"m=mavutil.mavlink_connection('tcp:127.0.0.1:{P['fc']}',source_system=77,source_component=190);"
                         f"time.sleep({max(a.bit_only, 30.0) + 30.0})"], env, ROOT)
         if a.bit_only > 0:
             time.sleep(a.bit_only)
@@ -269,13 +332,13 @@ def main() -> int:
                              "failed": [(x["name"], x["reason"], x["detail"][:90]) for x in (last or {}).get("failed", [])]}
             raise SystemExit(0)
         time.sleep(8)                                    # subscriptions connect before the flight
-        d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", "tcp:127.0.0.1:5763",
+        d = subprocess.run([PY, "-m", "sim.v2.split.director", "--url", f"tcp:127.0.0.1:{P['ground']}",
                             "--out", os.path.join(a.out, "director.json"), "--cruise-agl", str(a.cruise_agl),
                             "--key-file", KEY_FILE, "--route", a.route]
                            + (["--climb-timeout-scaled"] if a.climb_timeout_scaled else [])
                            + (["--gps-stop-flag", os.path.join(a.out, "gps_stop.flag"), "--stop-after", str(a.stop_after)]
                               if a.stop_after is not None else []),
-                           cwd=ROOT, env={**os.environ, "VNAV_RUN_ID": a.tag, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
+                           cwd=ROOT, env={**os.environ, "VNAV_RUN_ID": a.tag, "VNAV_LANE": lane, "VNAV_HOME": f"{home[0]},{home[1]},{home[2]}", "PYTHONPATH": os.pathsep.join([ROOT, os.path.join(ROOT, "libs")])}, capture_output=True, text=True,
                            timeout=1500)
         result["director_rc"] = d.returncode
         result["director_out"] = d.stdout[-800:] + d.stderr[-800:]

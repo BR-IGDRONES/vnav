@@ -38,6 +38,16 @@ STALE = "STALE"
 EPOCH_CHANGED = "EPOCH_CHANGED"
 
 
+def reason_for(status: str) -> str:
+    """The health reason code (services/common/health.py REASONS) for a ring read status. A stale frame is STALE_INPUT; any
+    other failed read means no usable frame (NO_INPUT). Ring statuses are not health codes, so they must not be passed through."""
+    if status == OK:
+        return "NONE"
+    if status == STALE:
+        return "STALE_INPUT"
+    return "NO_INPUT"
+
+
 @dataclass
 class ReadResult:
     status: str

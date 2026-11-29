@@ -203,12 +203,16 @@ Launcher option: `--gz-world <dir>` (needs `--sim gz` and an explicit `--map-dir
 
 Not yet run: the at-rest check on the high-resolution world (Gazebo z, SITL relative altitude, truth AGL) and the short flight. The launch of that flight was denied by the automatic action review in this session, so no high-resolution flight has been run.
 
-## 16. VPS on the high-resolution world: camera scale and climb time (simulator, not a flight result)
+## 16. VPS on the high-resolution world: what was found and what is not fixed (simulator, not a flight result)
 
-Found while running the 160 m VPS-on landing test on the high-resolution world:
+Corrected findings (this replaces an earlier, wrong conclusion in this section):
 
-1. The VPS never matched (every fix NO_MATCH) because the rendered terrain texture was at the wrong scale. The world's texture tile is set to 1474.56 m (the whole terrain), but the texture has 2459 pixels at 0.3 m, which is 737.7 m. Gazebo stretched it to about 0.6 m per pixel, so the render and the 0.3 m map disagree on ground scale by a factor of 2. Evidence: the query dumped by the VPS at 88 m matched the map at a scale factor of 0.5 to 0.67 (template score 0.60 and 0.58) and only 0.23 at the native scale. The fix is applied in the launcher's per-run copy (tile size = texture pixels x m per pixel = 737.7 m; the terrain repeats outside the central 737.7 m, and the flight stays inside +/-300 m). Session 3's world file is not changed; its builder should write the tile size as texture pixels x m per pixel.
-2. The climb wait was wall-clock time, so a slow simulator cut the climb (137.8 m against 144 m). The climb wait now counts simulated time, with a wall-clock cap of four times the budget, as the landing budget does.
-3. Camera frames reach the VPS (1,662 frames in the run). The VPS runs with the band from the map (`--vps-band auto`: 87.5 to 280 m for the 0.3 m map).
+1. Texture scale: the texture is 2459 px across the 1474.56 m terrain, which is 0.6 m per pixel, not the 0.3 m stated in the world's manifest. The world's original tile size (1474.56 m) is therefore right. An earlier change that set the tile to 737.7 m was wrong and is removed. The map package in `/srv/victim/sitl_work/hires/keyfix/mappkg` was built at 0.3 m per pixel and should be rebuilt at 0.6 m per pixel (its band then becomes 175 to 560 m, so the VPS would be out of band at 160 m).
 
-Status of this test: the 160 m VPS-on run with fixes 1 and 2 is the next run recorded in the run directory `split-a-hires160c`.
+2. STALE crash (defect, fixed): a stale frame made the VPS emit the ring status "STALE" as a health reason; the health module does not define it, so the VPS process exited mid-flight. Ring statuses now map to defined codes (STALE to STALE_INPUT, other failed reads to NO_INPUT) in the VPS, capture and VIO services (`services/common/frame_ring.py: reason_for`), with a test.
+
+3. Camera render (open, the cause of NO_MATCH): the raw Gazebo frame (1280 x 800, captured from the live simulator at 40 m) shows the ground in only the upper-left part, about 48 % of the width and 43 % of the height; the rest is the renderer's grey background. The camera's mount is correct: the camera link is at a 90 degree pitch (optical axis down), and the vehicle is level within about 4 degrees at rest. The bridge conversion is not the cause (it reads the frame as the simulator sends it). So the rendered image itself is clipped. The VPS matcher then sees a partial frame and finds 19 features (against 88 in the map crop). This is a simulator camera-render problem to be solved in the Gazebo camera/render setup before any VPS-on result in the simulator.
+
+4. Climb wait: now counted in simulated time with a wall-clock cap (earlier cut the climb at 137.8 m against 144 m).
+
+Not yet done: the cause of the clipped render (Gazebo ogre2 render target or camera setup in headless mode), the rebuild of the map at 0.6 m per pixel, and a VPS-on result on the high-resolution world. Until these are done, no VPS-on test in the simulator can pass.

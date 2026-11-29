@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 
-from services.common.frame_ring import FrameRing, OK
+from services.common.frame_ring import FrameRing, OK, reason_for
 from services.common.health import Health
 from services.common.service import SIM, Service
 from services.vio.core import VioParams, flow_displacement
@@ -61,7 +61,7 @@ class VioBody(Service):
             r = self.ring.read(int(m["seq"]), int(m["epoch"]), now_ns=now_ns)
             if r.status != OK:
                 self.prev = None
-                self._fail(r.status)
+                self._fail(reason_for(r.status))
                 continue
             cur = r.image[:, :, 0]
             if self.prev is None or self.agl_m is None or not math.isfinite(self.agl_m) or self.agl_m <= 0:

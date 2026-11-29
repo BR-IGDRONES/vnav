@@ -8,7 +8,7 @@ from __future__ import annotations
 import time
 
 from services.capture.core import CaptureChecker, CaptureParams, FrozenDetector
-from services.common.frame_ring import FrameRing, OK
+from services.common.frame_ring import FrameRing, OK, reason_for
 from services.common.health import Health
 from services.common.service import Service
 
@@ -53,9 +53,9 @@ class CaptureBody(Service):
             self.last_rx = time.monotonic()
             r = self.cam.read(int(m["seq"]), int(m["epoch"]), now_ns=now_ns)
             if r.status != OK:
-                self.last_verdict = (False, "DEGRADED", r.status)
+                self.last_verdict = (False, "DEGRADED", reason_for(r.status))
                 self.publish("FrameReady", {"usable": False, "cam_seq": int(m["seq"]), "gap": 0},
-                             health="DEGRADED", reason=r.status)
+                             health="DEGRADED", reason=reason_for(r.status))
                 continue
             if self.frozen.feed(r.image, self.speed_mps):
                 # SR-41: a frozen camera is never forwarded as usable (VIO would read the repeated frames as zero motion)

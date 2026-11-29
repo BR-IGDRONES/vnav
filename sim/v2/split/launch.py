@@ -262,13 +262,7 @@ def main() -> int:
                 assert pose_old is not None, "terrain pose not found in the world"
                 pose_new = f"0 0 {-(gz_hires['home_ground'] - gz_hires['zmin']):.6f} 0 0 0"
                 wtxt = wtxt.replace(pose_old.group(0), pose_old.group(1) + pose_new + pose_old.group(3), 1)
-                # the texture is set over the whole terrain (1474.56 m) but has 2459 px at 0.3 m (737.7 m): Gazebo stretched it
-                # to 0.6 m per pixel, so the render and the 0.3 m map disagree on scale by 2. Set the texture tile to its real
-                # extent (it repeats outside the central 737.7 m; the flight stays inside +/-300 m).
-                tex_m = float(man["texture_px"]) * float(man["texture_m_per_px"])
-                tex_old = re.search(r'(<texture><diffuse>texture\.png</diffuse><normal>texture\.png</normal><size>)([^<]*)(</size>)', wtxt)
-                assert tex_old is not None, "texture tile size not found in the world"
-                wtxt = wtxt.replace(tex_old.group(0), tex_old.group(1) + f"{tex_m:.3f}" + tex_old.group(3), 1)
+                # the texture tile keeps the world's own size: 2459 px over 1474.56 m is 0.6 m per pixel (not 0.3 m)
                 with open(wpath, "w") as f:
                     f.write(wtxt)
             else:

@@ -9,6 +9,7 @@ from __future__ import annotations
 from services.common.frame_ring import FrameRing, OK
 from services.common.health import Health
 from services.common.service import SIM, Service
+from services.common.frame_ring import reason_for
 from services.vps.core import VpsParams, boresight_corrected, envelope, fix_uncertainty, verify
 
 
@@ -75,7 +76,7 @@ class VpsBody(Service):
                     self.pending_t = r.t_ns / 1e9
                 else:
                     self.pending = None
-                    self.last_reason = r.status
+                    self.last_reason = reason_for(r.status)
         if self.pending is None or self.prior is None or self.agl_m is None or self.map_id is None:
             return
         image, self.pending = self.pending, None

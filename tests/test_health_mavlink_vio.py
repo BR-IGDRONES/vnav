@@ -54,7 +54,7 @@ class TestVioSigns(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import vnav_profile as vp
-        base = vp.load_profile()
+        base = vp.synthetic_6mm_profile()
         fpx = 6.0 / base["config"]["pixel_pitch_mm_effective"]
         cls.fpx = fpx
         cls.K = np.array([[fpx, 0, 959.5], [0, fpx, 539.5], [0, 0, 1]])

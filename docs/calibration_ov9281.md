@@ -6,7 +6,7 @@
 
 Status: NOT RUN. Written for the operator, 26 Nov 2026.
 Profile: `calib/profiles/OV9281_hw_lens_pending/` (hardware-detected, uncalibrated).
-`calib/ACTIVE_PROFILE` is NOT changed by this procedure. Switching it needs the operator's approval.
+`calib/ACTIVE_PROFILE` selects `OV9281_hw_lens_pending` for the connected daylight camera. This profile remains explicitly uncalibrated; switching the active pointer does not add or imply intrinsic calibration.
 
 Pass criterion (MoP, operator decision C1, 23 Nov 2026): reprojection error below 0.5 px on the calibration images and on at least 10 held-out views, and straight lines measured as straighter after undistortion.
 
@@ -55,10 +55,10 @@ Hold the board at 1.0, 1.5 and 2.0 m. For each distance, run the sharpness scrip
 ## 4. Capture (about 40-60 views, board covering the frame)
 
 ```
-cd ~/vnav && ~/vnav/.venv/bin/python -I scripts/calib_capture.py --session ov9281_YYYYMMDD --frames 60 --every 2
+cd ~/vnav && ~/vnav/.venv/bin/python -I scripts/calib_capture.py --profile OV9281_hw_lens_pending --session ov9281_YYYYMMDD --frames 60 --every 2
 ```
 
-Replace YYYYMMDD with today's date. Expected output: `logs/calib/<session>/view_000.png` onwards, and `index.json` with `frames_kept` 60.
+Replace YYYYMMDD with today's date. Capture explicitly selects the OV9281 profile to make the dataset provenance unambiguous. The script refuses to overwrite a non-empty session directory. Expected output: `logs/calib/<session>/view_000.png` onwards, and `index.json` with `frames_kept` 60.
 
 Between views, move the board so that the whole frame is covered: corners near all four edges and the centre. Use tilts of about 20-45 degrees and 2-3 distances within the range chosen in step 3. Keep the board still for each view.
 
@@ -80,8 +80,15 @@ If it fails, record the numbers and do not promote the profile. Do not change th
 
 ## 6. Promote the profile (only after a pass and the operator's approval)
 
-The calibration writes only into the session folder. Copying the result into `calib/profiles/` and switching `calib/ACTIVE_PROFILE` are separate steps that need the operator's approval. Use a new profile id (for example `OV9281_<lens>_bench_calibrated`). Keep the old profile.
+The calibration writes only into the session folder. Copying a validated result into `calib/profiles/` is a separate step; use a new profile id (for example `OV9281_<lens>_bench_calibrated`) and keep the pending profile and all existing profiles. The active pointer remains the pending profile until real calibration passes review.
 
 ## 7. Record
 
 Knowledge Base entry (after approval): lens model, field of view as measured, focal length with its uncertainty, distortion, reprojection RMS (fit and held-out), board distance, number of views, date and session path. Until then the profile stays "uncalibrated".
+
+## 8. Physical measurements still required (operator checklist)
+- Identify and record the actual M12 lens model; measure its field of view/intrinsics rather than choosing the 83° or 110° example.
+- Print `calib/board/charuco_7x5_50mm_A3.pdf` at 100%; ruler-check the 100 mm line and 50 mm square (each within 0.5 mm); mount it flat on rigid backing and record the measured dimensions.
+- Confirm focus is locked and the board is sharp at each chosen distance; record camera-to-board distance. Keep the board evenly lit with no glare or shadow across the pattern.
+- After the existing camera soak has released `/dev/video0`, capture 40–60 views using `--profile OV9281_hw_lens_pending` into a new, empty session. Cover centre and all frame edges, use varied 20–45° tilts and 2–3 distances, and record profile, lens, focus, board measurement, exposure/gain readback, timestamp and session path.
+- Require at least 10 held-out views and apply the unchanged MoP criteria: fit and held-out RMS each <0.5 px and straight-line residual improves. Do not copy output into a camera profile or change `ACTIVE_PROFILE` as part of capture/validation.

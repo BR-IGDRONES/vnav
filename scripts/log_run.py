@@ -8,7 +8,7 @@ import argparse, datetime as dt, json, os, queue, statistics, sys, threading, ti
 sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 import cv2
 from vnav_profile import load_profile
-from vnav_capture import GrayCapture
+from vnav_capture import open_capture
 from vnav_logging import check_write
 
 ap = argparse.ArgumentParser(); ap.add_argument("--seconds", type=float, default=180)
@@ -47,7 +47,7 @@ def writer():
             if len(buf) >= a.chunk: flush()
 th = threading.Thread(target=writer, daemon=True); th.start()
 
-cap = GrayCapture(prof); cap.start()
+cap = open_capture(prof); cap.start()
 t_start = time.monotonic(); n = 0; saved = 0; last_pts = None; gaps = []; cam_missing = 0
 while time.monotonic() - t_start < a.seconds:
     item = cap.read()

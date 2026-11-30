@@ -1,7 +1,7 @@
 profile_id: OV9281_hw_lens_pending
 version: 1
 approval_level: hardware-detected, uncalibrated
-use: bench verification of the OV9281 capture path and tracking only. Not for navigation, not for metric accuracy claims. Not the active profile (calib/ACTIVE_PROFILE unchanged).
+use: active daylight-camera profile for OV9281 V4L2 bench verification and tracking only. Not for navigation or metric accuracy claims; remains uncalibrated.
 created: '2026-11-26'
 camera:
   model: Arducam OV9281 (B0223, Jetson version), global shutter mono

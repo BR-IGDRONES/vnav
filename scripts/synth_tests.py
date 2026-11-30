@@ -16,11 +16,11 @@ import json, math, os, sys
 sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 import numpy as np, cv2
 import vnav_tracker as vt
-from vnav_profile import load_profile
+from vnav_profile import synthetic_6mm_profile
 
 ROOT = os.path.expanduser("~/vnav")
 W, H = 960, 540
-PROF = load_profile()
+PROF = synthetic_6mm_profile()
 PIX_MM = PROF["config"]["pixel_pitch_mm_effective"]
 F_MM = PROF["lens"]["focal_mm_nominal"]
 OUT = os.path.join(ROOT, "logs", "synth_results.json")

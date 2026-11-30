@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 sys.path.insert(0, os.path.expanduser("~/vnav/scripts"))
 import numpy as np, cv2
 import vnav_tracker as vt
-from vnav_profile import load_profile
+from vnav_profile import synthetic_6mm_profile
 import synth_tests as st
 
 ROOT = os.path.expanduser("~/vnav")
@@ -23,7 +23,7 @@ DS = os.path.join(ROOT, "logs", "datasets")
 OUT = os.path.join(ROOT, "logs", "phase4_results.json")
 W, H = st.W, st.H
 STEPS = 40
-PROF = load_profile()
+PROF = synthetic_6mm_profile()
 LABEL = "uncalibrated, nominal profile, SYNTHETIC (ground truth)"
 
 SPECS = {

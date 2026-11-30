@@ -82,7 +82,7 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(y["meta"]["profile_id"], "SYNTHETIC_test")
 
     def test_envelope_formulas(self):
-        prof = vp.load_profile()
+        prof = vp.load_profile("imx477_35mm_nominal_f3m_F4")
         env = c.envelope_from_calibration(np.array([[11290.32, 0, 959.5], [0, 11290.32, 539.5], [0, 0, 1]]), prof)
         self.assertAlmostEqual(env["vps_lower_agl_m_footprint_200m"], 1176.1, delta=0.5)   # Module H: 200 m x f_px / 1920
         self.assertAlmostEqual(env["vps_upper_agl_m_0.5mpx"], 5645.2, delta=0.5)

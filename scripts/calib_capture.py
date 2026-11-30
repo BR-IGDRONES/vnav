@@ -15,15 +15,18 @@ from vnav_logging import check_write
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--session", default=dt.datetime.now().strftime("%Y%m%d_%H%M%S"))
+ap.add_argument("--profile", default="OV9281_hw_lens_pending", help="camera profile (default: uncalibrated OV9281 bench profile)")
 ap.add_argument("--frames", type=int, default=60)
 ap.add_argument("--every", type=int, default=2, help="keep every Nth frame (spreads views)")
 ap.add_argument("--exposure-ms", type=float, default=16.0)
 ap.add_argument("--gain", type=float, default=4.0)
 a = ap.parse_args()
-prof = load_profile()
+prof = load_profile(a.profile)
 W, H = prof["config"]["width"], prof["config"]["height"]
 check_write(a.frames * W * H)                       # PNG is smaller than raw; this is a conservative check
 out = os.path.expanduser(f"~/vnav/logs/calib/{a.session}")
+if os.path.exists(out) and os.listdir(out):
+    ap.error(f"refusing to overwrite non-empty calibration session: {out}")
 os.makedirs(out, exist_ok=True)
 if prof["capture"]["backend"] == "v4l2":
     import subprocess

@@ -18,10 +18,16 @@ def folder_size(path):
 
 def check_write(need_bytes):
     """Raise RuntimeError if writing need_bytes would breach either limit."""
-    free = shutil.disk_usage(ROOT).free
-    if free - need_bytes < MIN_FREE_GB * 1e9:
-        raise RuntimeError(f"refusing write: free {free/1e9:.1f} GB, need {need_bytes/1e9:.2f} GB, floor {MIN_FREE_GB} GB")
-    used = folder_size(os.path.join(ROOT, "logs")) + folder_size(os.path.join(ROOT, "stills"))
+    # Keep the filesystem walk interruptible as a normal cancellation. SIGINT can
+    # arrive while os.walk/getsize is running; don't leak KeyboardInterrupt from
+    # this read-only guard into camera shutdown paths.
+    try:
+        free = shutil.disk_usage(ROOT).free
+        if free - need_bytes < MIN_FREE_GB * 1e9:
+            raise RuntimeError(f"refusing write: free {free/1e9:.1f} GB, need {need_bytes/1e9:.2f} GB, floor {MIN_FREE_GB} GB")
+        used = folder_size(os.path.join(ROOT, "logs")) + folder_size(os.path.join(ROOT, "stills"))
+    except KeyboardInterrupt:
+        raise RuntimeError("disk-space check interrupted") from None
     if used + need_bytes > OWN_CAP_GB * 1e9:
         raise RuntimeError(f"refusing write: own logs+stills {used/1e9:.2f} GB, cap {OWN_CAP_GB} GB")
     return free, used

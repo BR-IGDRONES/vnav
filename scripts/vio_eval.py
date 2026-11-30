@@ -3,9 +3,9 @@ import sys, os, json, math, time
 sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 import numpy as np
 import vnav_world as vw, vnav_vio as vio
-from vnav_profile import load_profile
+from vnav_profile import synthetic_6mm_profile
 R=0.5; E0=-750.0; N_TOP=600.0
-base=load_profile(); fpx=6.0/base['config']['pixel_pitch_mm_effective']
+base=synthetic_6mm_profile(); fpx=6.0/base['config']['pixel_pitch_mm_effective']
 K=np.array([[fpx,0,959.5],[0,fpx,539.5],[0,0,1]])
 world,_=vw.make_world(size_px=(3000,2400),r_m_per_px=R,seed=4)              # SYNTHETIC
 route=[(-300.0,-200.0),(300.0,-200.0),(300.0,200.0)]

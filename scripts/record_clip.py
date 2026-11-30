@@ -1,10 +1,10 @@
-"""Record a short grayscale clip (mode 2, Argus) with per-frame timestamps, for replay.
+"""Record a short grayscale clip using the active profile's capture backend, for replay.
 Usage: python3 -I scripts/record_clip.py --seconds 5"""
 import argparse, datetime as dt, json, os, sys, time
 sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 import numpy as np
 from vnav_profile import load_profile
-from vnav_capture import GrayCapture
+from vnav_capture import open_capture
 from vnav_logging import check_write
 from vnav_tracker import FeatureTracker, result_digest
 import cv2, hashlib
@@ -18,7 +18,7 @@ need = frames * W * H
 check_write(need)
 cid = dt.datetime.now().strftime("%Y%m%d_%H%M%S") + "_clip"
 d = os.path.expanduser(f"~/vnav/logs/{cid}"); os.makedirs(d, exist_ok=True)
-cap = GrayCapture(prof); cap.start()
+cap = open_capture(prof); cap.start()
 idx = open(os.path.join(d, "index.jsonl"), "w")
 trk = FeatureTracker(max_corners=300)   # "live" pass, same code and settings as track_view.py
 live_digests = []

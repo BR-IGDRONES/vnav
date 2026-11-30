@@ -27,6 +27,45 @@ def make_board():
                            BOARD_SPEC["square_mm"] / 1000.0, BOARD_SPEC["marker_mm"] / 1000.0, d)
 
 
+def load_calibration_session(session_dir: str):
+    """Load and validate a captured calibration session without modifying it.
+
+    Raises ValueError with the offending metadata/image path for incomplete or
+    corrupt sessions instead of passing a None image into OpenCV calibration.
+    """
+    index_path = os.path.join(session_dir, "index.json")
+    try:
+        with open(index_path, encoding="utf-8") as fh:
+            index = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read calibration index {index_path}: {exc}") from exc
+    meta = index.get("meta") if isinstance(index, dict) else None
+    frames = index.get("frames") if isinstance(index, dict) else None
+    if not isinstance(meta, dict) or not isinstance(frames, list) or not frames:
+        raise ValueError("calibration index must contain a meta object and non-empty frames list")
+    expected = meta.get("size")
+    if not isinstance(expected, list) or len(expected) != 2 or not all(isinstance(x, int) and x > 0 for x in expected):
+        raise ValueError("calibration index meta.size must be [width, height] positive integers")
+    images = []
+    for n, row in enumerate(frames):
+        name = row.get("file") if isinstance(row, dict) else None
+        if not isinstance(name, str) or not name or os.path.isabs(name) or ".." in name.split(os.sep):
+            raise ValueError(f"invalid relative image path at frames[{n}]")
+        path = os.path.join(session_dir, name)
+        image = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+        if image is None:
+            raise ValueError(f"missing or undecodable calibration image: {path}")
+        if image.dtype != np.uint8 or image.shape != (expected[1], expected[0]):
+            raise ValueError(f"calibration image shape/dtype mismatch: {path}; got {image.shape}/{image.dtype}, expected {(expected[1], expected[0])}/uint8")
+        for key in ("pts_ns", "seq"):
+            if key in row and (not isinstance(row[key], int) or row[key] < 0):
+                raise ValueError(f"invalid {key} in frames[{n}]")
+        images.append(image)
+    if "frames_kept" in meta and meta["frames_kept"] != len(images):
+        raise ValueError(f"frames_kept={meta['frames_kept']} but index lists {len(images)} images")
+    return meta, images
+
+
 def render_board_png(path, dpi=300, margin_mm=10.0):
     """Printable board PNG at exact physical scale. Metadata: dpi. Returns pixel size.
     Print at 100 % (no 'fit to page'). Check the scale with a ruler before use."""

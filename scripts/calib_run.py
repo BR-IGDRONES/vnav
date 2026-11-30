@@ -11,10 +11,10 @@ import vnav_calib as c
 ap = argparse.ArgumentParser(); ap.add_argument("session_dir")
 ap.add_argument("--profile-id", default=None)
 a = ap.parse_args()
-index = json.load(open(os.path.join(a.session_dir, "index.json")))
-meta_in = index["meta"]
-files = [os.path.join(a.session_dir, f["file"]) for f in index["frames"]]
-imgs = [cv2.imread(f, cv2.IMREAD_GRAYSCALE) for f in files]
+try:
+    meta_in, imgs = c.load_calibration_session(a.session_dir)
+except ValueError as exc:
+    ap.error(str(exc))
 size = (imgs[0].shape[1], imgs[0].shape[0])
 meta = {"profile_id": a.profile_id or meta_in["profile_id"], "mode": meta_in["mode"], "session": meta_in["session"],
         "exposure_ms_requested": meta_in["exposure_ms_requested"], "gain_requested": meta_in["gain_requested"],

@@ -23,7 +23,7 @@ Nothing in this plan changes a camera setting, a flight parameter or the flight 
 | Step | Command (from `tools/jetson_bench`) | What it decides |
 |---|---|---|
 | 1. Licence | read the TensorRT licence from the installed package docs; record the answer | whether anything below counts as evidence |
-| 2. Camera check | `camera_check.py --device /dev/video0 --seconds 60 --gst --out camera_check.json` | IMX477 mode 2 at 60 fps with zero dropped frames (phase-1 criterion). Exposure is read back only; the units stay open (`docs/exposure_units.md`). If dropped frames: the camera mode or the cable, not the software, is the first suspect. |
+| 2. Camera check (OV9281 navigation camera) | `python3 -I scripts/ov9281_capture_check.py --profile OV9281_hw_lens_pending --seconds 60` (save stdout/stderr under the day's evidence directory) | OV9281 V4L2 GREY 1280×800 stream, valid frames and timestamp continuity. This profile is hardware-detected but uncalibrated. Do not use `camera_check.py --gst`: that option builds an IMX477 Argus sensor-mode-2 pipeline. |
 | 3. Frame recording | record 5 minutes of frames with the field recorder (`services/field_recorder`) on the bench, with the quality check | the frames for steps 6 and the frozen check; the quality report must pass before the frames are used |
 | 4. Build engines | `sh build_engines.sh MODEL_DIR ENGINE_DIR` (copy the ONNX graphs and their .data files from the VPS model directory) | which graphs build in FP16. A failed build removes that matcher from the choice |
 | 5. Graph timing | `trt_graph_timing.py --engine-dir ENGINE_DIR --out trt_timing.json` | per-graph median and p95 for ALIKED, XFeat, LightGlue, LighterGlue, DINOv2. Enters the matcher decision table |
@@ -33,6 +33,9 @@ Nothing in this plan changes a camera setting, a flight parameter or the flight 
 | 9. BIT on hardware | run the pre-flight BIT with the camera, the IMU and the FC link; expect GO with DECLARED platform values labelled | the GO on the real vehicle, and each named no-go by injection on the bench (`docs/jetson_handoff.md` 3.5) |
 | 10. CAMERA_FROZEN on the real sensor | (a) still camera on a static target for 30 min: zero flags (false alarms); (b) cover the lens while still: flagged within 2 s; (c) hand-carry at 5 m/s: flagged within 1 s | the frozen thresholds (SR-41) and the real sensor noise floor; the thresholds are set from the measured noise, not kept from the simulator |
 | 11. Soak | the full pipeline on the bench FC (no motors) for 30 min: no service restart, recording complete, disk within budget | the 30-minute soak (`docs/jetson_handoff.md` 3.7) |
+
+### Active daylight camera profile
+`calib/ACTIVE_PROFILE` selects `OV9281_hw_lens_pending` (V4L2, `/dev/video0`, 1280×800 GREY). It has no measured intrinsics and is not calibrated. No-argument `track_view.py`, `record_clip.py`, `log_run.py`, and `ov9281_image_quality.py` resolve the active profile through the profile loader and backend dispatcher. OV9281-specific capture, sharpness, calibration-capture, and soak commands explicitly select the same pending profile. Synthetic replay tools use their named synthetic profile and do not inherit the hardware camera selection. Keep explicit `--profile` in calibration evidence commands so provenance is visible.
 
 ## 3. What the results decide (owner decisions after the day)
 - Step 2 fails: the camera path is not ready; no VPS or VIO result from the bench counts.
@@ -52,3 +55,8 @@ Nothing in this plan changes a camera setting, a flight parameter or the flight 
 ## 5. Records
 Keep every JSON the steps write, the licence answer, the apt-hold and platform records, and the frame-recording quality report, with the
 date and the operator's name in the day's notes.
+
+## 6. Camera backend distinction (clarification, 30 Nov 2026)
+- Navigation camera: OV9281, `/dev/video0`, `capture.backend: v4l2`; use the OV9281 capture check and profile in Step 2.
+- Separate bench camera: IMX477, Argus `nvarguscamerasrc`, sensor mode 2 at 1920×1080/60; `tools/jetson_bench/camera_check.py --gst` applies only when that sensor is physically installed and detected.
+- A V4L2 format listing or `v4l2-ctl --all` is discovery, not proof that the sensor is powered or delivering valid frames. Require successful streaming and inspect V4L2/GStreamer errors before recording readiness.

@@ -5,9 +5,9 @@ import sys, os, json, math
 sys.path.insert(0, os.path.expanduser("~/vnav/src"))
 import numpy as np, cv2
 import vnav_world as vw, vnav_vps as vp
-from vnav_profile import load_profile
+from vnav_profile import synthetic_6mm_profile
 R=0.5; E0=-750.0; N_TOP=600.0; PERIOD_M=200.0
-base=load_profile(); fpx=6.0/base['config']['pixel_pitch_mm_effective']
+base=synthetic_6mm_profile(); fpx=6.0/base['config']['pixel_pitch_mm_effective']
 K=np.array([[fpx,0,959.5],[0,fpx,539.5],[0,0,1]])
 PROF=dict(base, lens=dict(base['lens'],focal_mm_nominal=6.0), intrinsics=dict(fx_px=fpx))
 blk,_=vw.make_world(size_px=(int(PERIOD_M/R),int(PERIOD_M/R)),r_m_per_px=R,seed=9)
